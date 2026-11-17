@@ -1,0 +1,479 @@
+import AppKit
+import HiveCore
+
+/// Qué muestra la hoja de «Seguir en otro dispositivo».
+public enum HandoffSheet: Identifiable, Equatable {
+    /// Mandar, con estas sesiones marcadas al abrir.
+    case send(Set<UUID>)
+    /// Traer un paquete que llegó del otro dispositivo.
+    case receive(UUID)
+
+    public var id: String {
+        switch self {
+        case .send: "send"
+        case .receive(let id): "receive-\(id.uuidString)"
+        }
+    }
+}
+
+/// Cómo va lo que se está mandando o trayendo.
+public struct HandoffProgress: Equatable {
+    public enum Phase: Equatable {
+        case working(String)
+        /// Esperando que iCloud baje el paquete.
+        case downloading
+        /// Ya está en la carpeta; iCloud lo está subiendo (bytes).
+        case uploading(uploaded: Int64, total: Int64)
+        case done
+        case failed(String)
+    }
+
+    public var phase: Phase
+    public var failures: [HandoffFailure] = []
+    public var notes: [String] = []
+    /// Las sesiones que se mandaron o se trajeron.
+    public var sessions: [UUID] = []
+
+    public init(phase: Phase, failures: [HandoffFailure] = [], notes: [String] = [], sessions: [UUID] = []) {
+        self.phase = phase
+        self.failures = failures
+        self.notes = notes
+        self.sessions = sessions
+    }
+
+    public var isBusy: Bool {
+        switch phase {
+        case .working, .downloading: true
+        default: false
+        }
+    }
+}
+
+/// Dónde va a quedar una sesión que llega, para mostrarlo antes de traerla.
+public enum HandoffDestination: Equatable, Sendable {
+    /// En un proyecto que ya está en Havebee.
+    case project(String)
+    /// El repo está en disco: se suma a Havebee.
+    case folder(String)
+    /// No está: se clona.
+    case clone(String)
+    /// No se puede traer (por ejemplo, la carpeta está ocupada por otra cosa).
+    case blocked(String)
+
+    public var isBlocked: Bool { if case .blocked = self { true } else { false } }
+}
+
+/// «Seguir en otro dispositivo»: mandar sesiones por la carpeta sincronizada y traer las que llegan.
+extension AppStore {
+    static let noHandoffFolderMessage = """
+        No encontré iCloud Drive en esta Mac. Activalo en Ajustes del Sistema › tu nombre › iCloud › iCloud Drive, \
+        en las dos Macs y con la misma cuenta, o elegí otra carpeta que sincronicen las dos.
+        """
+
+    var handoffWorkDir: URL { environment.paths.root.appendingPathComponent("handoff/work", isDirectory: true) }
+
+    var handoffImporter: HandoffImporter {
+        HandoffImporter(agents: environment.agents, historyDir: environment.paths.historyDir,
+                        backupsDir: environment.paths.root.appendingPathComponent("handoff/backups", isDirectory: true),
+                        workDir: handoffWorkDir, home: environment.home.path)
+    }
+
+    /// Dónde van los paquetes, como lo ves en Finder.
+    public var handoffFolderLabel: String {
+        if let custom = environment.handoff.customFolder() { return custom.lastPathComponent }
+        return environment.handoff.root() == nil ? "Sin carpeta" : "iCloud Drive"
+    }
+
+    // MARK: - Mandar
+
+    /// Las sesiones que se pueden mandar, en el orden del árbol.
+    public var handoffCandidates: [(project: Project, branch: Branch, session: Session)] {
+        projects.flatMap { project in
+            project.branches.flatMap { branch in
+                branch.activeSessions.filter { $0.sentAway == nil }.map { (project, branch, $0) }
+            }
+        }
+    }
+
+    /// Las que conviene mandar: las abiertas y las que usaste en las últimas 12 horas.
+    func suggestedHandoff() -> Set<UUID> {
+        let since = environment.now().addingTimeInterval(-12 * 3600)
+        return Set(handoffCandidates.filter { runtimes[$0.session.id]?.isRunning == true || $0.session.lastUsedAt >= since }
+            .map(\.session.id))
+    }
+
+    public func openSendToOtherMac(_ sessions: Set<UUID>? = nil) {
+        if handoffProgress?.isBusy != true { handoffProgress = nil }
+        handoffSheet = .send(sessions ?? suggestedHandoff())
+    }
+
+    /// Corta esas sesiones (sin olvidar si estaban trabajando: en el otro dispositivo siguen solas), las guarda en
+    /// un paquete en la carpeta sincronizada y las marca «En tu otro dispositivo». Después espera que iCloud lo suba.
+    public func sendToOtherMac(_ ids: [UUID]) async {
+        guard handoffProgress?.isBusy != true else { return }
+        guard let root = environment.handoff.root() else {
+            handoffProgress = HandoffProgress(phase: .failed(Self.noHandoffFolderMessage))
+            return
+        }
+        environment.handoff.enable()
+        let ids = ids.filter { id in sessionContext(id).map { !$0.session.isArchived && $0.session.sentAway == nil } ?? false }
+        guard !ids.isEmpty else { return }
+        handoffProgress = HandoffProgress(phase: .working("Cerrando las sesiones…"))
+        sendingAway.formUnion(ids)
+        defer { sendingAway.subtract(ids) }
+        await stopForHandoff(ids)
+        let sources = ids.compactMap { sessionContext($0) }
+            .map { HandoffExporter.Source(project: $0.project, branch: $0.branch, session: $0.session) }
+        let exporter = HandoffExporter(agents: environment.agents, historyDir: environment.paths.historyDir, workDir: handoffWorkDir)
+        let machine = environment.handoff.machine
+        let now = environment.now()
+        let report = handoffReporter()
+        let outcome = await Task.detached(priority: .userInitiated) { () -> Result<HandoffExporter.Result, Error> in
+            Result { try exporter.export(sources, machine: machine, to: root, now: now, progress: report) }
+        }.value
+        let result: HandoffExporter.Result
+        switch outcome {
+        case .failure(let error):
+            handoffProgress = HandoffProgress(phase: .failed("No pude guardar las sesiones: \(error.localizedDescription)"))
+            return
+        case .success(let value):
+            result = value
+        }
+        guard let package = result.package else {
+            handoffProgress = HandoffProgress(phase: .failed("No pude guardar ninguna sesión."), failures: result.failures)
+            return
+        }
+        for item in package.manifest.items {
+            projects.updateSession(item.id) { $0.sentAway = SentAway(package: package.id, at: now, tree: item.code?.tree) }
+        }
+        saveNow()
+        handoffProgress = HandoffProgress(phase: .uploading(uploaded: 0, total: 0), failures: result.failures,
+                                          sessions: package.manifest.items.map(\.id))
+        await watchUpload(package)
+    }
+
+    /// Corta los procesos y espera que terminen: un agente guarda su conversación al recibir SIGTERM. Como
+    /// al cerrar Havebee, no se borra lo que estaban haciendo: el otro dispositivo lo retoma.
+    func stopForHandoff(_ ids: [UUID]) async {
+        var agents: [HiveTerminalView] = []
+        for id in ids {
+            guard let rt = runtimes[id] else { continue }
+            rt.isLaunching = false
+            guard let terminal = rt.terminal, terminal.isProcessRunning else { continue }
+            rt.isStopping = true
+            if rt.kind.isAgent { agents.append(terminal) } else { terminal.hangUp() }
+        }
+        for terminal in agents { await waitForExit(terminal, timeout: 5) }
+        for id in ids {
+            guard let rt = runtimes[id] else { continue }
+            tearDown(rt.terminal)
+            rt.terminal = nil
+            rt.events = nil
+            rt.status = .dormant
+            rt.isStopping = false
+            rt.unseen = false
+            rt.backgroundAgents = 0
+            rt.backgroundCommands = 0
+        }
+        updateBadge()
+    }
+
+    /// Hasta que iCloud termine de subir el paquete (en otra carpeta, termina enseguida).
+    func watchUpload(_ package: HandoffPackage) async {
+        while true {
+            let progress = await Task.detached(priority: .utility) { package.uploadProgress() }.value
+            guard case .uploading? = handoffProgress?.phase, handoffSheet != nil else { return }
+            if progress.uploaded >= progress.total {
+                handoffProgress?.phase = .done
+                return
+            }
+            handoffProgress?.phase = .uploading(uploaded: progress.uploaded, total: progress.total)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
+    func handoffReporter() -> @Sendable (String) -> Void {
+        { [weak self] message in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.handoffProgress?.isBusy == true else { return }
+                    self.handoffProgress?.phase = .working(message)
+                }
+            }
+        }
+    }
+
+    /// La sesión que habías mandado sigue acá: deja de estar en el paquete (si el otro dispositivo todavía no la
+    /// trajo) y se abre.
+    public func resumeHere(_ id: UUID) {
+        guard let sent = sessionContext(id)?.session.sentAway else { return }
+        projects.updateSession(id) { $0.sentAway = nil }
+        saveNow()
+        if let root = environment.handoff.root() {
+            Task.detached(priority: .utility) {
+                guard let package = Handoff.packages(in: root).first(where: { $0.id == sent.package }) else { return }
+                try? Handoff.remove(sessions: [id], from: package)
+            }
+        }
+        activate(id)
+    }
+
+    /// Elegí otra carpeta sincronizada (Dropbox, Google Drive…) en lugar de iCloud Drive. Las dos Macs
+    /// tienen que usar la misma.
+    public func chooseHandoffFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Usar esta carpeta"
+        panel.message = "Elegí una carpeta que sincronicen tus dos Macs. Havebee guarda las sesiones en «Havebee/Sesiones en camino»."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        environment.handoff.setCustomFolder(url)
+        Task { await scanIncomingHandoffs() }
+    }
+
+    public func useICloudForHandoff() {
+        environment.handoff.setCustomFolder(nil)
+        Task { await scanIncomingHandoffs() }
+    }
+
+    // MARK: - Traer
+
+    /// Cada tanto (al volver a la app) se fija si llegaron sesiones. Solo después de usar la función una vez.
+    public func checkIncomingHandoffs() {
+        guard environment.handoff.isEnabled(), Date().timeIntervalSince(lastHandoffScan) > 20 else { return }
+        Task { await scanIncomingHandoffs() }
+    }
+
+    func scanIncomingHandoffs() async {
+        lastHandoffScan = Date()
+        guard let root = environment.handoff.root() else {
+            incomingHandoffs = []
+            return
+        }
+        let me = environment.handoff.machine.id
+        let found = await Task.detached(priority: .utility) {
+            Handoff.packages(in: root).filter { $0.manifest.machine.id != me && $0.manifest.format <= Handoff.format }
+        }.value
+        let visible = found.filter { !dismissedHandoffs.contains($0.id) }
+        if visible != incomingHandoffs { incomingHandoffs = visible }
+    }
+
+    /// Archivo › Traer del otro dispositivo…
+    public func openReceiveFromOtherMac() async {
+        guard environment.handoff.root() != nil else {
+            alert = AppAlert(title: "No encontré iCloud Drive", message: Self.noHandoffFolderMessage)
+            return
+        }
+        environment.handoff.enable()
+        dismissedHandoffs.removeAll()
+        await scanIncomingHandoffs()
+        guard let first = incomingHandoffs.first else {
+            alert = AppAlert(title: "No hay sesiones en camino",
+                             message: "Cuando en tu otro dispositivo elijas «Seguir en otro dispositivo», van a aparecer acá. Si ya las mandaste, esperá un momento a que iCloud las traiga.")
+            return
+        }
+        openReceive(first.id)
+    }
+
+    public func openReceive(_ packageId: UUID) {
+        if handoffProgress?.isBusy != true { handoffProgress = nil }
+        handoffSheet = .receive(packageId)
+    }
+
+    /// Dónde va a quedar cada sesión del paquete (sin tocar nada).
+    public func handoffDestinations(_ package: HandoffPackage) async -> [UUID: HandoffDestination] {
+        let importer = handoffImporter
+        let snapshot = projects
+        let machine = package.manifest.machine
+        return await Task.detached(priority: .userInitiated) {
+            let known = importer.knownProjects(snapshot)
+            var result: [UUID: HandoffDestination] = [:]
+            for item in package.manifest.items {
+                do {
+                    switch try importer.locate(item, from: machine, known: known) {
+                    case .scratch(let path), .known(_, let path): result[item.id] = .project(path)
+                    case .folder(let path): result[item.id] = .folder(path)
+                    case .clone(_, let path): result[item.id] = .clone(path)
+                    }
+                } catch {
+                    result[item.id] = .blocked(error.localizedDescription)
+                }
+            }
+            return result
+        }.value
+    }
+
+    /// «Ahora no»: el aviso no vuelve a aparecer hasta que reabras Havebee (Archivo › Traer lo muestra igual).
+    public func dismissIncoming(_ packageId: UUID) {
+        dismissedHandoffs.insert(packageId)
+        incomingHandoffs.removeAll { $0.id == packageId }
+    }
+
+    /// Trae las sesiones elegidas de un paquete: espera que iCloud lo baje, ubica cada proyecto (o lo
+    /// clona), deja la rama y la carpeta como estaban y la conversación lista para retomar.
+    public func receiveFromOtherMac(_ packageId: UUID, sessions selected: Set<UUID>) async {
+        guard handoffProgress?.isBusy != true, let package = incomingHandoffs.first(where: { $0.id == packageId }) else { return }
+        handoffProgress = HandoffProgress(phase: .downloading)
+        let deadline = Date().addingTimeInterval(15 * 60)
+        while !(await Task.detached(priority: .userInitiated) { package.missingFiles() }.value).isEmpty {
+            guard Date() < deadline, handoffSheet != nil else {
+                handoffProgress = HandoffProgress(phase: .failed(
+                    "iCloud todavía no terminó de bajar las sesiones. Dejá esta Mac conectada a internet y volvé a intentar."))
+                return
+            }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        handoffProgress = HandoffProgress(phase: .working("Buscando tus proyectos…"))
+        let importer = handoffImporter
+        let snapshot = projects
+        var known = await Task.detached(priority: .userInitiated) { importer.knownProjects(snapshot) }.value
+        let herdRoot = HerdSites.defaultRoot(home: environment.home)
+        let herd = await Task.detached(priority: .userInitiated) { HerdSites.parse(configRoot: herdRoot) }.value
+        let ownDatabase = UserDefaults.standard.object(forKey: "worktreeOwnDatabase") as? Bool ?? true
+        let machine = package.manifest.machine
+        let git = environment.git
+        let report = handoffReporter()
+        var progress = HandoffProgress(phase: .done)
+        var done: [UUID] = []
+        for item in package.manifest.items where selected.contains(item.id) {
+            handoffProgress?.phase = .working("Trayendo «\(item.session.name)»…")
+            func fail(_ message: String) {
+                progress.failures.append(HandoffFailure(sessionId: item.id, name: item.session.name, message: message))
+            }
+            if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
+                fail("Está abierta en esta Mac. Detenela y volvé a intentar.")
+                continue
+            }
+            let currentKnown = known
+            let located = await Task.detached(priority: .userInitiated) {
+                Result { try importer.locate(item, from: machine, known: currentKnown) }
+            }.value
+            guard case .success(let repository) = located else {
+                if case .failure(let error) = located { fail(error.localizedDescription) }
+                continue
+            }
+            var project: Project?
+            if case .known(let id, _) = repository { project = self.project(id) }
+            let placement = HandoffImporter.Placement(
+                repository: repository, project: project, busyDirectories: busyDirectories(),
+                sentTree: sessionContext(item.id)?.session.sentAway?.tree,
+                worktree: .init(copyIgnored: true, automaticLaravelSetup: true, herd: herd, ownDatabase: ownDatabase))
+            gitOperations += 1
+            gitGeneration += 1
+            let url = package.url
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<(HandoffImporter.Imported, String?), Error> in
+                Result {
+                    let imported = try importer.importItem(item, from: url, placement: placement, progress: report)
+                    return (imported, git.currentBranch(imported.projectPath))
+                }
+            }.value
+            gitOperations -= 1
+            gitGeneration += 1
+            switch result {
+            case .success(let (imported, head)):
+                let projectId = adoptImported(item, imported, repository: repository, mainHead: head)
+                if let projectId, !known.contains(where: { $0.id == projectId }) {
+                    known.append(.init(id: projectId, path: imported.projectPath, isScratch: false,
+                                       remotes: Set(item.project.remotes.map(Handoff.normalizedRemote))))
+                }
+                progress.notes += imported.notes
+                done.append(item.id)
+            case .failure(let error):
+                fail(error.localizedDescription)
+            }
+        }
+        saveNow()
+        let finished = Set(done)
+        await Task.detached(priority: .utility) {
+            try? Handoff.remove(sessions: finished, from: package)
+            importer.purgeBackups()
+        }.value
+        await scanIncomingHandoffs()
+        progress.sessions = done
+        if done.isEmpty { progress.phase = .failed("No pude traer ninguna sesión.") }
+        handoffProgress = progress
+        refreshGit()
+        if let first = done.first { select(.session(first)) }
+    }
+
+    /// Las carpetas con algo corriendo en Havebee (sesiones o comandos): traer una sesión no las toca.
+    func busyDirectories() -> [String] {
+        projects.flatMap { project in project.branches.filter { hasRunningWork($0) }.map { project.directory(for: $0) } }
+    }
+
+    /// Suma al árbol la sesión que llegó: en su proyecto (o uno nuevo, si se clonó) y en su rama. Si la
+    /// sesión ya estaba acá (la habías mandado vos), la reemplaza por la que vuelve. Devuelve el proyecto.
+    @discardableResult
+    func adoptImported(_ item: HandoffItem, _ imported: HandoffImporter.Imported, repository: HandoffImporter.Repository,
+                       mainHead: String?) -> UUID? {
+        if let old = sessionContext(item.id) {
+            tearDown(runtimes[item.id]?.terminal)
+            runtimes[item.id] = nil
+            projects.updateBranch(old.branch.id) { $0.sessions.removeAll { $0.id == item.id } }
+        }
+        let projectId: UUID
+        switch repository {
+        case .scratch(let home):
+            projects.ensureScratch(home: home)
+            guard let scratch = projects.scratch else { return nil }
+            projectId = scratch.id
+        case .known(let id, _):
+            projectId = id
+        case .folder, .clone:
+            if let existing = projects.first(where: { samePath($0.path, imported.projectPath) }) {
+                projectId = existing.id
+            } else {
+                var project = Project(name: item.project.name, path: imported.projectPath, commands: item.project.commands)
+                AppearanceDefaults.apply(to: &project, others: projects, logos: environment.logos)
+                if let color = item.project.color { project.color = color }
+                if let icon = item.project.icon { project.icon = icon }
+                projects.insertRepo(project)
+                projectId = project.id
+            }
+        }
+        guard let project = project(projectId) else { return nil }
+        if !project.isScratch {
+            mainHeads[projectId] = mainHead ?? ""
+            confirmedHeads.insert(projectId)
+        }
+        let branchId: UUID
+        if project.isScratch {
+            guard let first = project.branches.first else { return nil }
+            branchId = first.id
+        } else if let existing = project.branches.first(where: { $0.name == imported.branch.name }) {
+            projects.updateBranch(existing.id) { branch in
+                branch.mode = imported.branch.mode
+                branch.worktreePath = imported.branch.worktreePath
+                if imported.branch.setupCommand != nil {
+                    branch.setupCommand = imported.branch.setupCommand
+                    branch.herdSite = imported.branch.herdSite
+                    branch.ownDatabase = imported.branch.ownDatabase
+                }
+            }
+            if let path = imported.branch.worktreePath {
+                projects.updateProject(projectId) { $0.ignoredWorktrees.removeAll { samePath($0, path) } }
+                missingWorktrees.remove(path)
+            }
+            branchId = existing.id
+        } else {
+            var branch = imported.branch
+            if projects.branchContext(item.branch.id) == nil { branch.id = item.branch.id }
+            branch.color = item.branch.color
+            projects.updateProject(projectId) { p in
+                if let path = branch.worktreePath { p.ignoredWorktrees.removeAll { samePath($0, path) } }
+                p.branches.append(branch)
+            }
+            branchId = branch.id
+        }
+        var session = item.session
+        session.sentAway = nil
+        projects.updateBranch(branchId) { $0.sessions.append(session) }
+        runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
+        expanded.formUnion([projectId, branchId])
+        historyVersions[session.id, default: 0] += 1
+        if imported.branch.setupCommand != nil { retryPreparation(branchId) }
+        scheduleSave()
+        return projectId
+    }
+}

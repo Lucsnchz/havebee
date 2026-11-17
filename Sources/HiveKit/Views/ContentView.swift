@@ -34,6 +34,10 @@ struct ContentView: View {
             UndoToastView()
                 .padding(.bottom, 18)
         }
+        .overlay(alignment: .top) {
+            IncomingHandoffBanner()
+                .padding(.top, 10)
+        }
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
@@ -122,6 +126,9 @@ private struct StoreDialogs: ViewModifier {
             .sheet(item: Binding(get: { store.pendingRemoval?.isWorktree == true ? store.pendingRemoval : nil },
                                  set: { store.pendingRemoval = $0 })) { removal in
                 WorktreeRemovalSheet(removal: removal)
+            }
+            .sheet(item: $store.handoffSheet) { sheet in
+                HandoffSheetView(sheet: sheet)
             }
             .sheet(isPresented: $store.showSwitcher, onDismiss: { store.switcherQuery = "" }) {
                 QuickSwitcher(query: store.switcherQuery)

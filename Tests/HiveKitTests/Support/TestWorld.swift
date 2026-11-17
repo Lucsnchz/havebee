@@ -117,6 +117,8 @@ final class TestWorld {
     var git: GitClient = GitCLI()
     /// Sin avisos de cambios por defecto: cada revisión de git lee todo.
     var directories: DirectoryWatching = UnwatchedDirectories()
+    /// «Seguir en otro dispositivo»: sin carpeta por defecto (ver `useHandoffFolder`).
+    var handoff: HandoffEnvironment = .disabled
 
     init() {
         paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
@@ -140,12 +142,24 @@ final class TestWorld {
             saveDelay: 0,
             stopGrace: 0.2,
             launchesInBackground: launchesInBackground,
-            directories: directories)
+            directories: directories,
+            handoff: handoff)
     }
 
     func makeStore() -> AppStore { AppStore(environment: environment) }
 
+    /// Este mundo es un dispositivo que usa `root` como carpeta sincronizada.
+    func useHandoffFolder(_ root: URL, name: String) {
+        let enabled = HandoffFlag()
+        handoff = HandoffEnvironment(root: { root }, machine: HandoffMachine(id: UUID(), name: name, home: home.path),
+                                     isEnabled: { enabled.value }, enable: { enabled.value = true })
+    }
+
     func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+}
+
+final class HandoffFlag: @unchecked Sendable {
+    var value = false
 }
 
 /// Tabla de logos que se puede leer desde cualquier hilo.

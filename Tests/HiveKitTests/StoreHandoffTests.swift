@@ -1,0 +1,225 @@
+import Foundation
+import HiveCore
+import SwiftUI
+import Testing
+@testable import HiveKit
+
+@discardableResult
+private func shell(_ command: String, in cwd: String) -> CommandResult {
+    let r = ProcessCommandRunner().run("/bin/sh", ["-c", command], cwd: cwd, environment: [
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+    ])
+    if !r.ok { Issue.record("Falló: \(command)\n\(r.errorMessage)") }
+    return r
+}
+
+/// Dos dispositivos (oficina y casa) que comparten una carpeta sincronizada y un remoto. En la oficina,
+/// el proyecto «tienda» con una sesión de Claude que estaba trabajando y un archivo sin commitear.
+@MainActor
+private struct TwoDevices {
+    let shared = TempDir("hive-devices")
+    let root: URL
+    let remote: String
+    let office = TestWorld()
+    let house = TestWorld()
+    let officeStore: AppStore
+    let houseStore: AppStore
+    let repo: String
+    let id: UUID
+    let agentId: String
+
+    init() async throws {
+        root = shared.subdir("iCloud/Havebee/Sesiones en camino")
+        remote = shared.subdir("tienda.git").path
+        let seed = shared.subdir("seed").path
+        shell("git init -q -b main && printf '# Tienda\\n' > README.md && git add -A && git commit -qm Inicio", in: seed)
+        shell("git init -q --bare -b main \(shellQuote(remote)) && git -C \(shellQuote(seed)) push -q \(shellQuote(remote)) main", in: shared.path)
+        office.useHandoffFolder(root, name: "Mac de la oficina")
+        house.useHandoffFolder(root, name: "Mac de casa")
+        repo = office.home.appendingPathComponent("Herd/tienda").path
+        try FileManager.default.createDirectory(atPath: (repo as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        shell("git clone -q \(shellQuote(remote)) \(shellQuote(repo))", in: shared.path)
+
+        officeStore = office.makeStore()
+        houseStore = house.makeStore()
+        await officeStore.addProject(at: repo)
+        let project = try #require(officeStore.repoProjects.first)
+        let branch = try #require(project.branches.first)
+        officeStore.requestNewSession(branchId: branch.id, kind: .claude)
+        id = try #require(officeStore.project(project.id)?.allSessions.last?.id)
+        officeStore.activate(id)
+        agentId = try #require(officeStore.sessionContext(id)?.session.agentSessionId)
+        let transcript = office.agents.claudeConfigDir.appendingPathComponent("projects")
+            .appendingPathComponent(Handoff.claudeProjectFolder(repo)).appendingPathComponent("\(agentId).jsonl")
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #"{"type":"user","cwd":"\#(repo)"}"#.appending("\n").write(to: transcript, atomically: true, encoding: .utf8)
+        // Claude estaba trabajando: el pedido llegó y todavía no terminó.
+        officeStore.userInput(id, [13][...])
+        officeStore.handle([HiveEvent(sessionId: id, source: "claude", name: "UserPromptSubmit",
+                                      payload: ["prompt": "Hacé el checkout"], launchId: officeStore.runtimes[id]!.launchId)])
+        try "pago\n".write(toFile: repo + "/pago.txt", atomically: true, encoding: .utf8)
+    }
+
+    func send(from store: AppStore, _ ids: [UUID]) async {
+        store.handoffSheet = .send(Set(ids))
+        await store.sendToOtherMac(ids)
+    }
+
+    func receive(on store: AppStore) async throws {
+        await store.scanIncomingHandoffs()
+        let package = try #require(store.incomingHandoffs.first)
+        store.handoffSheet = .receive(package.id)
+        await store.receiveFromOtherMac(package.id, sessions: Set(package.manifest.items.map(\.id)))
+    }
+}
+
+@MainActor
+@Suite("Store: seguir una sesión en otro dispositivo")
+struct StoreHandoffTests {
+    @Test("Al mandarla queda «en tu otro dispositivo», conserva que estaba trabajando y acá no se abre")
+    func sendMarksAway() async throws {
+        let d = try await TwoDevices()
+        let launches = d.office.processes.launches.count
+        await d.send(from: d.officeStore, [d.id])
+        let progress = try #require(d.officeStore.handoffProgress)
+        #expect(progress.phase == .done)
+        #expect(progress.sessions == [d.id])
+        let session = try #require(d.officeStore.sessionContext(d.id)?.session)
+        #expect(session.sentAway != nil)
+        #expect(session.pendingWork != nil)
+        #expect(d.officeStore.runtimes[d.id]?.status == .dormant)
+        d.officeStore.activate(d.id)
+        #expect(d.office.processes.launches.count == launches)
+        #expect(Handoff.packages(in: d.root).count == 1)
+        // El que la mandó no la ve como llegada.
+        await d.officeStore.scanIncomingHandoffs()
+        #expect(d.officeStore.incomingHandoffs.isEmpty)
+        // Sigue marcada después de reabrir.
+        let reopened = d.office.makeStore()
+        #expect(reopened.sessionContext(d.id)?.session.sentAway != nil)
+    }
+
+    @Test("En el otro dispositivo se clona el proyecto, llegan los cambios y Claude retoma solo")
+    func receiveResumes() async throws {
+        let d = try await TwoDevices()
+        await d.send(from: d.officeStore, [d.id])
+        try await d.receive(on: d.houseStore)
+        let progress = try #require(d.houseStore.handoffProgress)
+        #expect(progress.phase == .done)
+        #expect(progress.failures.isEmpty)
+        let ctx = try #require(d.houseStore.sessionContext(d.id))
+        let houseRepo = d.house.home.appendingPathComponent("Herd/tienda").path
+        #expect(ctx.project.path == houseRepo)
+        #expect(ctx.branch.name == "main")
+        #expect(ctx.session.sentAway == nil)
+        #expect(d.houseStore.selection == .session(d.id))
+        #expect(FileManager.default.fileExists(atPath: houseRepo + "/pago.txt"))
+        #expect(Handoff.packages(in: d.root).isEmpty)
+
+        d.houseStore.activate(d.id)
+        let launch = try #require(d.house.processes.launches.last)
+        #expect(launch.directory == houseRepo)
+        #expect(Array(launch.args.prefix(2)) == ["--resume", d.agentId])
+        #expect(launch.args.last == InterruptedWork.prompt)
+    }
+
+    @Test("De vuelta, la oficina reemplaza su sesión por la que vuelve y la abre")
+    func roundTrip() async throws {
+        let d = try await TwoDevices()
+        await d.send(from: d.officeStore, [d.id])
+        try await d.receive(on: d.houseStore)
+        let houseRepo = d.house.home.appendingPathComponent("Herd/tienda").path
+        try "pago\nlisto\n".write(toFile: houseRepo + "/pago.txt", atomically: true, encoding: .utf8)
+        await d.send(from: d.houseStore, [d.id])
+        #expect(d.houseStore.sessionContext(d.id)?.session.sentAway != nil)
+
+        try await d.receive(on: d.officeStore)
+        #expect(d.officeStore.handoffProgress?.failures.isEmpty == true)
+        let session = try #require(d.officeStore.sessionContext(d.id)?.session)
+        #expect(session.sentAway == nil)
+        #expect(d.officeStore.repoProjects.count == 1)
+        #expect(try String(contentsOfFile: d.repo + "/pago.txt", encoding: .utf8) == "pago\nlisto\n")
+        #expect(shell("git stash list", in: d.repo).output.isEmpty)
+        d.officeStore.activate(d.id)
+        #expect(d.office.processes.launches.last?.args.contains("--resume") == true)
+    }
+
+    @Test("«Retomar acá igual» la saca del paquete y la abre")
+    func resumeHere() async throws {
+        let d = try await TwoDevices()
+        await d.send(from: d.officeStore, [d.id])
+        let launches = d.office.processes.launches.count
+        d.officeStore.resumeHere(d.id)
+        #expect(d.officeStore.sessionContext(d.id)?.session.sentAway == nil)
+        #expect(d.office.processes.launches.count == launches + 1)
+        #expect(await waitUntil { Handoff.packages(in: d.root).isEmpty })
+    }
+
+    @Test("Sin carpeta sincronizada avisa cómo activar iCloud Drive y no toca la sesión")
+    func noFolder() async throws {
+        let world = TestWorld()
+        let store = world.makeStore()
+        let branch = try #require(store.scratchProject?.branches.first)
+        store.requestNewSession(branchId: branch.id, kind: .claude)
+        let id = try #require(store.scratchProject?.allSessions.last?.id)
+        await store.sendToOtherMac([id])
+        guard case .failed(let message)? = store.handoffProgress?.phase else {
+            Issue.record("Esperaba un error")
+            return
+        }
+        #expect(message.contains("iCloud Drive"))
+        #expect(store.sessionContext(id)?.session.sentAway == nil)
+    }
+
+    @Test("Las sugeridas son las abiertas y las usadas en las últimas 12 horas")
+    func suggestions() async throws {
+        let d = try await TwoDevices()
+        #expect(d.officeStore.suggestedHandoff() == [d.id])
+        d.office.advance(13 * 3600)
+        d.officeStore.stop(d.id)
+        d.officeStore.processExited(d.id, terminal: try #require(d.officeStore.runtimes[d.id]?.terminal), code: 0)
+        #expect(d.officeStore.suggestedHandoff().isEmpty)
+    }
+}
+
+/// Las pantallas de «Seguir en otro dispositivo», dibujadas en oscuro y en claro. Con
+/// `HIVE_SNAPSHOTS=<carpeta>` quedan en PNG para revisarlas.
+@MainActor
+@Suite("Vistas: seguir una sesión en otro dispositivo")
+struct HandoffViewTests {
+    let defaults = UserDefaults(suiteName: "hive-handoff-views-\(UUID().uuidString)")!
+
+    func check(_ view: some View, store: AppStore, size: CGSize, name: String) async {
+        let reps = await Snapshot.render(view.environment(store), size: size, name: name, defaults: defaults, settle: 0.8)
+        #expect(reps.count == 2, "No se pudo dibujar \(name)")
+        for rep in reps { #expect(Snapshot.distinctColors(rep) > 3, "\(name) parece vacía") }
+    }
+
+    @Test("Mandar, traer, el aviso y la sesión que quedó en el otro dispositivo")
+    func screens() async throws {
+        let d = try await TwoDevices()
+        d.officeStore.handoffSheet = .send(d.officeStore.suggestedHandoff())
+        await check(HandoffSheetView(sheet: .send(d.officeStore.suggestedHandoff())), store: d.officeStore,
+                    size: CGSize(width: 560, height: 430), name: "handoff-1-pasar")
+
+        await d.send(from: d.officeStore, [d.id])
+        await check(HandoffSheetView(sheet: .send([])), store: d.officeStore,
+                    size: CGSize(width: 560, height: 300), name: "handoff-2-pasadas")
+        d.officeStore.handoffSheet = nil
+        await check(SessionDetailView(sessionId: d.id), store: d.officeStore,
+                    size: CGSize(width: 820, height: 480), name: "handoff-3-en-otro-dispositivo")
+
+        await d.houseStore.scanIncomingHandoffs()
+        await check(IncomingHandoffBanner().frame(maxHeight: .infinity, alignment: .top).padding(.top, 10), store: d.houseStore,
+                    size: CGSize(width: 820, height: 120), name: "handoff-4-aviso")
+        let package = try #require(d.houseStore.incomingHandoffs.first)
+        d.houseStore.handoffSheet = .receive(package.id)
+        await check(HandoffSheetView(sheet: .receive(package.id)), store: d.houseStore,
+                    size: CGSize(width: 560, height: 400), name: "handoff-5-traer")
+
+        await d.houseStore.receiveFromOtherMac(package.id, sessions: [d.id])
+        await check(HandoffSheetView(sheet: .receive(package.id)), store: d.houseStore,
+                    size: CGSize(width: 560, height: 300), name: "handoff-6-traidas")
+    }
+}

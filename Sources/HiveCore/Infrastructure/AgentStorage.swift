@@ -246,21 +246,29 @@ public struct AgentStorage: Sendable {
     /// recibió un mensaje y hay que arrancarla de cero con --session-id. Se busca por nombre, sin
     /// depender de cómo arma Grok el nombre de la carpeta del directorio.
     public func grokSessionExists(_ id: String) -> Bool {
+        grokSessionURL(id) != nil
+    }
+
+    /// La carpeta (o el archivo) de una sesión de Grok Build, si existe.
+    public func grokSessionURL(_ id: String) -> URL? {
         let id = id.lowercased()
-        guard !id.isEmpty else { return false }
+        guard !id.isEmpty else { return nil }
         let fm = FileManager.default
         let base = grokHome.appendingPathComponent("sessions")
-        func contains(_ dir: URL, depth: Int) -> Bool {
-            guard depth > 0, let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return false }
-            if names.contains(where: { $0.lowercased() == id || $0.lowercased().hasPrefix(id + ".") }) { return true }
-            return names.prefix(2000).contains { name in
+        func find(_ dir: URL, depth: Int) -> URL? {
+            guard depth > 0, let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return nil }
+            if let name = names.first(where: { $0.lowercased() == id || $0.lowercased().hasPrefix(id + ".") }) {
+                return dir.appendingPathComponent(name)
+            }
+            for name in names.prefix(2000) {
                 var isDirectory: ObjCBool = false
                 let child = dir.appendingPathComponent(name)
-                return fm.fileExists(atPath: child.path, isDirectory: &isDirectory) && isDirectory.boolValue
-                    && contains(child, depth: depth - 1)
+                guard fm.fileExists(atPath: child.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+                if let found = find(child, depth: depth - 1) { return found }
             }
+            return nil
         }
-        return contains(base, depth: 3)
+        return find(base, depth: 3)
     }
 
     /// Los hooks de Grok Build no se pueden pasar al lanzarlo: se instalan como hooks personales

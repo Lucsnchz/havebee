@@ -42,7 +42,8 @@ extension AppStore {
     /// crea al volver, si la sesión sigue ahí y nadie la lanzó mientras tanto.
     func launch(_ id: UUID) {
         guard !isShuttingDown, let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id], !rt.isRunning, !rt.isLaunching, !rt.isSwitchingAgent,
-              !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil else { return }
+              !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil,
+              ctx.session.sentAway == nil, !sendingAway.contains(id) else { return }
         let dir = ctx.project.directory(for: ctx.branch)
         guard folderExists(dir, project: ctx.project, branch: ctx.branch, warnKey: id) else { return }
         let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir)

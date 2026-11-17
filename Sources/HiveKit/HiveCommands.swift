@@ -22,6 +22,9 @@ struct HiveCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Agregar proyecto…") { store.addProjectInteractive() }
                 .hiveShortcut(.addProject)
+            Divider()
+            Button("Seguir en otro dispositivo…") { store.openSendToOtherMac() }
+            Button("Traer de otro dispositivo…") { Task { await store.openReceiveFromOtherMac() } }
         }
         // Reemplaza «Cerrar» y «Cerrar todo»: ⌘W pasa a «Archivar» (que en otras ventanas cierra).
         CommandGroup(replacing: .saveItem) {

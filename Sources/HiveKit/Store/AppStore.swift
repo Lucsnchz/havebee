@@ -91,6 +91,15 @@ public final class AppStore {
     /// Lo último que se puede deshacer, o un aviso corto (vence a los `undoWindow` segundos).
     public internal(set) var undoAction: UndoAction?
     public var showSwitcher = false
+    /// «Seguir en otra Mac»: la hoja abierta, lo que llegó de la otra Mac y cómo va lo que está pasando.
+    public var handoffSheet: HandoffSheet?
+    public internal(set) var incomingHandoffs: [HandoffPackage] = []
+    public internal(set) var handoffProgress: HandoffProgress?
+    /// Paquetes que dejaste para después en esta ejecución («Ahora no»).
+    @ObservationIgnored var dismissedHandoffs: Set<UUID> = []
+    @ObservationIgnored var lastHandoffScan = Date.distantPast
+    /// Sesiones que se están guardando para otro dispositivo: mientras tanto no se vuelven a lanzar.
+    @ObservationIgnored var sendingAway: Set<UUID> = []
     /// Lo que aparece escrito en ⌘K al abrirlo («?validación» desde el panel de historial). Vuelve a
     /// quedar vacío al cerrarlo.
     public var switcherQuery = ""
@@ -199,6 +208,7 @@ public final class AppStore {
         // rápido y así arranca enseguida la sesión abierta) y después viene la revisión completa.
         Task { [weak self] in await self?.confirmSavedHeads() }
         refreshGit()
+        checkIncomingHandoffs()
     }
 
     public var git: GitClient { environment.git }
@@ -326,7 +336,8 @@ public final class AppStore {
     public func activate(_ id: UUID) {
         guard let ctx = sessionContext(id), let rt = runtimes[id] else { return }
         markSeen(rt)
-        guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project) else { return }
+        // La que está en tu otro dispositivo no se abre acá (ver «Retomar acá igual»).
+        guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project), ctx.session.sentAway == nil else { return }
         guard headConfirmed(ctx.branch, in: ctx.project) else {
             // Recién abierta la app, la rama de la carpeta principal es la guardada: si cambió con
             // Hive cerrado, el agente arrancaría en otra rama. La lanza la revisión cuando la confirme.
@@ -344,6 +355,7 @@ public final class AppStore {
     public func appBecameActive() {
         if case .session(let id)? = selection, let rt = runtimes[id] { markSeen(rt) }
         refreshGitChanges()
+        checkIncomingHandoffs()
     }
 
     func markSeen(_ rt: SessionRuntime) {

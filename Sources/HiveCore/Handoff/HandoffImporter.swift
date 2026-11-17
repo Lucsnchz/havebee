@@ -1,0 +1,423 @@
+import Foundation
+
+/// Trae a esta Mac una sesión de un paquete: ubica (o clona) el repo, deja la rama y la carpeta como
+/// estaban en el otro dispositivo y pone la conversación donde la busca el agente. Bloquea: correrlo fuera
+/// del hilo principal.
+public struct HandoffImporter: Sendable {
+    public var agents: AgentStorage
+    public var historyDir: URL
+    /// Lo que había en esta Mac y se reemplazó (conversaciones e historial): se guarda dos semanas.
+    public var backupsDir: URL
+    /// Carpeta local para archivos de paso.
+    public var workDir: URL
+    public var git: GitCLI
+    public var home: String
+
+    public init(agents: AgentStorage, historyDir: URL, backupsDir: URL, workDir: URL, git: GitCLI = GitCLI(), home: String) {
+        self.agents = agents
+        self.historyDir = historyDir
+        self.backupsDir = backupsDir
+        self.workDir = workDir
+        self.git = git
+        self.home = home
+    }
+
+    // MARK: - Dónde va
+
+    /// Dónde está (o va) el repo de una sesión.
+    public enum Repository: Sendable, Equatable {
+        /// La carpeta personal (el proyecto «Terminales»).
+        case scratch(String)
+        /// Un proyecto que ya está en Havebee.
+        case known(projectId: UUID, path: String)
+        /// El repo está en disco pero no en Havebee.
+        case folder(String)
+        /// No está: se clona del remoto (sin remoto, se arma con lo que trae el paquete).
+        case clone(url: String?, path: String)
+    }
+
+    public struct KnownProject: Sendable, Equatable {
+        public var id: UUID
+        public var path: String
+        public var isScratch: Bool
+        /// Remotos normalizados (ver `Handoff.normalizedRemote`).
+        public var remotes: Set<String>
+
+        public init(id: UUID, path: String, isScratch: Bool, remotes: Set<String>) {
+            self.id = id
+            self.path = path
+            self.isScratch = isScratch
+            self.remotes = remotes
+        }
+    }
+
+    /// Los proyectos de Havebee con sus remotos (lee git).
+    public func knownProjects(_ projects: [Project]) -> [KnownProject] {
+        projects.map { project in
+            KnownProject(id: project.id, path: project.path, isScratch: project.isScratch,
+                         remotes: project.isScratch ? [] : remotes(in: project.path))
+        }
+    }
+
+    func remotes(in directory: String) -> Set<String> {
+        guard FileManager.default.fileExists(atPath: directory) else { return [] }
+        let exporter = HandoffExporter(agents: agents, historyDir: historyDir, git: git, workDir: workDir)
+        return Set(exporter.remoteURLs(in: directory).map(Handoff.normalizedRemote))
+    }
+
+    /// Decide dónde va el repo: el proyecto de Havebee con el mismo remoto (o en la misma carpeta), la
+    /// misma carpeta si ya está en disco, o clonarlo ahí. Si esa carpeta existe y es otra cosa, no la toca.
+    public func locate(_ item: HandoffItem, from machine: HandoffMachine, known: [KnownProject]) throws -> Repository {
+        if item.project.isScratch { return .scratch(known.first(where: \.isScratch)?.path ?? home) }
+        let mapped = Handoff.mapPath(item.project.path, fromHome: machine.home, toHome: home)
+        let remotes = Set(item.project.remotes.map(Handoff.normalizedRemote))
+        let repos = known.filter { !$0.isScratch }
+        if let same = repos.first(where: { samePath($0.path, mapped) && (remotes.isEmpty || !remotes.isDisjoint(with: $0.remotes)) }) {
+            return .known(projectId: same.id, path: same.path)
+        }
+        if !remotes.isEmpty {
+            let matches = repos.filter { !remotes.isDisjoint(with: $0.remotes) }
+            let folder = (item.project.path as NSString).lastPathComponent
+            if let match = matches.first(where: { ($0.path as NSString).lastPathComponent == folder }) ?? matches.first {
+                return .known(projectId: match.id, path: match.path)
+            }
+        }
+        guard FileManager.default.fileExists(atPath: mapped) else {
+            return .clone(url: item.project.remotes.first, path: mapped)
+        }
+        if git.topLevel(mapped).map({ samePath($0, mapped) }) == true,
+           remotes.isEmpty || !remotes.isDisjoint(with: self.remotes(in: mapped)) {
+            return .folder(mapped)
+        }
+        throw HandoffError("Ya hay una carpeta \(mapped) que no es el repo de «\(item.project.name)». Movela, o agregá el proyecto a Havebee, y volvé a intentar.")
+    }
+
+    // MARK: - Traer
+
+    /// Lo que decidió Havebee para una sesión antes de traerla.
+    public struct Placement: Sendable {
+        public var repository: Repository
+        /// El proyecto de Havebee, si ya estaba (para crear el worktree con sus reglas).
+        public var project: Project?
+        /// Carpetas con sesiones o comandos corriendo en Havebee: no se tocan.
+        public var busyDirectories: [String]
+        /// Si esta sesión ya estaba acá y la habías mandado: cómo quedó la carpeta al mandarla.
+        public var sentTree: String?
+        public var worktree: WorktreeOptions
+
+        public init(repository: Repository, project: Project? = nil, busyDirectories: [String] = [], sentTree: String? = nil,
+                    worktree: WorktreeOptions = WorktreeOptions()) {
+            self.repository = repository
+            self.project = project
+            self.busyDirectories = busyDirectories
+            self.sentTree = sentTree
+            self.worktree = worktree
+        }
+    }
+
+    /// Cómo crear un worktree que falta (como «Nueva rama» con sus opciones de siempre).
+    public struct WorktreeOptions: Sendable {
+        public var copyIgnored: Bool
+        public var automaticLaravelSetup: Bool
+        public var herd: HerdSites?
+        public var ownDatabase: Bool
+
+        public init(copyIgnored: Bool = true, automaticLaravelSetup: Bool = true, herd: HerdSites? = nil, ownDatabase: Bool = false) {
+            self.copyIgnored = copyIgnored
+            self.automaticLaravelSetup = automaticLaravelSetup
+            self.herd = herd
+            self.ownDatabase = ownDatabase
+        }
+    }
+
+    public struct Imported: Sendable {
+        public var projectPath: String
+        /// Nombre, modo y carpeta (sin sesiones); con la preparación pendiente si el worktree es nuevo.
+        public var branch: Branch
+        public var copiedFiles: [String]
+        public var directory: String
+        /// La rama que quedó en la carpeta principal, si cambió.
+        public var mainHead: String?
+        /// Lo que conviene contarte (un clon nuevo, cambios guardados en un stash).
+        public var notes: [String]
+    }
+
+    public func importItem(_ item: HandoffItem, from package: URL, placement: Placement,
+                           progress: @Sendable (String) -> Void = { _ in }) throws -> Imported {
+        let folder = package.appendingPathComponent(item.session.id.uuidString, isDirectory: true)
+        var notes: [String] = []
+        let repo: String
+        switch placement.repository {
+        case .scratch(let path):
+            try install(item, from: folder, directory: path)
+            return Imported(projectPath: path, branch: Branch(name: item.branch.name, mode: .main), copiedFiles: [],
+                            directory: path, mainHead: nil, notes: [])
+        case .known(_, let path), .folder(let path):
+            repo = path
+        case .clone(let url, let path):
+            progress("Clonando «\(item.project.name)»…")
+            try clone(url, into: path)
+            notes.append("Cloné «\(item.project.name)» en \(tilde(path)). Falta su entorno: .env, dependencias y base de datos.")
+            repo = path
+        }
+        guard let code = item.code else {
+            try install(item, from: folder, directory: repo)
+            return Imported(projectPath: repo, branch: Branch(name: item.branch.name, mode: .main), copiedFiles: [],
+                            directory: repo, mainHead: nil, notes: notes)
+        }
+        progress("Trayendo el código de «\(item.session.name)»…")
+        var placed = try placeCode(code, item: item, folder: folder, repo: repo, placement: placement, notes: &notes)
+        progress("Trayendo la conversación de «\(item.session.name)»…")
+        try install(item, from: folder, directory: placed.directory)
+        placed.notes = notes
+        return placed
+    }
+
+    func clone(_ url: String?, into path: String) throws {
+        let parent = (path as NSString).deletingLastPathComponent
+        try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        if let url {
+            let r = git.run(["clone", "--quiet", "--", url, path], in: parent, timeout: 3600, network: true)
+            guard r.ok else { throw HandoffError("No pude clonar \(url): \(r.errorMessage)") }
+        } else {
+            let r = git.run(["init", "--quiet", path], in: parent)
+            guard r.ok else { throw HandoffError("No pude crear el repo en \(path): \(r.errorMessage)") }
+        }
+    }
+
+    /// Deja la rama en el commit del otro dispositivo (solo hacia adelante: nunca pisa commits de esta) y la
+    /// carpeta con sus cambios sin commitear.
+    func placeCode(_ code: HandoffCode, item: HandoffItem, folder: URL, repo: String, placement: Placement,
+                   notes: inout [String]) throws -> Imported {
+        let ref = "refs/havebee/handoff/\(item.session.id.uuidString)"
+        if let bundle = code.bundle {
+            let file = folder.appendingPathComponent(bundle).path
+            var verify = git.run(["bundle", "verify", "--quiet", file], in: repo, timeout: 600)
+            if !verify.ok {
+                _ = git.run(["fetch", "--all", "--quiet"], in: repo, timeout: git.networkTimeout, network: true)
+                verify = git.run(["bundle", "verify", "--quiet", file], in: repo, timeout: 600)
+            }
+            guard verify.ok else {
+                throw HandoffError("Faltan commits que el otro dispositivo tenía en el remoto. Revisá que esta Mac pueda bajar del remoto (o hacé git push allá) y volvé a intentar.\n\n\(verify.errorMessage)")
+            }
+            let fetch = git.run(["fetch", "--quiet", file, "+\(ref):\(ref)"], in: repo, timeout: 900)
+            guard fetch.ok else { throw HandoffError("No pude leer el código del paquete: \(fetch.errorMessage)") }
+        }
+        if !hasCommit(code.head, in: repo) {
+            _ = git.run(["fetch", "--all", "--quiet"], in: repo, timeout: git.networkTimeout, network: true)
+            guard hasCommit(code.head, in: repo) else {
+                throw HandoffError("No encontré el commit \(code.head.prefix(10)) en el remoto. Hacé git push en el otro dispositivo y volvé a intentar.")
+            }
+        }
+        if let snapshot = code.snapshot, !hasCommit(snapshot, in: repo) {
+            throw HandoffError("El paquete llegó incompleto: faltan los cambios sin commitear.")
+        }
+
+        let name = code.branch ?? item.branch.name
+        let tip = git.revision("refs/heads/\(name)", in: repo)
+        if let tip, tip != code.head, !isAncestor(tip, of: code.head, in: repo) {
+            throw HandoffError("La rama «\(name)» tiene commits en esta Mac que no están en la otra. Juntalas con git y volvé a intentar.")
+        }
+        var branch: Branch
+        var copied: [String] = []
+        var mainHead: String?
+        let directory: String
+        if let tree = git.worktrees(repo).first(where: { $0.branch == name && !$0.isPrunable }) {
+            // La rama ya está en una carpeta: se actualiza ahí.
+            directory = tree.path
+            try clearForImport(directory, item: item, placement: placement, notes: &notes)
+            if tip != code.head {
+                let merge = git.run(["merge", "--ff-only", "--quiet", code.head], in: directory)
+                guard merge.ok else { throw HandoffError("No pude adelantar «\(name)»: \(merge.errorMessage)") }
+            }
+            branch = samePath(directory, repo) ? Branch(name: name, mode: .main) : Branch(name: name, mode: .worktree, worktreePath: directory)
+        } else {
+            let update = tip == nil ? git.run(["branch", "--", name, code.head], in: repo)
+                                    : git.run(["branch", "-f", "--", name, code.head], in: repo)
+            guard update.ok else { throw HandoffError("No pude preparar la rama «\(name)»: \(update.errorMessage)") }
+            if tip == nil, let upstream = code.upstream, git.revision("refs/remotes/\(upstream)", in: repo) != nil {
+                git.run(["branch", "--set-upstream-to=\(upstream)", "--", name], in: repo)
+            }
+            if item.branch.mode == .main {
+                directory = repo
+                try clearForImport(directory, item: item, placement: placement, notes: &notes)
+                let checkout = git.checkout(name, in: repo)
+                guard checkout.ok else { throw HandoffError("No pude pasar la carpeta principal a «\(name)»: \(checkout.errorMessage)") }
+                mainHead = name
+                branch = Branch(name: name, mode: .main)
+            } else {
+                let prepared = try createWorktree(name, item: item, repo: repo, placement: placement)
+                directory = prepared.branch.worktreePath ?? repo
+                copied = prepared.copiedFiles
+                branch = prepared.branch
+                branch.setupCommand = prepared.setupCommand
+            }
+        }
+        if let snapshot = code.snapshot { try applySnapshot(from: code.head, to: snapshot, in: directory) }
+        git.run(["update-ref", "-d", ref], in: repo)
+        return Imported(projectPath: repo, branch: branch, copiedFiles: copied, directory: directory, mainHead: mainHead, notes: notes)
+    }
+
+    /// Un worktree nuevo para la rama, en la misma ubicación relativa que tenía en el otro dispositivo.
+    func createWorktree(_ name: String, item: HandoffItem, repo: String, placement: Placement) throws -> PreparedBranch {
+        let sourceParent = (item.project.path as NSString).deletingLastPathComponent
+        let targetParent = (repo as NSString).deletingLastPathComponent
+        let source = item.branch.worktreePath ?? ""
+        let sibling = (source as NSString).deletingLastPathComponent == sourceParent
+        let path = source.hasPrefix(sourceParent + "/") ? Handoff.mapPath(source, fromHome: sourceParent, toHome: targetParent) : nil
+        var project = placement.project ?? Project(name: item.project.name, path: repo)
+        project.branches.removeAll { $0.name == name }
+        let options = placement.worktree
+        let request = NewBranchRequest(projectId: project.id, name: name, isNew: false, mode: .worktree,
+                                       location: sibling ? .sibling : .nested, copyIgnored: options.copyIgnored,
+                                       automaticLaravelSetup: options.automaticLaravelSetup, herd: options.herd,
+                                       ownDatabase: options.ownDatabase, path: path)
+        switch BranchPlanner.prepareDetailed(request, project: project, git: git) {
+        case .success(let prepared): return prepared
+        case .failure(let error): throw HandoffError(error.errorDescription ?? "No pude crear el worktree de «\(name)».")
+        }
+    }
+
+    /// La carpeta queda limpia antes de traer los cambios. Si tiene lo mismo que tenía cuando mandaste la
+    /// sesión, eso ya viajó y volvió: se reemplaza. Si tiene otra cosa, se guarda en un stash.
+    func clearForImport(_ directory: String, item: HandoffItem, placement: Placement, notes: inout [String]) throws {
+        if placement.busyDirectories.contains(where: { samePath($0, directory) }) {
+            throw HandoffError("Hay sesiones o comandos corriendo en \(directory). Cerralos y volvé a intentar.")
+        }
+        let status = git.run(["status", "--porcelain"], in: directory)
+        guard status.ok else { throw HandoffError("No pude leer \(directory): \(status.errorMessage)") }
+        guard !status.output.isEmpty else { return }
+        if let sent = placement.sentTree, (try? git.handoffWorkingTree(in: directory, scratch: workDir)) == sent {
+            let reset = git.run(["reset", "--hard", "--quiet"], in: directory)
+            let clean = git.run(["clean", "-fdq"], in: directory)
+            guard reset.ok, clean.ok else { throw HandoffError("No pude limpiar \(directory): \(reset.ok ? clean.errorMessage : reset.errorMessage)") }
+            return
+        }
+        let message = "Havebee: lo que había en esta Mac antes de traer «\(item.session.name)»"
+        let stash = git.run(["stash", "push", "--include-untracked", "--quiet", "-m", message], in: directory)
+        guard stash.ok else { throw HandoffError("No pude guardar los cambios que había en \(directory): \(stash.errorMessage)") }
+        notes.append("Lo que había sin commitear en \(tilde(directory)) quedó en un stash: «\(message)».")
+    }
+
+    func applySnapshot(from head: String, to snapshot: String, in directory: String) throws {
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        let patch = workDir.appendingPathComponent("cambios-\(UUID().uuidString).patch")
+        defer { try? FileManager.default.removeItem(at: patch) }
+        let diff = git.run(["diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+                            "--src-prefix=a/", "--dst-prefix=b/", "--output=\(patch.path)", head, snapshot],
+                           in: directory, timeout: 600)
+        guard diff.ok else { throw HandoffError("No pude leer los cambios sin commitear: \(diff.errorMessage)") }
+        let size = (try? FileManager.default.attributesOfItem(atPath: patch.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard size > 0 else { return }
+        let apply = git.run(["apply", "--whitespace=nowarn", patch.path], in: directory, timeout: 600)
+        guard apply.ok else {
+            throw HandoffError("No pude aplicar los cambios sin commitear en \(directory): \(apply.errorMessage)\nQuedaron en el commit \(snapshot.prefix(10)).")
+        }
+    }
+
+    func hasCommit(_ sha: String, in repo: String) -> Bool {
+        git.run(["cat-file", "-e", "\(sha)^{commit}"], in: repo).ok
+    }
+
+    func isAncestor(_ ancestor: String, of descendant: String, in repo: String) -> Bool {
+        git.run(["merge-base", "--is-ancestor", ancestor, descendant], in: repo).ok
+    }
+
+    // MARK: - Conversación e historial
+
+    /// Pone cada archivo donde lo busca su agente en esta Mac, con la carpeta de esta Mac en `"cwd"`. Lo
+    /// que ya estaba se mueve a `backupsDir`.
+    func install(_ item: HandoffItem, from folder: URL, directory: String) throws {
+        let fm = FileManager.default
+        let rewrite = HandoffFiles.directoryRewrite(from: item.directory, to: directory)
+        let backup = backupsDir.appendingPathComponent(Self.stamp(Date()) + "-" + item.session.id.uuidString, isDirectory: true)
+        let claudeFolder = agents.claudeConfigDir.appendingPathComponent("projects", isDirectory: true)
+            .appendingPathComponent(Handoff.claudeProjectFolder(directory), isDirectory: true)
+        var transcript: URL?
+        for file in item.files {
+            let destination: URL
+            switch file.place {
+            case .claude: destination = claudeFolder.appendingPathComponent(file.path)
+            case .codex: destination = agents.codexHome.appendingPathComponent(file.path)
+            case .history: destination = historyDir.appendingPathComponent(file.path)
+            case .grok:
+                var parts = file.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                if parts.count > 2, parts[0] == "sessions" { parts[1] = Handoff.grokFolder(parts[1], from: item.directory, to: directory) }
+                destination = agents.grokHome.appendingPathComponent(parts.joined(separator: "/"))
+            }
+            if fm.fileExists(atPath: destination.path) {
+                let saved = backup.appendingPathComponent(file.place.rawValue).appendingPathComponent(file.path)
+                try? fm.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.moveItem(at: destination, to: saved)
+            }
+            try HandoffFiles.unpack(folder.appendingPathComponent(file.stored), to: destination,
+                                    replacements: file.place == .history ? [] : rewrite)
+            let id = item.session.agentSessionId ?? ""
+            if (file.place == .claude && file.path == "\(id).jsonl") || file.place == .codex { transcript = destination }
+        }
+        guard let id = item.session.agentSessionId else { return }
+        if item.session.kind == .claude, transcript != nil {
+            // Otra copia de la misma conversación en otra carpeta (de un viaje anterior) le ganaría a esta.
+            let projects = agents.claudeConfigDir.appendingPathComponent("projects", isDirectory: true)
+            for name in (try? fm.contentsOfDirectory(atPath: projects.path)) ?? [] where name != claudeFolder.lastPathComponent {
+                let stale = projects.appendingPathComponent(name).appendingPathComponent("\(id).jsonl")
+                guard fm.fileExists(atPath: stale.path) else { continue }
+                let saved = backup.appendingPathComponent("claude-\(name)").appendingPathComponent("\(id).jsonl")
+                try? fm.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.moveItem(at: stale, to: saved)
+            }
+        }
+        if let transcript {
+            HistoryStore(directory: historyDir).recordTranscript(sessionId: item.session.id, agent: item.session.kind,
+                                                                 conversationId: id, path: transcript.path)
+        }
+    }
+
+    /// Borra los respaldos de más de dos semanas.
+    /// La ruta con «~» en lugar de la carpeta personal, para los avisos.
+    func tilde(_ path: String) -> String {
+        path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    public func purgeBackups(now: Date = Date(), olderThan age: TimeInterval = 14 * 86_400) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: backupsDir.path)) ?? [] {
+            let url = backupsDir.appendingPathComponent(name)
+            guard let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
+                  now.timeIntervalSince(modified) > age else { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
+
+    static func stamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        return formatter.string(from: date)
+    }
+}
+
+extension GitCLI {
+    /// El árbol de git de la carpeta tal como está, con los cambios sin commitear y los archivos nuevos
+    /// (no los ignorados). Usa un índice aparte, copia del tuyo: no lo toca y git no relee cada archivo.
+    func handoffWorkingTree(in directory: String, scratch: URL) throws -> String {
+        let fm = FileManager.default
+        try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+        let index = scratch.appendingPathComponent("index-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: index) }
+        let indexPath = run(["rev-parse", "--path-format=absolute", "--git-path", "index"], in: directory)
+        if indexPath.ok, fm.fileExists(atPath: indexPath.output) {
+            try? fm.copyItem(atPath: indexPath.output, toPath: index.path)
+        }
+        let env = ["GIT_INDEX_FILE": index.path]
+        if !fm.fileExists(atPath: index.path) {
+            let read = run(["read-tree", "HEAD"], in: directory, timeout: timeout, environment: env)
+            guard read.ok else { throw HandoffError("No pude leer los cambios de \(directory): \(read.errorMessage)") }
+        }
+        let add = run(["add", "-A"], in: directory, timeout: 600, environment: env)
+        guard add.ok else { throw HandoffError("No pude leer los cambios de \(directory): \(add.errorMessage)") }
+        let tree = run(["write-tree"], in: directory, timeout: timeout, environment: env)
+        guard tree.ok, !tree.output.isEmpty else { throw HandoffError("No pude leer los cambios de \(directory): \(tree.errorMessage)") }
+        return tree.output
+    }
+}

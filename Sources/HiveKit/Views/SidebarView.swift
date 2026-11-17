@@ -350,7 +350,12 @@ struct SessionRow: View {
                     .font(.system(size: 10.5))
             }
             Spacer(minLength: 4)
-            if let rt {
+            if session.sentAway != nil {
+                Image(systemName: "icloud.and.arrow.up")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .help("En tu otro dispositivo")
+            } else if let rt {
                 StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
             }
         }
@@ -363,6 +368,7 @@ struct SessionRow: View {
     private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?) -> String {
         var text = "\(session.name), \(session.kind.label)"
         if let drift { text += ", el agente trabaja en \(drift.branchName)" }
+        if session.sentAway != nil { text += ", en tu otro dispositivo" }
         if let rt, rt.status != .dormant {
             text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)
         }
@@ -438,8 +444,24 @@ struct SessionMenu: View {
         }
         MoveItems(item: .session(session.id))
         Divider()
+        HandoffItems(session: session)
+        Divider()
         Button("Archivar") { store.requestArchive(session.id) }
         Button("Eliminar sesión…") { store.requestRemoval(.session(session.id)) }
+    }
+}
+
+/// «Seguir en otro dispositivo…», o «Retomar acá igual» si ya la pasaste.
+struct HandoffItems: View {
+    @Environment(AppStore.self) private var store
+    let session: Session
+
+    var body: some View {
+        if session.sentAway == nil {
+            Button("Seguir en otro dispositivo…") { store.openSendToOtherMac([session.id]) }
+        } else {
+            Button("Retomar acá igual") { store.resumeHere(session.id) }
+        }
     }
 }
 

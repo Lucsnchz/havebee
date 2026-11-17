@@ -109,9 +109,11 @@ public struct GitCLI: GitClient {
 
     /// `network`: sin preguntas por la terminal ni por ssh (si ssh necesita una clave con
     /// contraseña, falla con un mensaje en lugar de quedar colgado).
+    /// `extra`: variables para esta llamada (por ejemplo, `GIT_INDEX_FILE` para no tocar tu índice).
     @discardableResult
-    public func run(_ args: [String], in dir: String, timeout limit: TimeInterval, network: Bool = false) -> CommandResult {
-        var env = environment
+    public func run(_ args: [String], in dir: String, timeout limit: TimeInterval, network: Bool = false,
+                    environment extra: [String: String] = [:]) -> CommandResult {
+        var env = environment.merging(extra) { _, new in new }
         let inherited = ProcessInfo.processInfo.environment
         if network && inherited["GIT_SSH_COMMAND"] == nil && inherited["GIT_SSH"] == nil {
             // GIT_SSH_COMMAND le gana a core.sshCommand: se parte del que tenga el repo (una clave

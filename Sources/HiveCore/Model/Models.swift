@@ -79,11 +79,14 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     /// Texto que el agente devolvió como no enviado al fallar. Se conserva aparte del historial:
     /// todavía no es una tarea recibida por la IA, y nunca se manda automáticamente.
     public var recoveredDraft: String?
+    /// La pasaste a tu otro dispositivo («Seguir en otro dispositivo»): acá no se lanza hasta que vuelva o la retomes.
+    public var sentAway: SentAway?
 
     public init(id: UUID = UUID(), name: String, kind: SessionKind, createdAt: Date = Date(),
                 agentSessionId: String? = nil, lastLaunchedAt: Date? = nil, lastMessage: String? = nil,
                 lastActivityAt: Date? = nil, archivedAt: Date? = nil, autoNamed: Bool? = nil,
-                handoffFrom: SessionKind? = nil, pendingWork: PendingAgentWork? = nil, recoveredDraft: String? = nil) {
+                handoffFrom: SessionKind? = nil, pendingWork: PendingAgentWork? = nil, recoveredDraft: String? = nil,
+                sentAway: SentAway? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -97,6 +100,7 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
         self.handoffFrom = handoffFrom
         self.pendingWork = pendingWork
         self.recoveredDraft = recoveredDraft
+        self.sentAway = sentAway
     }
 
     public var isArchived: Bool { archivedAt != nil }
@@ -107,6 +111,21 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     /// La última vez que la usaste: que le escribiste (o que el agente terminó algo), o que la
     /// creaste. Que se lance no cuenta: abrir una sesión dormida la lanza, y mirarla no es usarla.
     public var lastUsedAt: Date { lastActivityAt ?? createdAt }
+}
+
+/// Cuándo y en qué paquete pasaste una sesión a tu otro dispositivo.
+public struct SentAway: Codable, Hashable, Sendable {
+    public var package: UUID
+    public var at: Date
+    /// Cómo quedó la carpeta al mandarla (árbol de git con los cambios sin commitear). Cuando vuelve,
+    /// si la carpeta sigue así, lo de acá se reemplaza por lo que trae sin guardarlo aparte.
+    public var tree: String?
+
+    public init(package: UUID, at: Date, tree: String? = nil) {
+        self.package = package
+        self.at = at
+        self.tree = tree
+    }
 }
 
 /// Un comando guardado del proyecto (ej. `npm run dev`).

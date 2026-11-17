@@ -112,11 +112,14 @@ public struct NewBranchRequest: Sendable {
     public var herd: HerdSites?
     /// Con la preparación automática de Laravel: copiar la base del principal para esta rama.
     public var ownDatabase: Bool
+    /// Carpeta exacta del worktree (al traer una sesión de tu otra Mac, la misma que tenía allá). Si ya
+    /// existe, se usa la de `location`.
+    public var path: String?
 
     public init(projectId: UUID, name: String, isNew: Bool, base: String = "", mode: BranchMode, firstSession: SessionKind? = nil,
                 remoteRef: String? = nil, location: WorktreeLocation = .nested, copyIgnored: Bool = false,
                 envAppURL: String? = nil, setupCommand: String? = nil,
-                automaticLaravelSetup: Bool = false, herd: HerdSites? = nil, ownDatabase: Bool = false) {
+                automaticLaravelSetup: Bool = false, herd: HerdSites? = nil, ownDatabase: Bool = false, path: String? = nil) {
         self.projectId = projectId
         self.name = name
         self.isNew = isNew
@@ -131,6 +134,7 @@ public struct NewBranchRequest: Sendable {
         self.automaticLaravelSetup = automaticLaravelSetup
         self.herd = herd
         self.ownDatabase = ownDatabase
+        self.path = path
     }
 }
 
@@ -193,7 +197,8 @@ public enum BranchPlanner {
         let trees = git.worktrees(project.path)
 
         func newPath() -> String {
-            GitParsing.worktreePath(for: name, projectPath: project.path, style: request.location, exists: exists)
+            if let path = request.path, !exists(path) { return path }
+            return GitParsing.worktreePath(for: name, projectPath: project.path, style: request.location, exists: exists)
         }
         /// Un worktree borrado por fuera sigue registrado y bloquea la rama o la carpeta: se olvida esa
         /// entrada sola (un `git worktree prune` también se llevaría los de un disco desconectado).

@@ -58,6 +58,8 @@ public struct AppEnvironment {
     /// Avisa en qué carpetas de los repos cambió algo, así la revisión de git lee solo eso. En los
     /// tests, por defecto no mira nada y la revisión lee todo cada vez.
     public var directories: DirectoryWatching
+    /// «Seguir en otra Mac»: la carpeta sincronizada y quién es esta Mac.
+    public var handoff: HandoffEnvironment
 
     public init(paths: HivePaths, git: GitClient, agents: AgentStorage, notifier: SessionNotifying, processes: ProcessStarting,
                 settings: @escaping () -> AppSettings, inheritedEnvironment: [String: String], home: URL, loginShell: String,
@@ -65,7 +67,7 @@ public struct AppEnvironment {
                 logos: @escaping @Sendable (String) -> [String], isAppActive: @escaping () -> Bool, setDockBadge: @escaping (String?) -> Void,
                 now: @escaping () -> Date, saveDelay: TimeInterval, stopGrace: TimeInterval = 3,
                 launchesInBackground: Bool = true, calendar: Calendar = .autoupdatingCurrent,
-                directories: DirectoryWatching = UnwatchedDirectories()) {
+                directories: DirectoryWatching = UnwatchedDirectories(), handoff: HandoffEnvironment = .disabled) {
         self.paths = paths
         self.git = git
         self.agents = agents
@@ -87,6 +89,7 @@ public struct AppEnvironment {
         self.launchesInBackground = launchesInBackground
         self.calendar = calendar
         self.directories = directories
+        self.handoff = handoff
     }
 
     public static func live() -> AppEnvironment {
@@ -115,6 +118,7 @@ public struct AppEnvironment {
             saveDelay: 0.4,
             stopGrace: 3,
             launchesInBackground: true,
-            directories: FSEventsDirectoryWatcher())
+            directories: FSEventsDirectoryWatcher(),
+            handoff: .live(home: FileManager.default.homeDirectoryForCurrentUser))
     }
 }

@@ -26,7 +26,9 @@ struct SessionDetailView: View {
             // herramientas y deja un hueco vacío arriba.
             HSplitView {
                 VStack(spacing: 0) {
-                    if rt.status == .dormant && !active {
+                    if rt.status == .dormant, let sent = ctx.session.sentAway {
+                        SentAwayPlaceholder(sessionId: sessionId, sent: sent)
+                    } else if rt.status == .dormant && !active {
                         InactiveBranchPlaceholder(project: ctx.project, branch: ctx.branch) {
                             store.openInactiveSession(sessionId)
                         }
@@ -360,6 +362,8 @@ private struct SessionMoreMenu: View {
             Menu("Abrir en") {
                 OpenInItems(path: directory)
             }
+            Divider()
+            HandoffItems(session: session)
             Divider()
             if runtime.isRunning {
                 Button("Detener") { store.requestStop(session.id) }
