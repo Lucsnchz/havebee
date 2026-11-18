@@ -65,7 +65,11 @@ public enum EventBridge {
     exit 0
     """#
 
-    public static let claudeHookEvents = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "StopFailure"]
+    /// PostToolBatch llega cuando se resolvió toda una tanda de herramientas (aprobadas, rechazadas o
+    /// vencidas): es la única señal de un permiso que se venció o que rechazó un control automático.
+    /// Una versión de Claude que no lo conoce lo ignora y sigue mandando los demás.
+    public static let claudeHookEvents = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "StopFailure",
+                                          "PostToolBatch"]
     /// Eventos de herramientas: llevan `matcher: "*"` para que corran con todas.
     /// PermissionRequest avisa del permiso apenas aparece el diálogo (el Notification llega 6 s tarde).
     public static let claudeToolEvents = ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"]

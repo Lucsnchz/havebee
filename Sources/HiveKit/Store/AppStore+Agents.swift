@@ -96,6 +96,8 @@ extension AppStore {
             if let commands = outcome.backgroundCommands { rt.backgroundCommands = commands }
             if let cwd = outcome.cwd, rt.workingDirectory != cwd { rt.workingDirectory = cwd }
             if let status = outcome.status { setStatus(rt, status, notify: outcome.notification) }
+            // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
+            if outcome.permissionSettled, rt.unseen, rt.unseenByPermission { markSeen(rt) }
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
         }
     }
@@ -148,6 +150,8 @@ extension AppStore {
             rt.workingSince = environment.now()
         } else if status.needsYou && !quiet {
             if !isFocused(rt.sessionId) {
+                // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
+                rt.unseenByPermission = status == .attention && (!rt.unseen || rt.unseenByPermission)
                 rt.unseen = true
                 if let body { postNotification(rt.sessionId, body: body, kind: status == .attention ? .permission : .turn) }
             }

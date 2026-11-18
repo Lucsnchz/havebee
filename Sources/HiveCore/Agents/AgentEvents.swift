@@ -35,15 +35,27 @@ public struct HiveEvent: Equatable, Sendable {
 public struct PermissionRequestKey: Equatable, Sendable {
     public let toolName: String
     public let input: JSONValue?
+    /// El subagente que pidió permiso (`agent_id`); nil si lo pidió el agente principal.
+    public let agentId: String?
 
-    public init(toolName: String, input: JSONValue?) {
+    public init(toolName: String, input: JSONValue?, agentId: String? = nil) {
         self.toolName = toolName
         self.input = input
+        self.agentId = agentId
     }
 
-    /// La de un hook de Claude (`tool_name` y `tool_input`).
+    /// La de un hook de Claude (`tool_name`, `tool_input` y, en un subagente, `agent_id`).
     public init(payload: JSONValue) {
-        self.init(toolName: payload["tool_name"]?.string ?? "", input: payload["tool_input"])
+        let agent = payload["agent_id"]?.string ?? ""
+        self.init(toolName: payload["tool_name"]?.string ?? "", input: payload["tool_input"], agentId: agent.isEmpty ? nil : agent)
+    }
+
+    /// Si una tanda resuelta (PostToolBatch) incluye este pedido: del mismo agente, y con la misma
+    /// herramienta entre sus `tool_calls`. Ahí el pedido ya se aprobó, se rechazó o se venció.
+    public func isResolved(byBatch payload: JSONValue) -> Bool {
+        let agent = payload["agent_id"]?.string ?? ""
+        guard (agent.isEmpty ? nil : agent) == agentId else { return false }
+        return (payload["tool_calls"]?.array ?? []).contains { matches($0) }
     }
 
     /// Herramientas que esperan tu respuesta y vuelven con la entrada cambiada: AskUserQuestion le
@@ -82,6 +94,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public var transcript: (conversationId: String, path: String)?
     /// La herramienta que acaba de pedir permiso (el store la recuerda mientras siga en «Necesita permiso»).
     public var permissionRequest: PermissionRequestKey?
+    /// El pedido de permiso se resolvió sin vos (se venció o lo rechazó un control automático).
+    public var permissionSettled = false
     /// Subagentes o workflows que siguen trabajando con el agente principal quieto (nil: no cambia).
     /// El Stop dice cuántos quedan; un turno nuevo del agente principal lo vuelve a 0.
     public var backgroundAgents: Int?
@@ -108,7 +122,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
             && a.history.map(\.role) == b.history.map(\.role) && a.history.map(\.text) == b.history.map(\.text)
             && a.reply == b.reply && a.touchesActivity == b.touchesActivity
             && a.transcript?.conversationId == b.transcript?.conversationId && a.transcript?.path == b.transcript?.path
-            && a.permissionRequest == b.permissionRequest && a.backgroundAgents == b.backgroundAgents
+            && a.permissionRequest == b.permissionRequest && a.permissionSettled == b.permissionSettled
+            && a.backgroundAgents == b.backgroundAgents
             && a.backgroundCommands == b.backgroundCommands && a.cwd == b.cwd
     }
 }
@@ -181,6 +196,13 @@ public enum AgentEventInterpreter {
             outcome.permissionRequest = PermissionRequestKey(payload: payload)
             outcome.notification = permissionText(toolName: payload["tool_name"]?.string, input: payload["tool_input"],
                                                   cwd: payload["cwd"]?.string)
+        case ("claude", "PostToolBatch"):
+            // Se resolvió una tanda de herramientas antes de que el agente siga. Si el permiso pendiente
+            // era de esa tanda, ya no te espera: un pedido que se venció o que rechazó un control
+            // automático no deja otra señal (su herramienta no corre y vos no tocaste nada).
+            guard status == .attention, let pendingPermission, pendingPermission.isResolved(byBatch: payload) else { break }
+            outcome.status = .working
+            outcome.permissionSettled = true
         case ("claude", "Notification"):
             let type = payload["notification_type"]?.string ?? ""
             let message = payload["message"]?.string ?? ""

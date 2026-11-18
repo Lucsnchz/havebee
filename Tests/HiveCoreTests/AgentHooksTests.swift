@@ -165,5 +165,61 @@ struct AgentHooksTests {
         #expect(hooks["PermissionRequest"]?.array?.first?["matcher"]?.string == "*")
         #expect(hooks["PostToolUse"]?.array?.first?["matcher"]?.string == "*")
         #expect(hooks["StopFailure"]?.array?.first?["hooks"]?.array?.first?["command"]?.string == #""${HIVE_EVENT_BIN:-true}" claude StopFailure"#)
+        // La tanda no es de una herramienta: va sin matcher.
+        #expect(hooks["PostToolBatch"]?.array?.first?["matcher"] == nil)
+        #expect(hooks["PostToolBatch"]?.array?.first?["hooks"]?.array?.first?["command"]?.string == #""${HIVE_EVENT_BIN:-true}" claude PostToolBatch"#)
+    }
+
+    /// Payloads como los que mandó Claude Code 2.1.327 en una corrida real (18/11/2026): un `rm` sin
+    /// aprobar en paralelo con un `echo`, y lo mismo dentro de un subagente.
+    static let rm: JSONValue = ["command": "rm -f ./nada.txt", "description": "Force-remove nada.txt if it exists"]
+    static let echo: JSONValue = ["command": "echo hola", "description": "Print hola"]
+    static func batchPayload(agentId: String? = nil, _ inputs: [JSONValue]) -> JSONValue {
+        var payload: [String: JSONValue] = [
+            "hook_event_name": "PostToolBatch",
+            "tool_calls": .array(inputs.enumerated().map { i, input -> JSONValue in
+                ["tool_name": "Bash", "tool_input": input, "tool_use_id": .string("toolu_\(i)"), "tool_response": "…"]
+            }),
+        ]
+        if let agentId { payload["agent_id"] = .string(agentId) }
+        return .object(payload)
+    }
+
+    func batch(_ payload: JSONValue, pending: PermissionRequestKey?, status: SessionStatus = .attention) -> AgentEventOutcome {
+        AgentEventInterpreter.interpret(HiveEvent(sessionId: UUID(), source: "claude", name: "PostToolBatch", payload: payload),
+                                        status: status, agentSessionId: "actual", pendingPermission: pending)
+    }
+
+    @Test("PostToolBatch: el permiso que se venció o se rechazó solo deja de esperarte")
+    func settledPermission() throws {
+        let asked = run("PermissionRequest", ["tool_name": "Bash", "tool_input": Self.rm])
+        let pending = try #require(asked.permissionRequest)
+        #expect(pending.agentId == nil)
+
+        // La tanda trae el pedido: ya no te espera, trabaja.
+        let settled = batch(Self.batchPayload([Self.echo, Self.rm]), pending: pending)
+        #expect(settled.status == .working)
+        #expect(settled.permissionSettled)
+        #expect(settled.notification == nil)
+        // Una tanda sin el pedido no lo resuelve.
+        #expect(batch(Self.batchPayload([Self.echo]), pending: pending).status == nil)
+        // Lo aprobaste con Enter: ya trabaja y no hay nada que cambiar.
+        #expect(batch(Self.batchPayload([Self.echo, Self.rm]), pending: nil, status: .working) == AgentEventOutcome())
+        // «Necesita permiso» sin pedido anotado (un subagente en segundo plano que espera, por ejemplo): sigue igual.
+        #expect(batch(Self.batchPayload([Self.echo, Self.rm]), pending: nil).status == nil)
+    }
+
+    @Test("PostToolBatch: el pedido de un subagente se resuelve solo con la tanda de ese subagente")
+    func settledBySameAgent() throws {
+        let asked = run("PermissionRequest", ["tool_name": "Bash", "tool_input": Self.rm, "agent_id": "a573f0ec49373f183"])
+        let pending = try #require(asked.permissionRequest)
+        #expect(pending.agentId == "a573f0ec49373f183")
+
+        #expect(batch(Self.batchPayload([Self.rm]), pending: pending).status == nil)
+        #expect(batch(Self.batchPayload(agentId: "otro", [Self.rm]), pending: pending).status == nil)
+        #expect(batch(Self.batchPayload(agentId: "a573f0ec49373f183", [Self.rm]), pending: pending).status == .working)
+        // Y al revés: la tanda de un subagente no resuelve el pedido del principal.
+        let main = PermissionRequestKey(toolName: "Bash", input: Self.rm)
+        #expect(batch(Self.batchPayload(agentId: "a573f0ec49373f183", [Self.rm]), pending: main).status == nil)
     }
 }

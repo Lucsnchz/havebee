@@ -360,6 +360,7 @@ public final class AppStore {
 
     func markSeen(_ rt: SessionRuntime) {
         if rt.unseen { rt.unseen = false }
+        rt.unseenByPermission = false
         environment.notifier.clear(rt.sessionId)
         updateBadge()
     }

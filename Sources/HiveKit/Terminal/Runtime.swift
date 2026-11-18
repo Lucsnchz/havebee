@@ -10,6 +10,8 @@ public final class SessionRuntime {
     public internal(set) var status: SessionStatus = .dormant
     /// Terminó o pidió algo mientras no la estabas mirando.
     public internal(set) var unseen = false
+    /// Lo único sin ver es un pedido de permiso: si se resuelve solo, ya no queda nada que ver.
+    @ObservationIgnored var unseenByPermission = false
     public internal(set) var title = ""
     var terminal: HiveTerminalView?
     /// Lo que pidió el agente al quedar esperando tu permiso (nil en cualquier otro estado).

@@ -326,6 +326,40 @@ struct IntegracionFinalTests {
         #expect(rt.status == .working)
     }
 
+    /// El caso real del 18/11/2026: Claude pidió permiso para un `rm`, nadie contestó, a los 2 minutos lo
+    /// rechazó solo y siguió trabajando. La sesión quedaba en «Necesita permiso» hasta el final del turno.
+    @Test("Un permiso que se resolvió solo deja de figurar pendiente, con su marca y su aviso",
+          arguments: [false, true])
+    func permissionSettledOnItsOwn(replyUnseen: Bool) async throws {
+        let (world, repo, store, _, session) = try await storeWithHistory()
+        defer { withExtendedLifetime((world, repo)) {} }
+        func send(_ name: String, _ payload: JSONValue) {
+            store.handle([HiveEvent(sessionId: session.id, source: "claude", name: name, payload: payload)])
+        }
+        let rt = try #require(store.runtimes[session.id])
+        // Con `replyUnseen`, la respuesta anterior sigue sin ver; si no, ya la viste.
+        if !replyUnseen { store.markSeen(rt) }
+        send("UserPromptSubmit", ["source": "task-notification", "prompt": "<task-notification>…"])
+        let rm: JSONValue = ["command": "rm -f -- \"$C/$f\""]
+        send("PermissionRequest", ["tool_name": "Bash", "tool_input": rm])
+        #expect(rt.status == .attention)
+        #expect(rt.unseen)
+        #expect(world.badge == "1")
+        // Se venció y Claude sigue con otro comando: hasta acá quedaba trabado.
+        send("PreToolUse", ["tool_name": "Bash", "tool_input": ["command": "git status"]])
+        #expect(rt.status == .attention)
+
+        let cleared = world.notifier.cleared.count
+        send("PostToolBatch", ["tool_calls": [["tool_name": "Bash", "tool_input": rm, "tool_response": "denied"]]])
+        #expect(rt.status == .working)
+        #expect(rt.notice == nil)
+        #expect(rt.pendingPermission == nil)
+        // Si lo único sin ver era el pedido, se va todo; si había una respuesta sin ver, esa queda.
+        #expect(rt.unseen == replyUnseen)
+        #expect(world.badge == (replyUnseen ? "1" : nil))
+        #expect((world.notifier.cleared.count > cleared) == !replyUnseen)
+    }
+
     @Test("⌥⌘K limpia la terminal de la sesión abierta aunque el foco esté en el sidebar")
     func clearWithFocusElsewhere() async throws {
         _ = NSApplication.shared
