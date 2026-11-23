@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import HiveCore
+import SwiftUI
 import Testing
 @testable import HiveKit
 
@@ -246,5 +248,62 @@ struct StoreSyncTests {
         let copies = try FileManager.default.contentsOfDirectory(atPath: c.house.paths.backupsDir.path)
         #expect(copies.contains { $0.hasPrefix("state-") && $0.hasSuffix(".json") })
         #expect(c.houseStore.project(project.id)?.name == "Tienda online")
+    }
+
+    @Test("Los ajustes que viajan llegan a la otra; los de fábrica de la nueva no pisan los tuyos; el editor no viaja")
+    func settings() async throws {
+        let c = try await TwoComputers()
+        c.office.defaults.set(16, forKey: TerminalPreferences.fontSizeKey)
+        c.office.defaults.set("dark", forKey: AppAppearance.key)
+        c.office.defaults.set(false, forKey: AppSettings.notificationSoundKey)
+        c.office.defaults.set("Cursor", forKey: ExternalApps.preferredEditorKey)
+        // Casa tenía su apariencia y su tema: la primera vez gana lo de la cuenta, y lo que la cuenta no tiene se suma.
+        c.house.defaults.set("light", forKey: AppAppearance.key)
+        c.house.defaults.set("solarized", forKey: TerminalPreferences.themeKey)
+        await c.sync()
+        #expect(c.house.defaults.integer(forKey: TerminalPreferences.fontSizeKey) == 16)
+        #expect(c.house.defaults.string(forKey: AppAppearance.key) == "dark")
+        #expect(c.house.defaults.object(forKey: AppSettings.notificationSoundKey) as? Bool == false)
+        #expect(c.house.defaults.string(forKey: ExternalApps.preferredEditorKey) == nil)
+        #expect(c.office.defaults.string(forKey: TerminalPreferences.themeKey) == "solarized")
+
+        // Después, el último cambio gana, en cualquiera de las dos.
+        c.house.defaults.set("bar", forKey: TerminalPreferences.cursorKey)
+        c.house.defaults.set(true, forKey: AppSettings.notificationSoundKey)
+        await c.sync()
+        #expect(c.office.defaults.string(forKey: TerminalPreferences.cursorKey) == "bar")
+        #expect(c.office.defaults.object(forKey: AppSettings.notificationSoundKey) as? Bool == true)
+        #expect(c.house.defaults.integer(forKey: TerminalPreferences.fontSizeKey) == 16)
+    }
+
+    // MARK: - Capturas
+
+    func check(_ view: some View, size: CGSize, name: String) async {
+        let defaults = UserDefaults(suiteName: "sync-\(UUID().uuidString)")!
+        let reps = await Snapshot.render(view, size: size, name: name, defaults: defaults, settle: 0.6)
+        #expect(reps.count == 2, "No se pudo dibujar \(name)")
+        for rep in reps { #expect(Snapshot.distinctColors(rep) > 3, "\(name) parece vacía") }
+    }
+
+    @Test("«No está en esta computadora», sus acciones y la sesión que vive en otra, en claro y en oscuro")
+    func screens() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        c.officeStore.projects.updateSession(session.id) { $0.lastMessage = "Listo: el checkout ya cobra con Mercado Pago." }
+        c.officeStore.saveNow()
+        await c.sync()
+        let away = try #require(c.houseStore.awayProjects.first)
+        await check(List { AwayProjectsSection() }.listStyle(.sidebar).environment(c.houseStore),
+                    size: CGSize(width: 260, height: 120), name: "sync-1-otras-computadoras")
+        await check(AwayProjectActions(project: away) {}.environment(c.houseStore),
+                    size: CGSize(width: 300, height: 230), name: "sync-2-acciones")
+
+        await c.houseStore.cloneAwayProject(away.id)
+        let here = try #require(c.houseStore.project(project.id))
+        let copy = try #require(here.allSessions.first { $0.id == session.id })
+        await check(SessionRow(project: here, branch: here.branches[0], session: copy).padding(8).environment(c.houseStore),
+                    size: CGSize(width: 260, height: 40), name: "sync-3-fila")
+        await check(ElsewherePlaceholder(session: copy, home: try #require(copy.elsewhere)).environment(c.houseStore),
+                    size: CGSize(width: 520, height: 320), name: "sync-4-en-otra")
     }
 }

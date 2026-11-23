@@ -26,7 +26,9 @@ struct SessionDetailView: View {
             // herramientas y deja un hueco vacío arriba.
             HSplitView {
                 VStack(spacing: 0) {
-                    if rt.status == .dormant, let sent = ctx.session.sentAway {
+                    if rt.status == .dormant, let home = ctx.session.elsewhere {
+                        ElsewherePlaceholder(session: ctx.session, home: home)
+                    } else if rt.status == .dormant, let sent = ctx.session.sentAway {
                         SentAwayPlaceholder(sessionId: sessionId, sent: sent)
                     } else if rt.status == .dormant && !active {
                         InactiveBranchPlaceholder(project: ctx.project, branch: ctx.branch) {

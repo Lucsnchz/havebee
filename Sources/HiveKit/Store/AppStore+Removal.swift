@@ -37,7 +37,8 @@ extension AppStore {
                                                 sessions: p.allSessions.filter { runtimes[$0.id]?.isRunning == true }.count)
             // Qué pasa y qué no: lo de Hive se va (se puede deshacer unos segundos), el disco no se toca.
             let message = [stopping, remoteSummary(Set(p.branches.map(\.id))),
-                           "Sus ramas, sesiones y comandos se quitan de Havebee. No se borra nada del disco: la carpeta y el repo quedan como están."]
+                           "Sus ramas, sesiones y comandos se quitan de Havebee. No se borra nada del disco: la carpeta y el repo quedan como están.",
+                           accountSync == nil ? nil : "Se quita también de tus otras computadoras."]
             pendingRemoval = PendingRemoval(item: item, title: "¿Quitar «\(p.name)» de Havebee?",
                                             message: message.compactMap { $0 }.joined(separator: " "), isWorktree: false)
         case .branch(let id):
@@ -46,7 +47,8 @@ extension AppStore {
             let stopping = Self.stoppingSummary(commands: commandRuns.filter { $0.branchId == id && $0.running }.count,
                                                 sessions: ctx.branch.sessions.filter { runtimes[$0.id]?.isRunning == true }.count)
             let message = [stopping, remoteSummary([id]), worktree ? nil : "La rama de git no se borra.",
-                           worktree ? "Podés quitarlo de Havebee conservando la carpeta, o borrar el worktree del disco." : nil]
+                           worktree ? "Podés quitarlo de Havebee conservando la carpeta, o borrar el worktree del disco." : nil,
+                           accountSync == nil ? nil : "La rama se quita también de tus otras computadoras."]
                 .compactMap { $0 }.joined(separator: " ")
             pendingRemoval = PendingRemoval(item: item, title: "¿Quitar la rama «\(ctx.branch.name)»?", message: message, isWorktree: worktree)
         case .session(let id):
@@ -66,8 +68,9 @@ extension AppStore {
                 rt.isRunning ? InterruptRule.removalNote(status: rt.status, isAgent: rt.kind.isAgent,
                                                          foregroundJob: rt.kind.isAgent ? nil : rt.terminal?.foregroundJob) : nil
             }
+            let everywhere = accountSync == nil ? nil : "Se elimina también de tus otras computadoras."
             pendingRemoval = PendingRemoval(item: item, title: "¿Eliminar «\(ctx.session.name)»?",
-                                            message: [busy, message].compactMap { $0 }.joined(separator: " "), isWorktree: false,
+                                            message: [busy, message, everywhere].compactMap { $0 }.joined(separator: " "), isWorktree: false,
                                             offersArchive: !archived)
         }
     }

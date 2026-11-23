@@ -160,6 +160,27 @@ Así todas las computadoras calculan el mismo id sin preguntar, y el servidor ve
 - **Marca de borrado.** Se reemplaza el objeto sin partes y con `deleted` = `1` en la meta. El servidor libera el espacio, el head queda y el `clock` sigue subiendo, así nadie acepta después una versión vieja. Si se vuelve a crear, sigue desde esa marca.
 - **Borrado del servidor** (`DELETE /v1/objects/{id}`). Solo para objetos que no se vuelven a crear, como los paquetes de traspaso (`transfer`). La app recuerda el último head que vio aunque el objeto se borre.
 
+### 5.6 Proyectos y ajustes: documentos que se juntan por campo
+
+Los objetos `project` y `settings` llevan un documento JSON, siempre entero (se reemplaza en cada escritura):
+
+```json
+{"format": 1, "fields": {"name": {"value": "tienda", "at": {"time": 1800000000000, "counter": 0, "device": "<id de la computadora>"}}}}
+```
+
+- **`at`** es un reloj lógico híbrido: la hora en milisegundos, un contador y el id de la computadora en la cuenta (en minúsculas). Se comparan en ese orden. La computadora nunca da un reloj menor que el último que dio o vio, salvo uno que venga más de un día adelantado, que no la arrastra.
+- **Juntar.** En cada campo queda el del reloj mayor. Si los relojes son iguales y los valores no, queda el valor cuyo JSON (con claves ordenadas) es mayor. Así todas terminan iguales, en cualquier orden.
+- **Borrar.** Una rama, sesión o comando borrado queda como `…/removed` = `true` con su reloj. A los 90 días se sacan todos sus campos.
+- **Campos del proyecto** (`ProjectSync`):
+  - del proyecto: `name`, `remotes`, `folder`, `color`, `icon`, `pinned`, `scratch`, `removed` y `merged`;
+  - `command/<id>/`: `name`, `command`, `order`, `removed`;
+  - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
+  - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`, `autoNamed`, `handoffFrom`, `home`, `order`, `removed`.
+- **Rutas.** `folder` y `worktree` van relativas a la carpeta personal (`~/Herd/tienda`) cuando están adentro de ella.
+- **Campos de una sola vez.** `folder`, `scratch`, `…/worktree`, `…/created`, `…/kind` y `…/mode` no se cambian una vez escritos, y `remotes` solo mientras esté vacío. Así dos computadoras con carpetas o remotos escritos distinto no se pisan.
+- **Dos proyectos del mismo repo.** Queda el de UUID menor (comparado en minúsculas). El otro queda con `removed` = `true` y `merged` = el que quedó.
+- **Ajustes** (`settings`): una clave por ajuste, con el nombre que usa la app (por ejemplo `terminalFontSize`). Solo van los que elegiste a mano.
+
 ## 6. Sumar una computadora
 
 Este paso usa:

@@ -121,6 +121,8 @@ final class TestWorld {
     var handoff: HandoffEnvironment = .disabled
     /// La cuenta: sin servidor por defecto (ver `useAccount`).
     var account: AccountEnvironment = .disabled
+    /// Los ajustes de esta computadora (se borran al terminar).
+    let defaults = UserDefaults(suiteName: "hive-world-\(UUID().uuidString)")!
 
     init() {
         paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
@@ -131,7 +133,7 @@ final class TestWorld {
     /// Con `weak` y no `unowned`: el store puede seguir vivo un rato después del test (una revisión de
     /// git que todavía corre lo retiene) y, al terminarla, recalcular el orden de los proyectos con la hora.
     var environment: AppEnvironment {
-        AppEnvironment(
+        var environment = AppEnvironment(
             paths: paths, git: git, agents: agents, notifier: notifier, processes: processes,
             settings: { [weak self] in self?.settings ?? AppSettings() },
             inheritedEnvironment: ["HOME": home.path, "PATH": "/usr/bin:/bin", "CLAUDECODE": "1"],
@@ -147,6 +149,8 @@ final class TestWorld {
             directories: directories,
             handoff: handoff,
             account: account)
+        environment.defaults = defaults
+        return environment
     }
 
     func makeStore() -> AppStore { AppStore(environment: environment) }

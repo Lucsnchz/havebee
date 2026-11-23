@@ -2,7 +2,17 @@
 
 Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
 - **S1 hecho:** el motor está en `ObjectSync`, con 13 tests contra el servidor falso y uno contra el de verdad en local. `havebee-api` ya manda los heads en la lista de cambios.
-- **Sigue S2:** proyectos y ajustes.
+- **S2 hecho:** proyectos y ajustes, con tests de dos computadoras contra el servidor falso y un remoto de git real, y capturas en claro y oscuro.
+- **Sigue S3:** historial y conversaciones.
+
+Cómo quedó S2:
+- **El formato** de los documentos está en `docs/protocolo-cuenta.md`, sección 5.6.
+- **Ramas de otra computadora.** Una rama con worktree que llega de otra queda «ausente» acá: la revisión de git no la saca porque falte su carpeta (si no, se borraría en todas). Deja de estar ausente cuando aparece el worktree.
+- **Quitar acá es quitar en todas.** Vale para sesiones, ramas y proyectos. El aviso de confirmación lo dice. Para que un proyecto no aparezca en una sola computadora está «Ocultar en esta computadora».
+- **Lo que cambiaste acá se anota antes de juntar** lo que llega, así un cambio de otra computadora nunca pisa uno de acá que todavía no se subió.
+- **Copias del estado:** una por hora como mucho, antes de aplicar cambios de otra computadora. Quedan las últimas 10 en la carpeta `backups`. Si se hiciera una por cada cambio que llega, las 10 cubrirían unos pocos minutos.
+- **Ajustes:** viajan solo los que elegiste a mano. La primera vez que una computadora se suma gana lo de la cuenta, así sus ajustes de fábrica no pisan los tuyos.
+- **Pendiente para S5:** al salir de la cuenta, las sesiones que viven en otra computadora quedan marcadas y no se abren. Falta decidir qué pasa con ellas.
 
 Cómo quedó S1:
 - **Borrar** deja una marca cifrada sin partes, así el reloj del objeto sigue subiendo. Solo los paquetes de traspaso se borran del servidor del todo (`docs/protocolo-cuenta.md`, sección 5.5).

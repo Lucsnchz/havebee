@@ -28,6 +28,7 @@ final class AccountSync {
     var again = false
     var loop: Task<Void, Never>?
     var upload: DispatchWorkItem?
+    var defaultsObserver: NSObjectProtocol?
     /// Lo último que falló (sin conexión, por ejemplo), para Ajustes › Cuenta.
     var problem: String?
 
@@ -77,6 +78,11 @@ extension AppStore {
         accountSync = sync
         refreshAwayProjects()
         guard let interval = environment.account.syncInterval else { return }
+        // Un ajuste que cambiaste sube enseguida, sin esperar la próxima vuelta.
+        sync.defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                                                       object: environment.defaults, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.accountSyncChanged() }
+        }
         sync.loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.syncNow()
@@ -88,6 +94,7 @@ extension AppStore {
     func stopAccountSync() {
         accountSync?.loop?.cancel()
         accountSync?.upload?.cancel()
+        if let observer = accountSync?.defaultsObserver { NotificationCenter.default.removeObserver(observer) }
         accountSync = nil
         awayProjects = []
     }
@@ -178,8 +185,11 @@ extension AppStore {
             guard let data = fetched.value, let remote = try? SyncDocument.decode(data) else { continue }
             arrived.append((change.ref, remote))
         }
+        let settings = changes.contains { $0.kind == .settings && $0.ref == Self.settingsRef && $0.head != nil && !$0.isDeleted }
+            ? try await fetchSettings(sync) : nil
         // De acá en adelante no se espera nada: lo que cambies acá no se puede meter en el medio.
         let now = environment.now()
+        if let settings { mergeSettings(settings, sync, now: now) }
         var touched: [String] = []
         for (ref, remote) in arrived {
             // Primero se anota lo que cambió acá, así lo que llega no lo pisa.
@@ -379,6 +389,7 @@ extension AppStore {
 
     func pushProjects(_ sync: AccountSync) async throws {
         let now = environment.now()
+        try await pushSettings(sync, now: now)
         for project in projects { captureProject(project, sync, now: now) }
         // Los proyectos que quitaste acá se quitan en todas.
         let here = Set(projects.map { Self.ref($0.id) })
@@ -409,6 +420,76 @@ extension AppStore {
             try await sync.objects.replace(.project, ref, content: try document.encoded())
             sync.state.pending.remove(ref)
         }
+    }
+
+    // MARK: - Ajustes (D-S2)
+
+    static let settingsRef = "settings"
+
+    /// Los que viajan: apariencia, la terminal, historial y agentes, y el sonido de los avisos. Las
+    /// actualizaciones, el editor, la vista y la carpeta de «Seguir en otro dispositivo» quedan en cada una.
+    static let syncedSettings = [
+        AppAppearance.key,
+        TerminalPreferences.fontNameKey, TerminalPreferences.fontSizeKey, TerminalPreferences.cursorKey,
+        TerminalPreferences.themeKey, TerminalPreferences.optionKeyKey,
+        AppSettings.claudeInlineKey, AppSettings.historyHintKey, AppSettings.showClaudeUsageKey,
+        AppSettings.notificationSoundKey,
+    ]
+
+    /// Solo los que elegiste a mano: los de fábrica de una computadora recién sumada no pisan los tuyos.
+    func localSettings() -> [String: JSONValue] {
+        var values: [String: JSONValue] = [:]
+        for key in Self.syncedSettings {
+            if let value = environment.defaults.object(forKey: key) { values[key] = JSONValue(any: value) }
+        }
+        return values
+    }
+
+    func fetchSettings(_ sync: AccountSync) async throws -> SyncDocument? {
+        let fetched = FetchedData()
+        do {
+            try await sync.objects.fetch(.settings, Self.settingsRef) { content in
+                if case .whole(let data) = content { fetched.value = data }
+            }
+        } catch SyncError.stale {
+            sync.again = true
+            return nil
+        } catch is SyncError {
+            return nil
+        }
+        return fetched.value.flatMap { try? SyncDocument.decode($0) }
+    }
+
+    func mergeSettings(_ remote: SyncDocument, _ sync: AccountSync, now: Date) {
+        sync.clock.observe(remote, now: now)
+        var current = sync.state.settings
+        // La primera vez gana lo de la cuenta; después, primero se anota lo que cambió acá.
+        if current != nil { captureSettings(sync, now: now) }
+        current = sync.state.settings
+        let merged = current.map { $0.merged(with: remote) } ?? remote
+        sync.state.settings = merged
+        for key in Self.syncedSettings {
+            guard let value = merged.values[key] else { continue }
+            let local = environment.defaults.object(forKey: key).map(JSONValue.init(any:))
+            guard local != value else { continue }
+            if value == .null { environment.defaults.removeObject(forKey: key) } else { environment.defaults.set(value.anyValue, forKey: key) }
+        }
+    }
+
+    func captureSettings(_ sync: AccountSync, now: Date) {
+        var document = sync.state.settings ?? SyncDocument()
+        if document.set(localSettings(), clock: &sync.clock, now: now) || sync.state.settings == nil {
+            sync.state.settingsPending = true
+        }
+        sync.state.settings = document
+    }
+
+    func pushSettings(_ sync: AccountSync, now: Date) async throws {
+        captureSettings(sync, now: now)
+        guard sync.state.settingsPending == true, let document = sync.state.settings else { return }
+        if let entry = await sync.objects.entry(.settings, Self.settingsRef), entry.have != entry.seen { return }
+        try await sync.objects.replace(.settings, Self.settingsRef, content: try document.encoded())
+        sync.state.settingsPending = nil
     }
 
     // MARK: - Proyectos que no están acá

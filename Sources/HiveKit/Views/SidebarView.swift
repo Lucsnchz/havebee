@@ -36,6 +36,7 @@ struct SidebarView: View {
                     }
                 }
             }
+            AwayProjectsSection()
         }
         .listStyle(.sidebar)
         // ⏎ en una sesión: pasar a escribirle (las flechas solo la muestran, sin sacarle el foco al sidebar).
@@ -350,7 +351,12 @@ struct SessionRow: View {
                     .font(.system(size: 10.5))
             }
             Spacer(minLength: 4)
-            if session.sentAway != nil {
+            if let home = session.elsewhere {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .help("En «\(store.account.deviceName(for: home))»")
+            } else if session.sentAway != nil {
                 Image(systemName: "icloud.and.arrow.up")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
@@ -369,6 +375,7 @@ struct SessionRow: View {
         var text = "\(session.name), \(session.kind.label)"
         if let drift { text += ", el agente trabaja en \(drift.branchName)" }
         if session.sentAway != nil { text += ", en tu otro dispositivo" }
+        if let home = session.elsewhere { text += ", en \(store.account.deviceName(for: home))" }
         if let rt, rt.status != .dormant {
             text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)
         }
@@ -457,7 +464,9 @@ struct HandoffItems: View {
     let session: Session
 
     var body: some View {
-        if session.sentAway == nil {
+        if session.elsewhere != nil {
+            // Vive en otra computadora de la cuenta: «Seguir acá» llega con S4.
+        } else if session.sentAway == nil {
             Button("Seguir en otro dispositivo…") { store.openSendToOtherMac([session.id]) }
         } else {
             Button("Retomar acá igual") { store.resumeHere(session.id) }

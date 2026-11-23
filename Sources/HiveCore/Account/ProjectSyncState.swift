@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lo que esta computadora sabe de los proyectos de la cuenta (`sync/projects.json`). No tiene nada
+/// Lo que esta computadora sabe de los proyectos y ajustes de la cuenta (`sync/projects.json`). No tiene nada
 /// que no esté ya en el estado local o en la cuenta: si se pierde, se arma de nuevo bajando todo.
 public struct ProjectSyncState: Codable, Equatable, Sendable {
     public var accountId: UUID
@@ -20,6 +20,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     public var pending: Set<String> = []
     /// La última copia del estado antes de aplicar cambios de otra computadora.
     public var lastBackup: Date?
+    /// Los ajustes que viajan. Nil: todavía no se juntaron (la primera vez gana lo de la cuenta).
+    public var settings: SyncDocument?
+    public var settingsPending: Bool?
 
     public init(accountId: UUID) {
         self.accountId = accountId

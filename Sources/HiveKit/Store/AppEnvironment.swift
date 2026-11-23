@@ -62,6 +62,8 @@ public struct AppEnvironment {
     public var handoff: HandoffEnvironment
     /// La cuenta de Havebee: el servidor y el llavero.
     public var account: AccountEnvironment
+    /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
+    public var defaults: UserDefaults = .standard
 
     public init(paths: HivePaths, git: GitClient, agents: AgentStorage, notifier: SessionNotifying, processes: ProcessStarting,
                 settings: @escaping () -> AppSettings, inheritedEnvironment: [String: String], home: URL, loginShell: String,
