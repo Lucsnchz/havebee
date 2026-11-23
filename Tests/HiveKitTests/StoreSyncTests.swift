@@ -75,8 +75,8 @@ private struct TwoComputers {
     func mailedCode() throws -> String? {
         let log = ProcessInfo.processInfo.environment["HAVEBEE_API_LOG"] ?? ""
         let text = try String(contentsOfFile: log, encoding: .utf8)
-        // Los encabezados del mail terminan en «\r\n».
-        let pattern = try Regex("To: \(NSRegularExpression.escapedPattern(for: email))\\s+Subject: .*?: ([0-9]{6})")
+        // El código va en el cuerpo, no en el asunto. Los encabezados terminan en «\r\n».
+        let pattern = try Regex("To: \(NSRegularExpression.escapedPattern(for: email))\\s+Subject: [\\s\\S]*?Tu código para entrar a Havebee es:\\s+([0-9]{6})")
         return text.matches(of: pattern).last.map { String($0.output[1].substring!) }
     }
 
