@@ -1,6 +1,12 @@
 # Spec: Sincronización con la cuenta (C5)
 
-Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba. Sigue S1. Es la fase C5 de `cuenta-havebee.md` y respeta todo lo que dice ese spec: el cifrado de punta a punta, las decisiones D1 a D6 y el espacio.
+Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
+- **S1 hecho:** el motor está en `ObjectSync`, con 13 tests contra el servidor falso y uno contra el de verdad en local. `havebee-api` ya manda los heads en la lista de cambios.
+- **Sigue S2:** proyectos y ajustes.
+
+Cómo quedó S1:
+- **Borrar** deja una marca cifrada sin partes, así el reloj del objeto sigue subiendo. Solo los paquetes de traspaso se borran del servidor del todo (`docs/protocolo-cuenta.md`, sección 5.5).
+- **Carrera o trampa.** Si las partes no cierran con el head, se mira si el objeto cambió mientras tanto. Si cambió, se vuelve a leer; si no, se rechaza. Es la fase C5 de `cuenta-havebee.md` y respeta todo lo que dice ese spec: el cifrado de punta a punta, las decisiones D1 a D6 y el espacio.
 
 ## 1. Objetivo
 

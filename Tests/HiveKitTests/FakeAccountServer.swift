@@ -37,6 +37,29 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     private var tokens: [String: UUID] = [:]
     private var codes: [String: (code: String, purpose: String)] = [:]
     private var pairings: [UUID: Pairing] = [:]
+    struct StoredObject {
+        var version: Int
+        var seq: Int
+        var head: Data?
+        var parts: [Data]
+        var bulk: Bool
+        var deleted: Bool { head == nil }
+    }
+
+    struct Upload {
+        let accountId: UUID
+        let bulk: Bool
+        var parts: [Int: Data] = [:]
+    }
+
+    private var objects: [UUID: [UUID: StoredObject]] = [:]
+    private var uploads: [UUID: Upload] = [:]
+    private var seqs: [UUID: Int] = [:]
+    /// Espacio de cada cuenta; para probar una cuenta llena.
+    var quotaBytes = 10_737_418_240
+    /// Pedidos de partes y de heads sueltos, para ver que la lista de cambios alcanza.
+    private(set) var partReads = 0
+    private(set) var headReads = 0
     /// El último código mandado a cada mail.
     private(set) var mailbox: [String: String] = [:]
     var offline = false
@@ -52,8 +75,32 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if offline { throw AccountAPIError.offline }
         let (status, body) = lock.withLock { handle(request) }
-        let data = try JSONSerialization.data(withJSONObject: body)
+        let data = try (body as? Data) ?? JSONSerialization.data(withJSONObject: body)
         return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+
+    // MARK: - Para simular un servidor que hace trampa
+
+    /// Los objetos de la única cuenta (o de la del mail).
+    private func store(_ email: String?) -> [UUID: StoredObject] {
+        if let email, let account = accounts.values.first(where: { $0.email == email.lowercased() }) { return objects[account.id] ?? [:] }
+        return objects.values.first ?? [:]
+    }
+
+    func stored(_ id: UUID, email: String? = nil) -> StoredObject? { lock.withLock { store(email)[id] } }
+    func objectCount(email: String? = nil) -> Int { lock.withLock { store(email).values.filter { !$0.deleted }.count } }
+
+    /// Cambia el objeto como si lo hubiera escrito alguien, sin pasar por las reglas.
+    func tamper(_ id: UUID, _ change: (inout StoredObject) -> Void) {
+        lock.withLock {
+            guard let accountId = objects.first(where: { $0.value[id] != nil })?.key, var object = objects[accountId]?[id] else { return }
+            change(&object)
+            let seq = (seqs[accountId] ?? 0) + 1
+            seqs[accountId] = seq
+            object.version += 1
+            object.seq = seq
+            objects[accountId]?[id] = object
+        }
     }
 
     // MARK: - Rutas
@@ -62,7 +109,10 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         let method = request.httpMethod ?? "GET"
         let parts = request.url!.path.split(separator: "/").map(String.init).dropFirst()  // sin "v1"
         let path = parts.joined(separator: "/")
-        let json = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let json = body.compactMapValues { $0 as? String }
+        let query = Dictionary(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.map { ($0.name, $0.value ?? "") } ?? [],
+                               uniquingKeysWith: { $1 })
 
         switch (method, path) {
         case ("POST", "auth/code"):
@@ -137,6 +187,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             if me.approved {
                 for device in devices.values where device.accountId == account.id { remove(device: device.id) }
                 accounts[account.id] = nil
+                objects[account.id] = nil
                 return (200, ["deleted": true])
             }
             account.deletionDueAt = account.deletionDueAt ?? now + 72 * 3600
@@ -202,7 +253,85 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             remove(device: device.id)
             return (204, [:])
         }
+        if parts.first == "objects" || parts.first == "uploads" {
+            return handleObjects(method, Array(parts), body: body, query: query, raw: request.httpBody ?? Data(), account: account.id)
+        }
         return error(404, "not_found")
+    }
+
+    private func handleObjects(_ method: String, _ parts: [String], body: [String: Any], query: [String: String], raw: Data,
+                               account: UUID) -> (Int, Any) {
+        var mine = objects[account] ?? [:]
+        defer { objects[account] = mine }
+        switch (method, parts.count, parts[0]) {
+        case ("GET", 1, "objects"):
+            let since = Int(query["since"] ?? "0") ?? 0
+            let limit = Int(query["limit"] ?? "500") ?? 500
+            let rows = mine.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
+            let page = rows.prefix(limit)
+            return (200, ["objects": page.map { id, object -> [String: Any] in
+                ["id": id.uuidString.lowercased(), "version": object.version, "seq": object.seq, "parts": object.parts.count,
+                 "bytes": object.parts.reduce(0) { $0 + $1.count }, "deleted": object.deleted,
+                 "head": object.head?.base64EncodedString() as Any? ?? NSNull(), "updated_at": iso(now)]
+            }, "cursor": page.last?.value.seq ?? since, "more": rows.count > limit])
+        case ("GET", 2, "objects"):
+            guard let id = UUID(uuidString: parts[1]), let object = mine[id], let head = object.head else { return error(404, "not_found") }
+            headReads += 1
+            return (200, ["id": parts[1], "version": object.version, "parts": object.parts.count, "head": head.base64EncodedString()])
+        case ("GET", 4, "objects"):
+            guard let id = UUID(uuidString: parts[1]), let object = mine[id], !object.deleted, let index = Int(parts[3]),
+                  object.parts.indices.contains(index) else { return error(404, "not_found") }
+            partReads += 1
+            return (200, object.parts[index])
+        case ("POST", 1, "uploads"):
+            let id = UUID()
+            uploads[id] = Upload(accountId: account, bulk: body["bulk"] as? Bool ?? false)
+            return (201, ["id": id.uuidString.lowercased(), "expires_at": iso(now + 86_400)])
+        case ("PUT", 4, "uploads"):
+            guard let id = UUID(uuidString: parts[1]), uploads[id]?.accountId == account, let index = Int(parts[3]) else {
+                return error(404, "not_found")
+            }
+            guard raw.count <= 4 * 1024 * 1024 + 1024 else { return error(413, "part_too_large") }
+            uploads[id]?.parts[index] = raw
+            return (200, ["index": index, "size": raw.count])
+        case ("DELETE", 2, "uploads"):
+            if let id = UUID(uuidString: parts[1]) { uploads[id] = nil }
+            return (204, [:])
+        case ("POST", 3, "objects") where parts[2] == "commit":
+            guard let id = UUID(uuidString: parts[1]), let head = (body["head"] as? String).flatMap({ Data(base64Encoded: $0) }),
+                  let expected = (body["expected_version"] as? NSNumber)?.intValue else { return error(422, "invalid_field") }
+            let current = mine[id]
+            guard expected == (current?.version ?? 0) else { return (409, ["error": "version_conflict", "version": current?.version ?? 0]) }
+            let append = body["mode"] as? String == "append"
+            if append && current?.deleted != false { return (409, ["error": "version_conflict", "version": current?.version ?? 0]) }
+            var staged: [Data] = []
+            var bulk = false
+            if let uploadId = (body["upload_id"] as? String).flatMap(UUID.init(uuidString:)) {
+                guard let upload = uploads[uploadId], upload.accountId == account else { return error(404, "not_found") }
+                guard upload.parts.keys.sorted() == Array(0..<upload.parts.count) else { return error(422, "missing_parts") }
+                staged = upload.parts.keys.sorted().map { upload.parts[$0]! }
+                bulk = upload.bulk
+                uploads[uploadId] = nil
+            }
+            let kept = append ? current?.parts ?? [] : []
+            let usage = mine.filter { $0.key != id }.values.reduce(0) { $0 + $1.parts.reduce(0) { $0 + $1.count } }
+            if usage + (kept + staged).reduce(0, { $0 + $1.count }) > quotaBytes {
+                return (507, ["error": "quota_exceeded", "message": "llena"])
+            }
+            let seq = (seqs[account] ?? 0) + 1
+            seqs[account] = seq
+            mine[id] = StoredObject(version: (current?.version ?? 0) + 1, seq: seq, head: head, parts: kept + staged, bulk: bulk)
+            return (200, ["version": mine[id]!.version, "seq": seq])
+        case ("DELETE", 2, "objects"):
+            guard let id = UUID(uuidString: parts[1]), let current = mine[id], !current.deleted else { return error(404, "not_found") }
+            guard Int(query["version"] ?? "") == current.version else { return (409, ["error": "version_conflict", "version": current.version]) }
+            let seq = (seqs[account] ?? 0) + 1
+            seqs[account] = seq
+            mine[id] = StoredObject(version: current.version + 1, seq: seq, head: nil, parts: [], bulk: false)
+            return (200, ["version": current.version + 1, "seq": seq])
+        default:
+            return error(404, "not_found")
+        }
     }
 
     private func remove(device id: UUID) {

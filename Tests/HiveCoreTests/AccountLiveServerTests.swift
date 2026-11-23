@@ -59,6 +59,33 @@ struct AccountLiveServerTests {
         try await first.removeDevice(thirdLogin.deviceId)
         await #expect(throws: AccountAPIError.signedOut) { try await third.account() }
 
+        // Objetos: uno grande, agregar al final, conflicto, marca de borrado y paquete que se borra.
+        let ledgers = FileManager.default.temporaryDirectory.appendingPathComponent("havebee-live-\(UUID().uuidString)")
+        let office = ObjectSync(api: first, key: created.key, accountId: firstLogin.accountId, file: ledgers.appendingPathComponent("a.json"))
+        let house = ObjectSync(api: second, key: created.key, accountId: firstLogin.accountId, file: ledgers.appendingPathComponent("b.json"))
+        let big = Vault.random(9 << 20)
+        #expect(try await office.replace(.conversation, "c1", content: big, bulk: true).parts == 3)
+        try await office.append(.history, "s1", data: Data("hola\n".utf8)) { Data("hola\n".utf8) }
+        try await office.append(.history, "s1", data: Data("chau\n".utf8)) { Data("hola\nchau\n".utf8) }
+        let (changes, problems) = try await house.pull()
+        #expect(problems.isEmpty && Set(changes.map(\.ref)) == ["c1", "s1"])
+        final class Box: @unchecked Sendable { var content: ObjectSync.Content? }
+        let box = Box()
+        try await house.fetch(.conversation, "c1") { box.content = $0 }
+        #expect(box.content == .whole(big))
+        try await house.fetch(.history, "s1") { box.content = $0 }
+        #expect(box.content == .whole(Data("hola\nchau\n".utf8)))
+        try await office.replace(.project, "p1", content: Data("v1".utf8))
+        _ = try await house.pull()
+        try await office.replace(.project, "p1", content: Data("v2".utf8))
+        await #expect(throws: AccountAPIError.conflict(version: 2)) { try await house.replace(.project, "p1", content: Data("x".utf8)) }
+        try await office.delete(.project, "p1")
+        try await office.replace(.transfer, "t1", content: Data("paquete".utf8), bulk: true)
+        try await office.destroy(.transfer, "t1")
+        let later = try await house.pull()
+        // El paquete se creó y se borró entre dos lecturas: para la otra nunca existió.
+        #expect(later.problems.isEmpty && later.changes.map(\.ref) == ["p1"] && later.changes.allSatisfy { $0.isDeleted })
+
         // Borrar la cuenta, con el código del mail.
         try await first.requestDeleteCode()
         #expect(try await first.deleteAccount(code: try mailedCode(intro: "Tu código para borrar tu cuenta de Havebee es:")) == nil)

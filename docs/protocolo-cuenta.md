@@ -72,8 +72,8 @@ Todo lo que se cifra con una clave simétrica usa este formato:
 
 ### 5.1 Qué es un objeto
 
-- **Qué guarda.** Cada cosa que se guarda en la cuenta es un objeto, con un UUID al azar.
-- **Qué ve el servidor.** Ve el id, cuántas partes hay, cuánto pesan y cuándo cambiaron. No sabe qué es el objeto: eso lo dice un índice que también es un objeto cifrado.
+- **Qué guarda.** Cada cosa que se guarda en la cuenta es un objeto. Su id sale de la clave de la cuenta y de qué es (sección 5.5).
+- **Qué ve el servidor.** Ve el id, cuántas partes hay, cuánto pesan y cuándo cambiaron. No sabe qué es el objeto: eso va dentro del head cifrado.
 - **Cómo se guarda.** Un objeto tiene un head y una lista de partes. El contenido se corta en trozos de hasta 4 MiB (4.194.304 bytes) sin comprimir. Cada trozo es una parte.
 
 ### 5.2 Lo que va adentro de cada parte
@@ -133,6 +133,32 @@ Es un JSON cifrado como paquete de tipo `0x02`:
 - **Desde el principio.** Se abren las partes desde la 0, en orden, recorriendo la cadena desde `H₀`.
 - **Solo lo nuevo.** Si `last` es de la misma generación, se abren solo las partes que siguen a las de `last`, recorriendo la cadena desde su `chain`.
 - **Comprobación final.** Al terminar, la cadena tiene que dar `chain`, y el tamaño acumulado tiene que dar `size`. Si no, faltan, sobran o se cambiaron partes.
+- **Carrera o trampa.** Si las partes no cierran, la app vuelve a pedir la versión del objeto. Si cambió, otra computadora lo reemplazó mientras tanto: se vuelve a leer la lista de cambios. Si sigue igual, el servidor mandó algo que no es: se rechaza.
+
+### 5.5 Ids y meta de la app
+
+**El id.** Sale de la clave de la cuenta, del tipo y del id de Havebee:
+
+```
+clave de ids = HKDF-SHA256(AK, sal vacía, info "havebee/v1/object-id", 32 bytes)
+id           = primeros 16 bytes de HMAC-SHA256(clave de ids, u32(largo de tipo) ‖ tipo ‖ u32(largo de ref) ‖ ref)
+```
+
+- **`tipo`:** `settings`, `project`, `history`, `conversation`, `lease` o `transfer`, en UTF-8.
+- **`ref`:** el id de Havebee de lo que guarda, en UTF-8. Por ejemplo, el UUID del proyecto en minúsculas. Para `settings` es `settings`.
+- **El UUID.** Los 16 bytes tal cual, sin tocar los bits de versión.
+
+Así todas las computadoras calculan el mismo id sin preguntar, y el servidor ve ids al azar. No hace falta un índice.
+
+**La meta del head.**
+- `kind`: el tipo.
+- `ref`: el id de Havebee.
+- Al abrir un head, el id calculado con `kind` y `ref` tiene que ser el del objeto. Si no, se rechaza.
+- La app puede sumar más campos, que también van cifrados.
+
+**Borrar.**
+- **Marca de borrado.** Se reemplaza el objeto sin partes y con `deleted` = `1` en la meta. El servidor libera el espacio, el head queda y el `clock` sigue subiendo, así nadie acepta después una versión vieja. Si se vuelve a crear, sigue desde esa marca.
+- **Borrado del servidor** (`DELETE /v1/objects/{id}`). Solo para objetos que no se vuelven a crear, como los paquetes de traspaso (`transfer`). La app recuerda el último head que vio aunque el objeto se borre.
 
 ## 6. Sumar una computadora
 
@@ -281,4 +307,13 @@ tag del pedido    = 535112e22ea75a585ffcfc82be3c324669f83cb98572a6a73f5f93efb87c
 enc               = 4d1455d06bf45e6f04e9ebfadce035c534639339fddf322a0f921f0c43997158
 ct                = 0c24ebe909951f9543baeeeeb0cdd505fdf41819efef45c5b25bc5fc346944e79ebd0cc78f19b2aa24575bb805c23ee5
 tag de aprobación = b2b04dbf2668f598f67d0e4156930b2663079ca108ac6a8bae3bc568879986d1
+```
+
+### 9.6 Ids de objetos
+
+Con `AK` = `000102…1f`. Calculados aparte con HKDF y HMAC de Python.
+
+```
+project  6f2c1b0e-8d4a-4c2e-9b1f-3a5d7e9c0b12  → 5aacc17a-8088-6308-bb90-d285514ebc7d
+settings settings                              → 6292bc9f-8c78-f614-9e06-36b7026c48d9
 ```

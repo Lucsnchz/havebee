@@ -33,6 +33,8 @@ public enum AccountAPIError: Error, Equatable, Sendable {
     case signedOut
     /// El servidor contestó con un error: `invalid_code`, `wrong_proof`, `version_conflict`, `too_many`…
     case server(status: Int, code: String)
+    /// Otra computadora escribió el objeto antes: `version` es la que tiene ahora el servidor.
+    case conflict(version: Int)
     case invalidResponse
 
     public var code: String? {
@@ -46,6 +48,7 @@ public enum AccountAPIError: Error, Equatable, Sendable {
         case .offline: "No me pude conectar con el servidor de Havebee. Revisá tu conexión."
         case .signedOut: "Esta computadora ya no está en la cuenta."
         case .invalidResponse: "El servidor de Havebee respondió algo que no entiendo."
+        case .conflict: "Otra computadora cambió esto al mismo tiempo."
         case .server(_, let code):
             switch code {
             case "invalid_code": "El código no es válido o venció. Pedí uno nuevo."
@@ -111,6 +114,34 @@ public struct PairingInvite: Decodable, Equatable, Sendable, Identifiable {
     public let expiresAt: Date
 
     public var request: DevicePairing.Request { DevicePairing.Request(id: id, publicKey: publicKey, tag: tag) }
+}
+
+/// Un objeto que cambió, en la lista de cambios.
+public struct ObjectChange: Decodable, Equatable, Sendable {
+    public let id: UUID
+    public let version: Int
+    public let seq: Int
+    public let parts: Int
+    public let bytes: Int64
+    public let deleted: Bool
+    /// El head cifrado. Nil si se borró.
+    public let head: Data?
+
+    public init(id: UUID, version: Int, seq: Int, parts: Int, bytes: Int64, deleted: Bool, head: Data?) {
+        self.id = id
+        self.version = version
+        self.seq = seq
+        self.parts = parts
+        self.bytes = bytes
+        self.deleted = deleted
+        self.head = head
+    }
+}
+
+public struct ChangePage: Decodable, Equatable, Sendable {
+    public let objects: [ObjectChange]
+    public let cursor: Int
+    public let more: Bool
 }
 
 /// El servidor de la cuenta (`docs/specs/cuenta-havebee.md`). Todo lo que manda ya va cifrado.
@@ -225,17 +256,75 @@ public struct AccountAPI: Sendable {
         _ = try await send("DELETE", "pairing/\(id.uuidString.lowercased())")
     }
 
+    // MARK: - Objetos
+
+    /// Lo que cambió después de `since`, en orden. Cada objeto trae su head cifrado (nil si se borró).
+    public func changes(since: Int, limit: Int = 500) async throws -> ChangePage {
+        try decode(try await send("GET", "objects", query: ["since": "\(since)", "limit": "\(limit)"]))
+    }
+
+    public func object(_ id: UUID) async throws -> (version: Int, parts: Int, head: Data) {
+        struct Body: Decodable { let version: Int; let parts: Int; let head: Data }
+        let body = try decode(try await send("GET", "objects/\(Self.path(id))"), as: Body.self)
+        return (body.version, body.parts, body.head)
+    }
+
+    public func part(_ id: UUID, index: Int) async throws -> Data {
+        try await send("GET", "objects/\(Self.path(id))/parts/\(index)")
+    }
+
+    /// Abre una subida. `bulk`: conversaciones y paquetes, lo primero que se frena si el servidor se llena.
+    public func createUpload(bulk: Bool) async throws -> UUID {
+        struct Body: Decodable { let id: UUID }
+        return try decode(try await send("POST", "uploads", json: ["bulk": bulk]), as: Body.self).id
+    }
+
+    /// Una parte de la subida, numerada desde 0 dentro de la subida.
+    public func putPart(upload: UUID, index: Int, data: Data) async throws {
+        _ = try await send("PUT", "uploads/\(Self.path(upload))/parts/\(index)", body: data)
+    }
+
+    public func discardUpload(_ id: UUID) async throws {
+        _ = try await send("DELETE", "uploads/\(Self.path(id))")
+    }
+
+    /// Confirma la escritura si el objeto sigue en `expectedVersion` (0 si no existe). Si no, falla con `.conflict`.
+    public func commit(_ id: UUID, append: Bool, expectedVersion: Int, head: Data, upload: UUID?) async throws -> (version: Int, seq: Int) {
+        struct Body: Decodable { let version: Int; let seq: Int }
+        var json: [String: Any] = ["mode": append ? "append" : "replace", "expected_version": expectedVersion,
+                                   "head": head.base64EncodedString()]
+        if let upload { json["upload_id"] = Self.path(upload) }
+        let body = try decode(try await send("POST", "objects/\(Self.path(id))/commit", json: json), as: Body.self)
+        return (body.version, body.seq)
+    }
+
+    /// Lo borra si sigue en `version`. Queda la marca para las demás computadoras.
+    public func deleteObject(_ id: UUID, version: Int) async throws -> (version: Int, seq: Int) {
+        struct Body: Decodable { let version: Int; let seq: Int }
+        let body = try decode(try await send("DELETE", "objects/\(Self.path(id))", query: ["version": "\(version)"]), as: Body.self)
+        return (body.version, body.seq)
+    }
+
     // MARK: - Por dentro
 
-    func send(_ method: String, _ path: String, json: [String: String]? = nil) async throws -> Data {
-        var request = URLRequest(url: server.appendingPathComponent("v1/\(path)"))
+    static func path(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+    func send(_ method: String, _ path: String, query: [String: String] = [:], json: [String: Any]? = nil,
+              body: Data? = nil) async throws -> Data {
+        var components = URLComponents(url: server.appendingPathComponent("v1/\(path)"), resolvingAgainstBaseURL: false)
+        if !query.isEmpty { components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        guard let url = components?.url else { throw AccountAPIError.invalidResponse }
+        var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 30
+        request.timeoutInterval = body == nil ? 30 : 120
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let json {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+        } else if let body {
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
         }
         let (data, response) = try await transport.send(request)
         switch response.statusCode {
@@ -246,8 +335,12 @@ public struct AccountAPI: Sendable {
         case 429:
             throw AccountAPIError.server(status: 429, code: "too_many")
         default:
-            let code = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw AccountAPIError.server(status: response.statusCode, code: code ?? "invalid")
+            let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let code = error?["error"] as? String ?? "invalid"
+            if response.statusCode == 409, code == "version_conflict" {
+                throw AccountAPIError.conflict(version: (error?["version"] as? NSNumber)?.intValue ?? 0)
+            }
+            throw AccountAPIError.server(status: response.statusCode, code: code)
         }
     }
 
