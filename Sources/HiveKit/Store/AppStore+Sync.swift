@@ -737,7 +737,7 @@ extension AppStore {
                 if file.kind == .conversation, let id = file.meta["session"].flatMap(UUID.init(uuidString:)) {
                     sync.conversationUploads[id] = now
                 }
-            } catch let error as AccountAPIError where error.code == "server_full" || error.code == "quota_exceeded" {
+            } catch let error as AccountAPIError where ["server_full", "quota_exceeded", "too_many_objects"].contains(error.code) {
                 // Sin lugar: se frenan las conversaciones; el historial sigue mientras haya.
                 if file.bulk {
                     conversationsStopped = true
@@ -797,7 +797,7 @@ extension AppStore {
             do {
                 try await write()
                 return
-            } catch let error as AccountAPIError where error.code == "quota_exceeded" {
+            } catch let error as AccountAPIError where error.code == "quota_exceeded" || error.code == "too_many_objects" {
                 guard try await freeOldestConversation(sync, except: ref) else { throw error }
             }
         }
