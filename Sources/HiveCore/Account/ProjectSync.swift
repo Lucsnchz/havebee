@@ -5,7 +5,8 @@ import Foundation
 /// de Herd, las bases propias y la preparación pendiente quedan en cada una.
 ///
 /// Los campos:
-/// - del proyecto: `name`, `remotes`, `color`, `icon`, `pinned`, `scratch` y `removed`;
+/// - del proyecto: `name`, `remotes`, `folder` (la carpeta relativa a la personal, para clonarlo), `color`,
+///   `icon`, `pinned`, `scratch`, `removed` y `merged` (el proyecto en el que se juntó);
 /// - `command/<id>/`: `name`, `command`, `order`, `removed`;
 /// - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
 /// - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`,
@@ -14,7 +15,7 @@ public enum ProjectSync {
     /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
     /// computadoras con la misma rama en carpetas distintas se pisarían para siempre.
     public static func isSetOnce(_ key: String) -> Bool {
-        key == "remotes" || key == "scratch" || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
+        ["remotes", "folder", "scratch"].contains(key) || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
     }
 
     /// Los campos de un proyecto local. `device`: el id de esta computadora en la cuenta.
@@ -25,6 +26,9 @@ public enum ProjectSync {
             "color": project.color.map { .string($0.rawValue) } ?? .null,
             "pinned": .bool(project.pinned),
             "scratch": .bool(project.isScratch),
+            "folder": .string(relative(project.path, home: home)),
+            // Deshacer un «Quitar» vuelve a escribirlo.
+            "removed": false,
         ]
         if let icon = iconValue(project.icon, projectPath: project.path) { values["icon"] = icon }
         for (index, command) in project.commands.enumerated() {
@@ -81,7 +85,7 @@ public enum ProjectSync {
     /// El proyecto de esta computadora según los campos. Lo de cada computadora sale de `local`; un
     /// proyecto nuevo va en `path`. Nil si el proyecto se borró.
     public static func apply(_ values: [String: JSONValue], to local: Project?, id: UUID, path: String, home: String,
-                             device: String) -> Project? {
+                             device: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Project? {
         if values["removed"] == .bool(true) { return nil }
         var project = local ?? Project(id: id, name: values["name"]?.string ?? "", path: path)
         project.id = id
@@ -124,7 +128,9 @@ public enum ProjectSync {
             if let name = values[prefix + "name"]?.string { branch.name = name }
             if let color = values[prefix + "color"] { branch.color = color.string.flatMap(TintColor.init(rawValue:)) }
             if localBranches[key] == nil, mode == .worktree, let folder = values[prefix + "worktree"]?.string {
-                branch.worktreePath = absolute(folder, home: home)
+                let path = absolute(folder, home: home)
+                branch.worktreePath = path
+                branch.absent = exists(path) ? nil : true
             }
             let mine = sorted(sessionIds.filter { values["session/\($0)/branch"]?.string == key }, "session")
             var sessions = mine.compactMap { session(key: $0, values: values, local: localSessions[$0], device: device) }
@@ -135,6 +141,122 @@ public enum ProjectSync {
         }
         branches += project.branches.filter { values["branch/\(name($0.id))/name"] == nil }
         project.branches = branches
+        return project
+    }
+
+    // MARK: - Juntar dos instalaciones (D-S3)
+
+    /// Con qué se reconoce el mismo proyecto en dos computadoras: sus remotos, o «Terminales».
+    public static func matchKeys(_ values: [String: JSONValue]) -> Set<String> {
+        if values["scratch"] == .bool(true) { return ["scratch"] }
+        return Set((values["remotes"]?.stringArray ?? []).map(Handoff.normalizedRemote).filter { !$0.isEmpty })
+    }
+
+    /// Cuál queda de dos proyectos del mismo repo: el de id menor, así todas eligen el mismo.
+    public static func keeps(_ a: UUID, over b: UUID) -> Bool { name(a) < name(b) }
+
+    /// Lo que hay que escribir en `target` para sumarle `source`, del mismo repo: las ramas del mismo
+    /// nombre y modo quedan como una, con las sesiones de las dos; lo demás se suma con su id. Del
+    /// proyecto (nombre, color…) queda lo de `target`, salvo lo que no tenga.
+    public static func fold(_ source: [String: JSONValue], into target: [String: JSONValue]) -> [String: JSONValue] {
+        var result: [String: JSONValue] = [:]
+        for key in ["name", "remotes", "folder", "color", "icon", "pinned", "scratch"] where target[key] == nil {
+            if let value = source[key] { result[key] = value }
+        }
+        let live = entities(in: source)
+        let map = branchMap(from: source, to: target)
+        // Lo que se suma va después de lo que ya estaba, con números seguidos (las sesiones, en su rama).
+        func group(_ prefix: String, in values: [String: JSONValue], map: [String: String] = [:]) -> String {
+            guard prefix.hasPrefix("session/") else { return String(prefix.split(separator: "/")[0]) }
+            let branch = values[prefix + "branch"]?.string ?? ""
+            return "session/" + (map[branch] ?? branch)
+        }
+        var next: [String: Double] = [:]
+        for prefix in entities(in: target) {
+            let key = group(prefix, in: target)
+            next[key] = max(next[key] ?? 0, (number(target[prefix + "order"]) ?? 0) + 1)
+        }
+        func text(_ prefix: String, in values: [String: JSONValue]) -> String {
+            "\(values[prefix + "name"]?.string ?? "")\u{0}\(values[prefix + "command"]?.string ?? "")"
+        }
+        let targetLive = entities(in: target)
+        let targetCommands = Set(targetLive.filter { $0.hasPrefix("command/") }.map { text($0, in: target) })
+        let added = live.filter { prefix in
+            // Lo que ya está en los dos con el mismo id (una sesión que pasó de una a otra) queda como está.
+            if targetLive.contains(prefix) { return false }
+            if prefix.hasPrefix("branch/") { return map[String(prefix.dropFirst("branch/".count).dropLast())] == nil }
+            if prefix.hasPrefix("command/") { return !targetCommands.contains(text(prefix, in: source)) }
+            return true
+        }
+        var orders: [String: Double] = [:]
+        for prefix in added.sorted(by: { (number(source[$0 + "order"]) ?? 0, $0) < (number(source[$1 + "order"]) ?? 0, $1) }) {
+            let key = group(prefix, in: source, map: map)
+            orders[prefix] = next[key] ?? 0
+            next[key] = (next[key] ?? 0) + 1
+        }
+        for (key, value) in source {
+            let parts = key.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 3 else { continue }
+            let prefix = "\(parts[0])/\(parts[1])/"
+            guard added.contains(prefix) else { continue }
+            var value = value
+            if parts[2] == "order", let order = orders[prefix] { value = .number(order) }
+            if parts[0] == "session", parts[2] == "branch", let branch = value.string, let mapped = map[branch] {
+                result[key] = .string(mapped)
+            } else {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    /// Las ramas de `source` que ya están en `target` con el mismo nombre y modo: id de una → id de la otra.
+    public static func branchMap(from source: [String: JSONValue], to target: [String: JSONValue]) -> [String: String] {
+        let targetLive = entities(in: target)
+        var byName: [String: String] = [:]
+        for prefix in targetLive where prefix.hasPrefix("branch/") {
+            let id = String(prefix.dropFirst("branch/".count).dropLast())
+            let key = "\(target[prefix + "mode"]?.string ?? "")\u{0}\(target[prefix + "name"]?.string ?? "")"
+            if byName[key].map({ id < $0 }) ?? true { byName[key] = id }
+        }
+        var map: [String: String] = [:]
+        for prefix in entities(in: source) where prefix.hasPrefix("branch/") {
+            let id = String(prefix.dropFirst("branch/".count).dropLast())
+            guard !targetLive.contains(prefix) else { continue }
+            let key = "\(source[prefix + "mode"]?.string ?? "")\u{0}\(source[prefix + "name"]?.string ?? "")"
+            if let other = byName[key] { map[id] = other }
+        }
+        return map
+    }
+
+    /// El proyecto local con el id del proyecto en el que se juntó, y sus ramas con los ids de las
+    /// ramas iguales de allá (`branchMap`). Lo de esta computadora (carpetas, alias) se conserva.
+    public static func adopt(_ local: Project, into id: UUID, target: [String: JSONValue], home: String, device: String) -> Project {
+        var project = local
+        project.id = id
+        let mine = values(of: local, remotes: [], home: home, device: device)
+        let map = branchMap(from: mine, to: target)
+        var used = Set(project.branches.map { name($0.id) })
+        for i in project.branches.indices {
+            guard let other = map[name(project.branches[i].id)], !used.contains(other), let uuid = UUID(uuidString: other) else { continue }
+            used.insert(other)
+            project.branches[i].id = uuid
+        }
+        // Los comandos iguales (mismo nombre y comando) también quedan como uno.
+        let live = entities(in: target)
+        var commands: [String: String] = [:]
+        for prefix in live where prefix.hasPrefix("command/") {
+            let text = "\(target[prefix + "name"]?.string ?? "")\u{0}\(target[prefix + "command"]?.string ?? "")"
+            let id = String(prefix.dropFirst("command/".count).dropLast())
+            if commands[text].map({ id < $0 }) ?? true { commands[text] = id }
+        }
+        var usedCommands = Set(project.commands.map { name($0.id) })
+        for i in project.commands.indices where !live.contains("command/\(name(project.commands[i].id))/") {
+            let text = "\(project.commands[i].name)\u{0}\(project.commands[i].command)"
+            guard let other = commands[text], !usedCommands.contains(other), let uuid = UUID(uuidString: other) else { continue }
+            usedCommands.insert(other)
+            project.commands[i].id = uuid
+        }
         return project
     }
 

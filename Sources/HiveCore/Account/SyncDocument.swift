@@ -25,8 +25,9 @@ public struct SyncClock: Sendable {
     public private(set) var last: (time: Int64, counter: UInt32)?
     static let maxDrift: Int64 = 86_400_000
 
-    public init(device: String) {
+    public init(device: String, last: (time: Int64, counter: UInt32)? = nil) {
         self.device = device
+        self.last = last
     }
 
     public mutating func tick(now: Date) -> SyncStamp {

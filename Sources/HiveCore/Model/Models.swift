@@ -165,6 +165,9 @@ public struct Branch: Identifiable, Codable, Hashable, Sendable {
     public var herdSite: String?
     /// Base propia que creó la preparación («mysql:tienda_checkout»): se borra con el worktree.
     public var ownDatabase: String?
+    /// Con la cuenta: llegó de otra computadora y su worktree no está en esta. La detección
+    /// automática no la saca por eso; deja de estar ausente cuando aparece la carpeta.
+    public var absent: Bool?
 
     public init(id: UUID = UUID(), name: String, mode: BranchMode, worktreePath: String? = nil,
                 sessions: [Session] = [], color: TintColor? = nil) {

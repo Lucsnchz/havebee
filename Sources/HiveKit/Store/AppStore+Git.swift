@@ -453,7 +453,7 @@ extension AppStore {
         var dirs = Set<String>()
         for p in repoProjects {
             dirs.insert(p.path)
-            for b in p.branches where b.mode == .worktree { if let path = b.worktreePath { dirs.insert(path) } }
+            for b in p.branches where b.mode == .worktree && b.absent != true { if let path = b.worktreePath { dirs.insert(path) } }
         }
         return dirs
     }

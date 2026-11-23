@@ -20,6 +20,10 @@ public enum WorktreeSync {
             if let i = updated.branches.firstIndex(where: { branch in
                 branch.mode == .worktree && branch.worktreePath.map { samePath($0, worktree.path) } == true
             }) {
+                if updated.branches[i].absent != nil {
+                    updated.branches[i].absent = nil
+                    changed = true
+                }
                 if updated.branches[i].name != name && !updated.branches.contains(where: { $0.name == name }) {
                     updated.branches[i].name = name
                     changed = true
@@ -35,8 +39,10 @@ public enum WorktreeSync {
                     updated.branches[i].worktreePath = worktree.path
                     changed = true
                 } else if let path = existing.worktreePath, !samePath(path, worktree.path), !exists(path) {
-                    // El worktree se movió (git worktree move).
+                    // El worktree se movió (git worktree move), o llegó de otra computadora y acá está
+                    // en otra carpeta.
                     updated.branches[i].worktreePath = worktree.path
+                    updated.branches[i].absent = nil
                     changed = true
                 }
                 continue
@@ -51,7 +57,7 @@ public enum WorktreeSync {
         // git respondió (la lista trae la carpeta principal) y el repo está a mano, para no vaciar
         // un proyecto porque git falló o el disco no está montado.
         if worktrees.contains(where: { samePath($0.path, project.path) }), exists(project.path) {
-            for branch in updated.branches where branch.mode == .worktree {
+            for branch in updated.branches where branch.mode == .worktree && branch.absent != true {
                 guard let path = branch.worktreePath, !exists(path), !isBusy(branch) else { continue }
                 removed.append(branch.id)
             }

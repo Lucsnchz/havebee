@@ -217,3 +217,106 @@ struct ProjectSyncTests {
         #expect(ProjectSync.absolute("/Volumes/Code/x", home: "/Users/beto") == "/Volumes/Code/x")
     }
 }
+
+@Suite("Sincronización: juntar el mismo repo de dos computadoras")
+struct ProjectFoldTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let office = "00000000-0000-0000-0000-00000000000a"
+    let house = "00000000-0000-0000-0000-00000000000b"
+
+    func install(home: String, worktree: String, session: String, command: String) -> Project {
+        let main = Branch(name: "main", mode: .main, sessions: [Session(name: session, kind: .claude, createdAt: t0)])
+        let feature = Branch(name: worktree, mode: .worktree, worktreePath: "\(home)/Herd/tienda-\(worktree)")
+        return Project(name: "tienda", path: "\(home)/Herd/tienda", branches: [main, feature], color: .amber,
+                       commands: [ProjectCommand(name: "Dev", command: "npm run dev"), ProjectCommand(name: command, command: command)])
+    }
+
+    @Test("Se reconoce por el remoto, aunque esté escrito distinto, y «Terminales» con «Terminales»")
+    func matches() {
+        let a = ProjectSync.matchKeys(["remotes": ["git@gitlab.com:ana/tienda.git"]])
+        let b = ProjectSync.matchKeys(["remotes": ["https://gitlab.com/ana/tienda"]])
+        #expect(!a.isEmpty && !a.isDisjoint(with: b))
+        #expect(ProjectSync.matchKeys(["remotes": [], "scratch": true]) == ["scratch"])
+        #expect(ProjectSync.matchKeys(["remotes": []]).isEmpty)
+    }
+
+    @Test("Juntar: la rama main queda una con las sesiones de las dos, lo distinto se suma y los comandos no se duplican")
+    func folds() throws {
+        let ana = install(home: "/Users/ana", worktree: "checkout", session: "Oficina", command: "Tests")
+        let beto = install(home: "/Users/beto", worktree: "pagos", session: "Casa", command: "Build")
+        let remotes = ["git@gitlab.com:ana/tienda.git"]
+        let target = ProjectSync.values(of: ana, remotes: remotes, home: "/Users/ana", device: office)
+        let source = ProjectSync.values(of: beto, remotes: remotes, home: "/Users/beto", device: house)
+
+        var clock = SyncClock(device: house)
+        var document = SyncDocument()
+        document.set(target, clock: &clock, now: t0)
+        document.set(ProjectSync.fold(source, into: target), clock: &clock, now: t0, once: ProjectSync.isSetOnce)
+        let merged = document.values
+
+        // En la oficina: el proyecto suma la rama «pagos» (ausente acá), la sesión de casa y el comando Build.
+        let there = try #require(ProjectSync.apply(merged, to: ana, id: ana.id, path: ana.path, home: "/Users/ana", device: office,
+                                                   exists: { $0.contains("checkout") }))
+        #expect(there.branches.map(\.name) == ["main", "checkout", "pagos"])
+        #expect(there.branches[0].sessions.map(\.name) == ["Oficina", "Casa"])
+        #expect(there.branches[0].sessions[1].elsewhere == house)
+        #expect(there.branches[2].absent == true && there.branches[2].worktreePath == "/Users/ana/Herd/tienda-pagos")
+        #expect(there.commands.map(\.name) == ["Dev", "Tests", "Build"])
+
+        // En casa: el proyecto local pasa al id de la oficina, su main al main de allá, y no pierde nada.
+        let adopted = ProjectSync.adopt(beto, into: ana.id, target: merged, home: "/Users/beto", device: house)
+        #expect(adopted.id == ana.id && adopted.path == beto.path)
+        #expect(adopted.branches[0].id == ana.branches[0].id && adopted.branches[1].id == beto.branches[1].id)
+        let here = try #require(ProjectSync.apply(merged, to: adopted, id: ana.id, path: beto.path, home: "/Users/beto", device: house,
+                                                  exists: { $0.contains("pagos") }))
+        #expect(here.branches.map(\.id) == there.branches.map(\.id))
+        #expect(here.branches[0].sessions.map(\.id) == there.branches[0].sessions.map(\.id))
+        #expect(here.branches[1].absent == true && here.branches[2].absent == nil)
+        #expect(here.branches[2].worktreePath == "/Users/beto/Herd/tienda-pagos")
+        #expect(here.commands.map(\.id) == there.commands.map(\.id))
+        // Las dos escriben lo mismo: no queda nada por subir.
+        let pending = ProjectSync.values(of: here, remotes: remotes, home: "/Users/beto", device: house)
+            .filter { merged[$0.key] != $0.value && !ProjectSync.isSetOnce($0.key) }
+        #expect(pending.isEmpty)
+        #expect(!document.set(ProjectSync.values(of: here, remotes: remotes, home: "/Users/beto", device: house), clock: &clock,
+                              now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce))
+    }
+
+    @Test("Siempre queda el mismo de los dos, se mire desde donde se mire")
+    func keepsOne() {
+        let a = UUID(uuidString: "10000000-0000-0000-0000-000000000000")!
+        let b = UUID(uuidString: "20000000-0000-0000-0000-000000000000")!
+        #expect(ProjectSync.keeps(a, over: b) && !ProjectSync.keeps(b, over: a))
+    }
+}
+
+@Suite("Ramas que llegaron de otra computadora")
+struct AbsentBranchTests {
+    @Test("La detección automática no saca una rama cuyo worktree está en otra computadora; sí una de acá")
+    func keepsAbsent() throws {
+        var away = Branch(name: "pagos", mode: .worktree, worktreePath: "/repo-pagos")
+        away.absent = true
+        let gone = Branch(name: "viejo", mode: .worktree, worktreePath: "/repo-viejo")
+        let project = Project(name: "repo", path: "/repo", branches: [Branch(name: "main", mode: .main), away, gone])
+        let worktrees = [GitWorktree(path: "/repo", branch: "main")]
+        let result = try #require(WorktreeSync.apply(worktrees, to: project, exists: { $0 == "/repo" }))
+        #expect(result.project.branches.map(\.name) == ["main", "pagos"] && result.removed == [gone.id])
+    }
+
+    @Test("Cuando aparece su worktree (en la misma carpeta o en otra) deja de estar ausente")
+    func arrives() throws {
+        var away = Branch(name: "pagos", mode: .worktree, worktreePath: "/Users/beto/repo-pagos")
+        away.absent = true
+        let project = Project(name: "repo", path: "/repo", branches: [Branch(name: "main", mode: .main), away])
+        let elsewhere = [GitWorktree(path: "/repo", branch: "main"),
+                         GitWorktree(path: "/Volumes/x/repo-pagos", branch: "pagos")]
+        let moved = try #require(WorktreeSync.apply(elsewhere, to: project, exists: { $0 != "/Users/beto/repo-pagos" }))
+        #expect(moved.project.branches[1].absent == nil && moved.project.branches[1].worktreePath == "/Volumes/x/repo-pagos")
+        #expect(moved.project.branches[1].id == away.id && moved.added.isEmpty)
+
+        let same = [GitWorktree(path: "/repo", branch: "main"),
+                    GitWorktree(path: "/Users/beto/repo-pagos", branch: "pagos")]
+        let here = try #require(WorktreeSync.apply(same, to: project, exists: { _ in true }))
+        #expect(here.project.branches[1].absent == nil && here.project.branches[1].id == away.id)
+    }
+}
