@@ -20,6 +20,27 @@ struct SyncDocumentTests {
         #expect(clock.tick(now: t0).time == first.time + 5_000)
     }
 
+    @Test("Un cambio con la hora muy en el futuro no entra; uno apenas adelantado sí, y el lejano entra cuando llega su hora")
+    func futureStamps() {
+        var a = SyncClock(device: "a")
+        var mine = SyncDocument()
+        mine.set(["name": "tienda"], clock: &a, now: t0)
+        let year3000 = SyncDocument(fields: [
+            "name": .init(value: "robada", at: SyncStamp(time: 32_503_680_000_000, counter: 0, device: "x")),
+            "color": .init(value: "red", at: SyncStamp(time: 32_503_680_000_000, counter: 0, device: "x")),
+        ])
+        #expect(mine.merged(with: year3000, now: t0).values == ["name": "tienda"])
+        let ahead = SyncDocument(fields: [
+            "name": .init(value: "Tienda", at: SyncStamp(time: SyncClock.millis(t0) + 3_600_000, counter: 0, device: "b")),
+        ])
+        #expect(mine.merged(with: ahead, now: t0).values == ["name": "Tienda"])
+        let twoDays = SyncDocument(fields: [
+            "name": .init(value: "Más tarde", at: SyncStamp(time: SyncClock.millis(t0) + 2 * 86_400_000, counter: 0, device: "b")),
+        ])
+        #expect(mine.merged(with: twoDays, now: t0).values == ["name": "tienda"])
+        #expect(mine.merged(with: twoDays, now: t0.addingTimeInterval(86_400 + 1)).values == ["name": "Más tarde"])
+    }
+
     @Test("Se juntan campos distintos; en el mismo campo gana el último; da igual el orden")
     func merges() {
         var a = SyncClock(device: "a")

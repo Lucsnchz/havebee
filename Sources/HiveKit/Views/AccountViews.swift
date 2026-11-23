@@ -409,7 +409,7 @@ private struct PairingInviteSection: View {
 
     var body: some View {
         Section {
-            Text("Si fuiste vos, escribí el código que muestra la computadora nueva. Si no la conocés, rechazala.")
+            Text("Aprobá solo si estás frente a esa computadora. Escribí el código que muestra en su pantalla; si alguien te lo pasa por mensaje o por teléfono, no lo escribas. Si no la conocés, rechazala.")
                 .fixedSize(horizontal: false, vertical: true)
             CodeField(label: "Código", text: $code, prompt: "XXXX-XXXX-XXXX-XXXX", onSubmit: approve)
             HStack {

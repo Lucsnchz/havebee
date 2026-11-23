@@ -77,10 +77,15 @@ public struct SyncDocument: Codable, Equatable, Sendable {
         fields = fields.filter { !matches($0.key) }
     }
 
-    /// Junta los dos: en cada campo, el del reloj más alto.
-    public func merged(with other: SyncDocument) -> SyncDocument {
+    /// Junta los dos: en cada campo, el del reloj más alto. Con `now`, los campos de `other` con una hora
+    /// más adelantada que el margen permitido (`SyncClock.maxDrift`) no entran: si no, le ganarían para
+    /// siempre a cualquier cambio (`docs/specs/seguridad-cuenta.md`, A6). Si era un reloj adelantado de
+    /// verdad, entran solos cuando llega esa hora.
+    public func merged(with other: SyncDocument, now: Date? = nil) -> SyncDocument {
         var result = self
+        let limit = now.map { SyncClock.millis($0) + SyncClock.maxDrift }
         for (key, theirs) in other.fields {
+            if let limit, theirs.at.time > limit { continue }
             guard let mine = result.fields[key] else {
                 result.fields[key] = theirs
                 continue

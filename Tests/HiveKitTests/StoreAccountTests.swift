@@ -160,6 +160,37 @@ struct StoreAccountTests {
         #expect(renewed != code)
     }
 
+    @Test("El pedido vence acá a los 15 minutos aunque el servidor lo siga dando por bueno, y se cancela")
+    func expiresHere() async throws {
+        _ = try await firstDevice()
+        let secrets = MemoryAccountSecrets()
+        let clock = TestClock()
+        let second = AccountModel(environment: AccountEnvironment(
+            server: URL(string: "https://api.test")!, transport: server, secrets: secrets, deviceName: { "Mac de casa" },
+            pollInterval: .seconds(3600), now: { clock.now }))
+        try await signIn(second)
+        guard case .awaitingApproval(let code, false) = second.phase else {
+            Issue.record("Debería estar esperando")
+            return
+        }
+        clock.now += 14 * 60
+        await second.checkApproval()
+        #expect(second.phase == .awaitingApproval(code: code, expired: false))
+        #expect(server.pairingCount() == 1)
+
+        clock.now += 60
+        await second.checkApproval()
+        #expect(second.phase == .awaitingApproval(code: code, expired: true))
+        #expect(server.pairingCount() == 0, "se cancela en el servidor")
+
+        // Al volver a abrir la app sigue vencido.
+        let reopened = AccountModel(environment: AccountEnvironment(
+            server: URL(string: "https://api.test")!, transport: server, secrets: secrets, deviceName: { "Mac de casa" },
+            pollInterval: .seconds(3600), now: { clock.now }))
+        await reopened.load()
+        #expect(reopened.phase == .awaitingApproval(code: code, expired: true))
+    }
+
     @Test("Sacar una computadora: la otra se entera, borra la clave del llavero y vuelve a empezar")
     func removes() async throws {
         let (first, kitCode) = try await firstDevice()

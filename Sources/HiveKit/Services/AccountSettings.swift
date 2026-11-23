@@ -13,6 +13,8 @@ public struct AccountCredentials: Codable, Equatable, Sendable {
     public var key: Data?
     /// El pedido para que la apruebe otra, mientras espera.
     public var pairing: DevicePairing.Pending?
+    /// Cuándo se hizo el pedido: a los 15 minutos vence acá, diga lo que diga el servidor.
+    public var pairingStarted: Date?
     /// Ya escribiste el grupo del kit que se te pidió: lo guardaste.
     public var kitSaved: Bool
 

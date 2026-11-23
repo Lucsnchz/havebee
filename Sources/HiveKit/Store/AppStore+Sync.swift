@@ -379,7 +379,7 @@ extension AppStore {
             if let id = UUID(uuidString: ref), let local = project(id) { captureProject(local, sync, now: now) }
             sync.clock.observe(remote, now: now)
             let current = sync.state.documents[ref] ?? SyncDocument()
-            let merged = current.merged(with: remote)
+            let merged = current.merged(with: remote, now: now)
             guard merged != current else { continue }
             sync.state.documents[ref] = merged
             touched.append(ref)
@@ -649,7 +649,7 @@ extension AppStore {
         // La primera vez gana lo de la cuenta; después, primero se anota lo que cambió acá.
         if current != nil { captureSettings(sync, now: now) }
         current = sync.state.settings
-        let merged = current.map { $0.merged(with: remote) } ?? remote
+        let merged = (current ?? SyncDocument()).merged(with: remote, now: now)
         sync.state.settings = merged
         for key in Self.syncedSettings {
             guard let value = merged.values[key] else { continue }

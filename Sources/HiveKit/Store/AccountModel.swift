@@ -99,7 +99,7 @@ public final class AccountModel {
                 phase = .ready
                 await refresh()
             } else if let pairing = stored.pairing {
-                phase = .awaitingApproval(code: pairing.code, expired: false)
+                phase = .awaitingApproval(code: pairing.code, expired: pairingExpired(stored))
                 watchApproval()
             } else {
                 // Entró pero no llegó a tener la clave (se cerró la app en el medio).
@@ -196,6 +196,7 @@ public final class AccountModel {
         guard var stored = credentials else { return }
         let pending = try await AccountFlows.startPairing(api: api, accountId: stored.accountId)
         stored.pairing = pending
+        stored.pairingStarted = environment.now()
         try self.store(stored)
         phase = .awaitingApproval(code: pending.code, expired: false)
         watchApproval()
@@ -206,13 +207,29 @@ public final class AccountModel {
         await perform { try await self.startPairing() }
     }
 
+    /// Cuánto vale como mucho un pedido para que la apruebe otra. El servidor lo vence antes
+    /// (`pairing_ttl_minutes`, 10); esto es por si no lo hace.
+    static let pairingLifetime: TimeInterval = 15 * 60
+
+    /// Vencido acá, aunque el servidor lo siga dando por bueno (`docs/specs/seguridad-cuenta.md`, A6).
+    private func pairingExpired(_ stored: AccountCredentials) -> Bool {
+        guard let started = stored.pairingStarted else { return false }
+        return environment.now().timeIntervalSince(started) >= Self.pairingLifetime
+    }
+
     /// Pregunta una vez si otra computadora ya la aprobó.
     public func checkApproval() async {
         guard case .awaitingApproval(_, false) = phase, var stored = credentials, let pending = stored.pairing else { return }
+        if pairingExpired(stored) {
+            phase = .awaitingApproval(code: pending.code, expired: true)
+            try? await api.cancelPairing(pending.request.id)
+            return
+        }
         do {
             guard let key = try await AccountFlows.finishPairing(api: api, pending: pending) else { return }
             stored.key = key.bytes
             stored.pairing = nil
+            stored.pairingStarted = nil
             stored.kitSaved = true
             try self.store(stored)
             await becameReady()
@@ -230,6 +247,7 @@ public final class AccountModel {
             let key = try await AccountFlows.recover(api: self.api, accountId: stored.accountId, code: code)
             stored.key = key.bytes
             stored.pairing = nil
+            stored.pairingStarted = nil
             stored.kitSaved = true
             try self.store(stored)
             await self.becameReady()
