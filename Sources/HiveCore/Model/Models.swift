@@ -81,12 +81,14 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     public var recoveredDraft: String?
     /// La pasaste a tu otro dispositivo («Seguir en otro dispositivo»): acá no se lanza hasta que vuelva o la retomes.
     public var sentAway: SentAway?
+    /// Con la cuenta: el id de la computadora donde vive, si no es esta. Acá se ve, pero no se lanza.
+    public var elsewhere: String?
 
     public init(id: UUID = UUID(), name: String, kind: SessionKind, createdAt: Date = Date(),
                 agentSessionId: String? = nil, lastLaunchedAt: Date? = nil, lastMessage: String? = nil,
                 lastActivityAt: Date? = nil, archivedAt: Date? = nil, autoNamed: Bool? = nil,
                 handoffFrom: SessionKind? = nil, pendingWork: PendingAgentWork? = nil, recoveredDraft: String? = nil,
-                sentAway: SentAway? = nil) {
+                sentAway: SentAway? = nil, elsewhere: String? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -101,6 +103,7 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
         self.pendingWork = pendingWork
         self.recoveredDraft = recoveredDraft
         self.sentAway = sentAway
+        self.elsewhere = elsewhere
     }
 
     public var isArchived: Bool { archivedAt != nil }

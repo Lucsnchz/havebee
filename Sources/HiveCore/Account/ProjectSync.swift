@@ -1,0 +1,208 @@
+import Foundation
+
+/// Un proyecto como campos del documento que se sincroniza (`docs/specs/sincronizacion.md`, 4.3), y
+/// de vuelta. Solo viaja lo que es igual en todas las computadoras: la carpeta del proyecto, los alias
+/// de Herd, las bases propias y la preparación pendiente quedan en cada una.
+///
+/// Los campos:
+/// - del proyecto: `name`, `remotes`, `color`, `icon`, `pinned`, `scratch` y `removed`;
+/// - `command/<id>/`: `name`, `command`, `order`, `removed`;
+/// - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
+/// - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`,
+///   `autoNamed`, `handoffFrom`, `home`, `order`, `removed`.
+public enum ProjectSync {
+    /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
+    /// computadoras con la misma rama en carpetas distintas se pisarían para siempre.
+    public static func isSetOnce(_ key: String) -> Bool {
+        key == "remotes" || key == "scratch" || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
+    }
+
+    /// Los campos de un proyecto local. `device`: el id de esta computadora en la cuenta.
+    public static func values(of project: Project, remotes: [String], home: String, device: String) -> [String: JSONValue] {
+        var values: [String: JSONValue] = [
+            "name": .string(project.name),
+            "remotes": .array(remotes.map(JSONValue.string)),
+            "color": project.color.map { .string($0.rawValue) } ?? .null,
+            "pinned": .bool(project.pinned),
+            "scratch": .bool(project.isScratch),
+        ]
+        if let icon = iconValue(project.icon, projectPath: project.path) { values["icon"] = icon }
+        for (index, command) in project.commands.enumerated() {
+            let prefix = "command/\(name(command.id))/"
+            values[prefix + "name"] = .string(command.name)
+            values[prefix + "command"] = .string(command.command)
+            values[prefix + "order"] = .number(Double(index))
+        }
+        for (branchIndex, branch) in project.branches.enumerated() {
+            let prefix = "branch/\(name(branch.id))/"
+            values[prefix + "name"] = .string(branch.name)
+            values[prefix + "mode"] = .string(branch.mode.rawValue)
+            values[prefix + "color"] = branch.color.map { .string($0.rawValue) } ?? .null
+            values[prefix + "worktree"] = branch.mode == .worktree ? branch.worktreePath.map { .string(relative($0, home: home)) } ?? .null : .null
+            values[prefix + "order"] = .number(Double(branchIndex))
+            for (index, session) in branch.sessions.enumerated() {
+                let prefix = "session/\(name(session.id))/"
+                values[prefix + "branch"] = .string(name(branch.id))
+                values[prefix + "name"] = .string(session.name)
+                values[prefix + "kind"] = .string(session.kind.rawValue)
+                values[prefix + "created"] = date(session.createdAt)
+                values[prefix + "conversation"] = session.agentSessionId.map(JSONValue.string) ?? .null
+                values[prefix + "message"] = session.lastMessage.map(JSONValue.string) ?? .null
+                values[prefix + "active"] = session.lastActivityAt.map(date) ?? .null
+                values[prefix + "archived"] = session.archivedAt.map(date) ?? .null
+                values[prefix + "autoNamed"] = session.autoNamed.map(JSONValue.bool) ?? .null
+                values[prefix + "handoffFrom"] = session.handoffFrom.map { .string($0.rawValue) } ?? .null
+                values[prefix + "home"] = .string(session.elsewhere ?? device)
+                values[prefix + "order"] = .number(Double(index))
+            }
+        }
+        return values
+    }
+
+    /// Las cosas (comandos, ramas y sesiones) que hay en unos campos, sin las borradas: `session/<id>/`.
+    public static func entities(in values: [String: JSONValue]) -> Set<String> {
+        var found: Set<String> = []
+        var removed: Set<String> = []
+        for (key, value) in values {
+            let parts = key.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 3, ["command", "branch", "session"].contains(parts[0]) else { continue }
+            let prefix = "\(parts[0])/\(parts[1])/"
+            found.insert(prefix)
+            if parts[2] == "removed", value == .bool(true) { removed.insert(prefix) }
+        }
+        return found.subtracting(removed)
+    }
+
+    /// Los campos que marcan como borradas esas cosas (`session/<id>/` → `session/<id>/removed` = true).
+    public static func removals(_ gone: Set<String>) -> [String: JSONValue] {
+        Dictionary(uniqueKeysWithValues: gone.map { ($0 + "removed", JSONValue.bool(true)) })
+    }
+
+    /// El proyecto de esta computadora según los campos. Lo de cada computadora sale de `local`; un
+    /// proyecto nuevo va en `path`. Nil si el proyecto se borró.
+    public static func apply(_ values: [String: JSONValue], to local: Project?, id: UUID, path: String, home: String,
+                             device: String) -> Project? {
+        if values["removed"] == .bool(true) { return nil }
+        var project = local ?? Project(id: id, name: values["name"]?.string ?? "", path: path)
+        project.id = id
+        if let name = values["name"]?.string, !name.isEmpty { project.name = name }
+        if let color = values["color"] { project.color = color.string.flatMap(TintColor.init(rawValue:)) }
+        if let icon = values["icon"] { project.icon = self.icon(from: icon, projectPath: project.path) }
+        if case .bool(let pinned)? = values["pinned"] { project.pinned = pinned }
+        if local == nil, case .bool(let scratch)? = values["scratch"] { project.isScratch = scratch }
+        let live = entities(in: values)
+        func ids(_ kind: String) -> [String] {
+            live.filter { $0.hasPrefix(kind + "/") }.map { String($0.dropFirst(kind.count + 1).dropLast()) }
+        }
+        func order(_ prefix: String) -> Double { number(values[prefix + "order"]) ?? .infinity }
+        func sorted(_ items: [String], _ kind: String) -> [String] {
+            items.sorted { (order("\(kind)/\($0)/"), $0) < (order("\(kind)/\($1)/"), $1) }
+        }
+
+        // Comandos.
+        let localCommands = Dictionary(project.commands.map { (name($0.id), $0) }, uniquingKeysWith: { first, _ in first })
+        var commands = sorted(ids("command"), "command").compactMap { key -> ProjectCommand? in
+            guard let uuid = UUID(uuidString: key) else { return nil }
+            let prefix = "command/\(key)/"
+            var command = localCommands[key] ?? ProjectCommand(id: uuid, name: "", command: "")
+            if let name = values[prefix + "name"]?.string { command.name = name }
+            if let text = values[prefix + "command"]?.string { command.command = text }
+            return command
+        }
+        commands += project.commands.filter { values["command/\(name($0.id))/name"] == nil }
+        project.commands = commands
+
+        // Ramas y sesiones.
+        let localBranches = Dictionary(project.branches.map { (name($0.id), $0) }, uniquingKeysWith: { first, _ in first })
+        let localSessions = Dictionary(project.branches.flatMap(\.sessions).map { (name($0.id), $0) }, uniquingKeysWith: { first, _ in first })
+        let sessionIds = ids("session")
+        var branches = sorted(ids("branch"), "branch").compactMap { key -> Branch? in
+            guard let uuid = UUID(uuidString: key) else { return nil }
+            let prefix = "branch/\(key)/"
+            let mode = values[prefix + "mode"]?.string.flatMap(BranchMode.init(rawValue:)) ?? .main
+            var branch = localBranches[key] ?? Branch(id: uuid, name: "", mode: mode)
+            if let name = values[prefix + "name"]?.string { branch.name = name }
+            if let color = values[prefix + "color"] { branch.color = color.string.flatMap(TintColor.init(rawValue:)) }
+            if localBranches[key] == nil, mode == .worktree, let folder = values[prefix + "worktree"]?.string {
+                branch.worktreePath = absolute(folder, home: home)
+            }
+            let mine = sorted(sessionIds.filter { values["session/\($0)/branch"]?.string == key }, "session")
+            var sessions = mine.compactMap { session(key: $0, values: values, local: localSessions[$0], device: device) }
+            // Lo de acá que todavía no está en los campos (recién creado) se conserva.
+            sessions += branch.sessions.filter { values["session/\(name($0.id))/branch"] == nil }
+            branch.sessions = sessions
+            return branch
+        }
+        branches += project.branches.filter { values["branch/\(name($0.id))/name"] == nil }
+        project.branches = branches
+        return project
+    }
+
+    // MARK: - Por dentro
+
+    static func session(key: String, values: [String: JSONValue], local: Session?, device: String) -> Session? {
+        let prefix = "session/\(key)/"
+        // Un tipo que esta versión no conoce no se muestra (ni se borra: nunca estuvo acá).
+        guard let uuid = UUID(uuidString: key),
+              let kind = local?.kind ?? values[prefix + "kind"]?.string.flatMap(SessionKind.init(rawValue:)) else { return nil }
+        var session = local ?? Session(id: uuid, name: "", kind: kind, createdAt: date(values[prefix + "created"]) ?? Date())
+        if let name = values[prefix + "name"]?.string { session.name = name }
+        if let value = values[prefix + "conversation"] { session.agentSessionId = value.string }
+        if let value = values[prefix + "message"] { session.lastMessage = value.string }
+        if let value = values[prefix + "active"] { session.lastActivityAt = date(value) }
+        if let value = values[prefix + "archived"] { session.archivedAt = date(value) }
+        if let value = values[prefix + "autoNamed"] { session.autoNamed = if case .bool(let named) = value { named } else { nil } }
+        if let value = values[prefix + "handoffFrom"] { session.handoffFrom = value.string.flatMap(SessionKind.init(rawValue:)) }
+        if let home = values[prefix + "home"]?.string { session.elsewhere = home == device ? nil : home }
+        return session
+    }
+
+    /// Una ruta dentro de tu carpeta personal va como `~/…`, así sirve en otra computadora con otro usuario.
+    static func relative(_ path: String, home: String) -> String {
+        let home = home.hasSuffix("/") ? String(home.dropLast()) : home
+        if path == home { return "~" }
+        return path.hasPrefix(home + "/") ? "~/" + path.dropFirst(home.count + 1) : path
+    }
+
+    static func absolute(_ path: String, home: String) -> String {
+        if path == "~" { return home }
+        return path.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String(path.dropFirst(2))) : path
+    }
+
+    /// El ícono, salvo una imagen elegida a mano que no está en el repo (su archivo no está en las otras).
+    static func iconValue(_ icon: ProjectIcon?, projectPath: String) -> JSONValue? {
+        switch icon {
+        case nil: return .null
+        case .initials: return ["type": "initials"]
+        case .symbol(let name): return ["type": "symbol", "value": .string(name)]
+        case .emoji(let emoji): return ["type": "emoji", "value": .string(emoji)]
+        case .image(let path):
+            let root = projectPath.hasSuffix("/") ? projectPath : projectPath + "/"
+            guard path.hasPrefix(root) else { return nil }
+            return ["type": "repo", "value": .string(String(path.dropFirst(root.count)))]
+        }
+    }
+
+    static func icon(from value: JSONValue, projectPath: String) -> ProjectIcon? {
+        guard let type = value["type"]?.string else { return nil }
+        let text = value["value"]?.string ?? ""
+        switch type {
+        case "initials": return .initials
+        case "symbol": return .symbol(text)
+        case "emoji": return .emoji(text)
+        case "repo" where !text.contains(".."): return .image((projectPath as NSString).appendingPathComponent(text))
+        default: return nil
+        }
+    }
+
+    static func date(_ date: Date) -> JSONValue { .number(date.timeIntervalSince1970) }
+
+    static func date(_ value: JSONValue?) -> Date? { number(value).map(Date.init(timeIntervalSince1970:)) }
+
+    static func number(_ value: JSONValue?) -> Double? {
+        if case .number(let number)? = value { return number }
+        return nil
+    }
+
+    static func name(_ id: UUID) -> String { id.uuidString.lowercased() }
+}

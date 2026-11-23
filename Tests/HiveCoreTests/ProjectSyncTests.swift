@@ -1,0 +1,219 @@
+import Foundation
+import Testing
+@testable import HiveCore
+
+@Suite("Sincronización: el reloj y la mezcla por campo")
+struct SyncDocumentTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test("El reloj siempre sube: aunque la hora vuelva atrás y después de ver uno de otra computadora")
+    func clock() {
+        var clock = SyncClock(device: "a")
+        let first = clock.tick(now: t0)
+        let second = clock.tick(now: t0.addingTimeInterval(-60))
+        #expect(second > first && second.time == first.time && second.counter == 1)
+        clock.observe(SyncStamp(time: first.time + 5_000, counter: 7, device: "b"), now: t0)
+        let third = clock.tick(now: t0)
+        #expect(third > SyncStamp(time: first.time + 5_000, counter: 7, device: "b"))
+        // Uno adelantado más de un día no arrastra al de acá.
+        clock.observe(SyncStamp(time: first.time + 3 * 86_400_000, counter: 0, device: "c"), now: t0)
+        #expect(clock.tick(now: t0).time == first.time + 5_000)
+    }
+
+    @Test("Se juntan campos distintos; en el mismo campo gana el último; da igual el orden")
+    func merges() {
+        var a = SyncClock(device: "a")
+        var b = SyncClock(device: "b")
+        var base = SyncDocument()
+        base.set(["name": "tienda", "color": "blue"], clock: &a, now: t0)
+        var office = base
+        var house = base
+        office.set(["name": "Tienda"], clock: &a, now: t0.addingTimeInterval(10))
+        house.set(["color": "green"], clock: &b, now: t0.addingTimeInterval(5))
+        house.set(["name": "tienda-vieja"], clock: &b, now: t0.addingTimeInterval(2))
+
+        let merged = office.merged(with: house)
+        #expect(merged.values == ["name": "Tienda", "color": "green"])
+        #expect(house.merged(with: office) == merged)
+        #expect(merged.merged(with: merged) == merged && merged.merged(with: office) == merged)
+    }
+
+    @Test("Solo los campos que cambian toman reloj nuevo, y los de una sola vez no se pisan")
+    func sets() {
+        var clock = SyncClock(device: "a")
+        var document = SyncDocument()
+        #expect(document.set(["name": "x", "branch/1/worktree": "~/Herd/x"], clock: &clock, now: t0))
+        let stamp = document.fields["name"]?.at
+        #expect(!document.set(["name": "x"], clock: &clock, now: t0.addingTimeInterval(1)))
+        #expect(document.fields["name"]?.at == stamp)
+        #expect(!document.set(["branch/1/worktree": "~/Code/x"], clock: &clock, now: t0, once: ProjectSync.isSetOnce))
+        #expect(document.values["branch/1/worktree"] == "~/Herd/x")
+    }
+
+    @Test("Lo borrado hace más de 90 días se saca del todo; lo reciente queda")
+    func compacts() throws {
+        var clock = SyncClock(device: "a")
+        var document = SyncDocument()
+        document.set(["session/viejo/name": "a", "session/viejo/removed": true, "session/nuevo/name": "b"], clock: &clock, now: t0)
+        document.set(["session/nuevo/removed": true], clock: &clock, now: t0.addingTimeInterval(80 * 86_400))
+        document.compact(now: t0.addingTimeInterval(91 * 86_400))
+        #expect(Set(document.fields.keys) == ["session/nuevo/name", "session/nuevo/removed"])
+        #expect(try SyncDocument.decode(document.encoded()) == document)
+    }
+}
+
+@Suite("Sincronización: un proyecto como campos")
+struct ProjectSyncTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let office = "00000000-0000-0000-0000-00000000000a"
+    let house = "00000000-0000-0000-0000-00000000000b"
+
+    func sample(home: String = "/Users/ana") -> Project {
+        let session = Session(name: "Arreglar el checkout", kind: .claude, createdAt: t0, agentSessionId: "conv-1",
+                              lastLaunchedAt: t0, lastMessage: "Listo", lastActivityAt: t0.addingTimeInterval(60), autoNamed: false,
+                              recoveredDraft: "borrador local")
+        let shell = Session(name: "Terminal", kind: .shell, createdAt: t0, archivedAt: t0.addingTimeInterval(3600))
+        var feature = Branch(name: "checkout", mode: .worktree, worktreePath: "\(home)/Herd/tienda-checkout", sessions: [session], color: .green)
+        feature.herdSite = "tienda-checkout"
+        let main = Branch(name: "main", mode: .main, sessions: [shell])
+        return Project(name: "tienda", path: "\(home)/Herd/tienda", branches: [main, feature], color: .amber,
+                       icon: .image("\(home)/Herd/tienda/public/logo.png"),
+                       commands: [ProjectCommand(name: "Dev", command: "npm run dev"), ProjectCommand(name: "Tests", command: "php artisan test")],
+                       pinned: true)
+    }
+
+    func values(_ project: Project, home: String = "/Users/ana", device: String? = nil) -> [String: JSONValue] {
+        ProjectSync.values(of: project, remotes: ["git@gitlab.com:ana/tienda.git"], home: home, device: device ?? office)
+    }
+
+    @Test("Ida y vuelta: lo que viaja llega igual, y lo de cada computadora no viaja")
+    func roundTrip() throws {
+        let project = sample()
+        let fields = values(project)
+        #expect(fields["icon"] == ["type": "repo", "value": "public/logo.png"])
+        #expect(fields["branch/\(project.branches[1].id.uuidString.lowercased())/worktree"] == "~/Herd/tienda-checkout")
+        #expect(!fields.values.contains("borrador local") && !fields.values.contains("tienda-checkout"))
+
+        // En la misma computadora, aplicar lo propio no cambia nada.
+        #expect(ProjectSync.apply(fields, to: project, id: project.id, path: project.path, home: "/Users/ana", device: office) == project)
+
+        // En otra, con otro usuario: las rutas pasan a su carpeta personal y lo local queda vacío.
+        let there = try #require(ProjectSync.apply(fields, to: nil, id: project.id, path: "/Users/beto/Herd/tienda",
+                                                   home: "/Users/beto", device: house))
+        #expect(there.name == "tienda" && there.color == .amber && there.pinned && there.commands == project.commands)
+        #expect(there.icon == .image("/Users/beto/Herd/tienda/public/logo.png"))
+        #expect(there.branches.map(\.name) == ["main", "checkout"])
+        #expect(there.branches[1].worktreePath == "/Users/beto/Herd/tienda-checkout" && there.branches[1].herdSite == nil)
+        let session = there.branches[1].sessions[0]
+        #expect(session.name == "Arreglar el checkout" && session.agentSessionId == "conv-1" && session.lastMessage == "Listo")
+        #expect(session.lastActivityAt == t0.addingTimeInterval(60) && session.autoNamed == false && session.createdAt == t0)
+        #expect(session.elsewhere == office && session.recoveredDraft == nil && session.lastLaunchedAt == nil)
+        #expect(there.branches[0].sessions[0].archivedAt == t0.addingTimeInterval(3600))
+        // Y lo que escribe la otra dice que la sesión sigue viviendo en la primera.
+        #expect(values(there, home: "/Users/beto", device: house)["session/\(session.id.uuidString.lowercased())/home"] == .string(office))
+    }
+
+    @Test("Cambios a la vez en dos computadoras: quedan los dos y las dos terminan iguales")
+    func converges() throws {
+        var project = sample()
+        var clockA = SyncClock(device: office)
+        var clockB = SyncClock(device: house)
+        var base = SyncDocument()
+        base.set(values(project), clock: &clockA, now: t0)
+        var there = try #require(ProjectSync.apply(base.values, to: nil, id: project.id, path: "/Users/beto/Herd/tienda",
+                                                   home: "/Users/beto", device: house))
+
+        // Oficina: cambia el nombre y suma una sesión. Casa: cambia el color y archiva la terminal.
+        project.name = "Tienda"
+        project.branches[1].sessions.append(Session(name: "Codex", kind: .codex, createdAt: t0))
+        var docA = base
+        docA.set(values(project), clock: &clockA, now: t0.addingTimeInterval(20))
+        there.color = .purple
+        there.branches[0].sessions[0].archivedAt = nil
+        var docB = base
+        docB.set(values(there, home: "/Users/beto", device: house), clock: &clockB, now: t0.addingTimeInterval(10),
+                 once: ProjectSync.isSetOnce)
+
+        let merged = docA.merged(with: docB)
+        let a = try #require(ProjectSync.apply(merged.values, to: project, id: project.id, path: project.path, home: "/Users/ana", device: office))
+        let b = try #require(ProjectSync.apply(merged.values, to: there, id: project.id, path: there.path, home: "/Users/beto", device: house))
+        #expect(a.name == "Tienda" && a.color == .purple && a.branches[0].sessions[0].archivedAt == nil)
+        #expect(a.branches[1].sessions.map(\.name) == ["Arreglar el checkout", "Codex"])
+        #expect(b.name == a.name && b.color == a.color && b.branches.map { $0.sessions.map(\.id) } == a.branches.map { $0.sessions.map(\.id) })
+        // Cada una mantiene su carpeta.
+        #expect(b.branches[1].worktreePath == "/Users/beto/Herd/tienda-checkout" && a.branches[1].worktreePath == "/Users/ana/Herd/tienda-checkout")
+        // Y escribir de nuevo no cambia nada: no se pisan.
+        var again = merged
+        #expect(!again.set(values(a), clock: &clockA, now: t0.addingTimeInterval(30), once: ProjectSync.isSetOnce))
+        #expect(!again.set(values(b, home: "/Users/beto", device: house), clock: &clockB, now: t0.addingTimeInterval(30),
+                           once: ProjectSync.isSetOnce))
+    }
+
+    @Test("Lo que se borra en una se borra en la otra, y lo que esta no conoce no se marca como borrado")
+    func removes() throws {
+        let original = sample()
+        var project = original
+        var clock = SyncClock(device: office)
+        var document = SyncDocument()
+        document.set(values(project), clock: &clock, now: t0)
+        let before = ProjectSync.entities(in: values(project))
+
+        let gone = project.branches[1].sessions.removeFirst()
+        project.commands.removeLast()
+        let removed = before.subtracting(ProjectSync.entities(in: values(project)))
+        #expect(removed.count == 2 && removed.contains("session/\(gone.id.uuidString.lowercased())/"))
+        document.set(values(project).merging(ProjectSync.removals(removed)) { $1 }, clock: &clock, now: t0.addingTimeInterval(1))
+
+        let there = try #require(ProjectSync.apply(document.values, to: original, id: project.id, path: project.path, home: "/Users/ana", device: house))
+        #expect(there.branches.flatMap(\.sessions).count == 1 && there.commands.count == 1)
+
+        // Una sesión de un tipo nuevo, que esta versión no conoce: no aparece, y como nunca estuvo, no se borra.
+        let future = "session/\(UUID().uuidString.lowercased())/"
+        var newer = document
+        newer.set([future + "branch": .string(project.branches[0].id.uuidString.lowercased()), future + "kind": "copiloto",
+                   future + "name": "Del futuro"], clock: &clock, now: t0.addingTimeInterval(2))
+        let applied = try #require(ProjectSync.apply(newer.values, to: there, id: project.id, path: project.path, home: "/Users/ana", device: house))
+        #expect(applied.branches.flatMap(\.sessions).count == 1)
+        #expect(ProjectSync.entities(in: values(applied)).contains(future) == false)
+
+        // El proyecto entero.
+        newer.set(["removed": true], clock: &clock, now: t0.addingTimeInterval(3))
+        #expect(ProjectSync.apply(newer.values, to: applied, id: project.id, path: project.path, home: "/Users/ana", device: house) == nil)
+    }
+
+    @Test("Lo recién creado acá que todavía no viajó se conserva al aplicar lo que llega")
+    func keepsUnsynced() throws {
+        let project = sample()
+        var clock = SyncClock(device: office)
+        var document = SyncDocument()
+        document.set(values(project), clock: &clock, now: t0)
+        var local = project
+        local.branches.append(Branch(name: "nueva", mode: .main))
+        local.branches[0].sessions.append(Session(name: "Recién", kind: .claude, createdAt: t0))
+        local.commands.append(ProjectCommand(name: "Build", command: "npm run build"))
+        let applied = try #require(ProjectSync.apply(document.values, to: local, id: project.id, path: project.path, home: "/Users/ana", device: office))
+        #expect(applied == local)
+    }
+
+    @Test("Íconos: una imagen elegida a mano fuera del repo no viaja y no pisa la de la otra")
+    func icons() {
+        var project = sample()
+        project.icon = .image("/Users/ana/Pictures/mio.png")
+        #expect(values(project)["icon"] == nil)
+        project.icon = .emoji("🛒")
+        #expect(values(project)["icon"] == ["type": "emoji", "value": "🛒"])
+        #expect(ProjectSync.icon(from: ["type": "repo", "value": "../../.ssh/id"], projectPath: "/x") == nil)
+        project.icon = nil
+        #expect(values(project)["icon"] == .null)
+    }
+
+    @Test("Rutas: lo de tu carpeta personal va como ~/, lo de afuera queda igual")
+    func paths() {
+        #expect(ProjectSync.relative("/Users/ana/Herd/x", home: "/Users/ana") == "~/Herd/x")
+        #expect(ProjectSync.relative("/Users/ana", home: "/Users/ana/") == "~")
+        #expect(ProjectSync.relative("/Volumes/Code/x", home: "/Users/ana") == "/Volumes/Code/x")
+        #expect(ProjectSync.relative("/Users/anabel/x", home: "/Users/ana") == "/Users/anabel/x")
+        #expect(ProjectSync.absolute("~/Herd/x", home: "/Users/beto") == "/Users/beto/Herd/x")
+        #expect(ProjectSync.absolute("/Volumes/Code/x", home: "/Users/beto") == "/Volumes/Code/x")
+    }
+}
