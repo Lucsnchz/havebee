@@ -2,23 +2,39 @@ import AppKit
 import HiveCore
 import SwiftUI
 
-/// Una sesión que vive en otra computadora de la cuenta: acá se ve, pero no se abre.
+/// Una sesión que vive en otra computadora de la cuenta: acá se ve su historial, pero no se abre.
 struct ElsewherePlaceholder: View {
     @Environment(AppStore.self) private var store
     let session: Session
     let home: String
 
     var body: some View {
-        ContentUnavailableView {
-            Label("En «\(store.account.deviceName(for: home))»", systemImage: "desktopcomputer")
-        } description: {
-            Text("Esta sesión vive en esa computadora. Acá ves su nombre y lo último que respondió, pero no se abre.")
-            if let message = session.lastMessage, !message.isEmpty {
-                Text(verbatim: message)
-                    .lineLimit(4)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 18))
                     .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("En «\(store.account.deviceName(for: home))»")
+                        .fontWeight(.semibold)
+                    Text("Esta sesión vive en esa computadora. Acá ves su historial, pero no se abre.")
+                        .foregroundStyle(.secondary)
+                    // Hasta que llegue su historial, lo último que respondió.
+                    if let message = session.lastMessage, !message.isEmpty,
+                       !FileManager.default.fileExists(atPath: store.history.jsonlURL(session.id).path) {
+                        Text(verbatim: message)
+                            .lineLimit(2)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                    }
+                }
+                Spacer(minLength: 0)
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
+            HistoryPanel(session: session)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)

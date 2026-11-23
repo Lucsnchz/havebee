@@ -181,6 +181,13 @@ Los objetos `project` y `settings` llevan un documento JSON, siempre entero (se 
 - **Dos proyectos del mismo repo.** Queda el de UUID menor (comparado en minúsculas). El otro queda con `removed` = `true` y `merged` = el que quedó.
 - **Ajustes** (`settings`): una clave por ajuste, con el nombre que usa la app (por ejemplo `terminalFontSize`). Solo van los que elegiste a mano.
 
+### 5.7 Historial y conversaciones: archivos que crecen
+
+- **`history`:** un objeto por archivo del historial de Havebee de cada sesión. `ref` = `<sesión>/<archivo>`, con el UUID de la sesión en minúsculas y `<archivo>` uno de `jsonl`, `md`, `full.jsonl` o `segments.json`. En disco es `history/<SESIÓN>.<archivo>`.
+- **`conversation`:** un objeto por archivo de la conversación del agente. `ref` = `<lugar>/<ruta>`, como en los paquetes de la pieza A: `claude/<id>.jsonl` (y `claude/<id>/…` para los subagentes), `codex/sessions/…/rollout-….jsonl` o `grok/…`. Va como subida `bulk`.
+- **Meta:** `session` (el UUID de la sesión en minúsculas) en los dos; `agent` (`claude`, `codex` o `grok`) en las conversaciones.
+- **Crecer.** Lo nuevo va como partes agregadas al final. Si lo que ya se subió cambió (se compara el SHA-256 de esos bytes), se sube entero como generación nueva.
+
 ## 6. Sumar una computadora
 
 Este paso usa:

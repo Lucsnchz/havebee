@@ -18,6 +18,7 @@ public struct AwayProject: Identifiable, Equatable, Sendable {
 @MainActor
 final class AccountSync {
     let objects: ObjectSync
+    let files: FileSync
     let device: String
     let file: URL
     var state: ProjectSyncState
@@ -31,9 +32,15 @@ final class AccountSync {
     var defaultsObserver: NSObjectProtocol?
     /// Lo último que falló (sin conexión, por ejemplo), para Ajustes › Cuenta.
     var problem: String?
+    /// Dónde está la conversación de cada sesión («<sesión>|<conversación>»): buscarla en disco cuesta.
+    var conversations: [String: [ConversationLocation]] = [:]
+    /// Cuándo se subió por última vez la conversación de cada sesión (mientras el agente trabaja, cada
+    /// tanto: cada subida chica es una parte más, y a las 64 se vuelve a subir entera).
+    var conversationUploads: [UUID: Date] = [:]
 
-    init(objects: ObjectSync, device: String, file: URL, state: ProjectSyncState) {
+    init(objects: ObjectSync, files: FileSync, device: String, file: URL, state: ProjectSyncState) {
         self.objects = objects
+        self.files = files
         self.device = device
         self.file = file
         self.state = state
@@ -73,7 +80,8 @@ extension AppStore {
         let objects = ObjectSync(api: context.api, key: context.key, accountId: context.accountId,
                                  file: folder.appendingPathComponent("objects.json"))
         let file = folder.appendingPathComponent("projects.json")
-        let sync = AccountSync(objects: objects, device: context.device, file: file,
+        let files = FileSync(objects: objects, accountId: context.accountId, file: folder.appendingPathComponent("files.json"))
+        let sync = AccountSync(objects: objects, files: files, device: context.device, file: file,
                                state: ProjectSyncState.load(file, accountId: context.accountId))
         accountSync = sync
         refreshAwayProjects()
@@ -155,6 +163,7 @@ extension AppStore {
                 }
             }
             sync.problem = nil
+            try await syncFiles(sync)
         } catch AccountAPIError.offline {
             sync.problem = AccountAPIError.offline.message
         } catch {
@@ -490,6 +499,163 @@ extension AppStore {
         if let entry = await sync.objects.entry(.settings, Self.settingsRef), entry.have != entry.seen { return }
         try await sync.objects.replace(.settings, Self.settingsRef, content: try document.encoded())
         sync.state.settingsPending = nil
+    }
+
+    // MARK: - Historial y conversaciones (S3)
+
+    /// Las conversaciones de las sesiones sin usar hace más de esto se sacan de la cuenta (D4).
+    static let conversationAge: TimeInterval = 14 * 86_400
+    /// Mientras el agente trabaja, su conversación se sube como mucho cada tanto.
+    static let workingUploadInterval: TimeInterval = 300
+    /// Los archivos del historial de cada sesión: `<sesión>/<esto>` en la cuenta, `<SESIÓN>.<esto>` acá.
+    nonisolated static let historySuffixes = ["jsonl", "md", "full.jsonl", "segments.json"]
+
+    func syncFiles(_ sync: AccountSync) async throws {
+        let now = environment.now()
+        let mine = projects.flatMap(\.allSessions).filter { $0.elsewhere == nil }
+        let recent = Set(mine.filter { now.timeIntervalSince($0.lastActivityAt ?? $0.lastLaunchedAt ?? $0.createdAt) < Self.conversationAge }
+            .map(\.id))
+        // La conversación de una sesión que está trabajando sube al terminar el turno (o cada 5 minutos).
+        let waiting = Set(recent.filter { id in
+            runtimes[id]?.status == .working
+                && now.timeIntervalSince(sync.conversationUploads[id] ?? .distantPast) < Self.workingUploadInterval
+        })
+        let historyDir = environment.paths.historyDir
+        let agents = environment.agents
+        let cache = sync.conversations
+        let (files, found) = await Task.detached { () -> ([SyncedFile], [String: [ConversationLocation]]) in
+            Self.filesToUpload(mine, recent: recent.subtracting(waiting), historyDir: historyDir, agents: agents, cache: cache)
+        }.value
+        sync.conversations = found
+        var conversationsStopped = false
+        var historyStopped = false
+        for file in files {
+            if file.bulk ? conversationsStopped : historyStopped { continue }
+            do {
+                try await uploadFreeingSpace(file, sync)
+                if file.kind == .conversation, let id = file.meta["session"].flatMap(UUID.init(uuidString:)) {
+                    sync.conversationUploads[id] = now
+                }
+            } catch let error as AccountAPIError where error.code == "server_full" || error.code == "quota_exceeded" {
+                // Sin lugar: se frenan las conversaciones; el historial sigue mientras haya.
+                if file.bulk {
+                    conversationsStopped = true
+                } else {
+                    historyStopped = true
+                }
+                sync.problem = error.message
+            }
+        }
+        let current = Set(files.filter { $0.kind == .conversation }.map(\.ref))
+        let skipped = Set(waiting.map(Self.ref))
+        try await pruneFiles(sync, mine: Set(mine.map { Self.ref($0.id) }), keep: current, skipped: skipped)
+        try await downloadHistory(sync)
+    }
+
+    /// El historial de todas las sesiones de acá y la conversación de las de `recent`. Toca el disco.
+    nonisolated static func filesToUpload(_ sessions: [Session], recent: Set<UUID>, historyDir: URL, agents: AgentStorage,
+                                          cache: [String: [ConversationLocation]]) -> ([SyncedFile], [String: [ConversationLocation]]) {
+        let fm = FileManager.default
+        var files: [SyncedFile] = []
+        var found: [String: [ConversationLocation]] = [:]
+        for session in sessions {
+            let id = session.id.uuidString.lowercased()
+            for suffix in historySuffixes {
+                let url = historyDir.appendingPathComponent("\(session.id.uuidString).\(suffix)")
+                guard fm.fileExists(atPath: url.path) else { continue }
+                files.append(SyncedFile(kind: .history, ref: "\(id)/\(suffix)", url: url, meta: ["session": id]))
+            }
+            guard recent.contains(session.id), let conversation = session.agentSessionId, !conversation.isEmpty else { continue }
+            let key = "\(id)|\(conversation)"
+            var locations = cache[key] ?? []
+            if locations.isEmpty || locations.contains(where: { !fm.fileExists(atPath: $0.url.path) }) {
+                locations = HandoffExporter.conversationLocations(session, agents: agents)
+            }
+            found[key] = locations
+            for location in locations {
+                files.append(SyncedFile(kind: .conversation, ref: "\(location.place.rawValue)/\(location.path)", url: location.url,
+                                        meta: ["session": id, "agent": session.kind.rawValue], bulk: true))
+            }
+        }
+        // Primero el historial: si falta lugar, es lo que no se pierde.
+        return (files.sorted { !$0.bulk && $1.bulk }, found)
+    }
+
+    /// Si la cuenta está llena, se sacan las conversaciones más viejas de esta computadora y se vuelve
+    /// a intentar. El historial y la configuración no se sacan nunca.
+    func uploadFreeingSpace(_ file: SyncedFile, _ sync: AccountSync) async throws {
+        for _ in 0..<10 {
+            do {
+                try await sync.files.upload(file)
+                return
+            } catch let error as AccountAPIError where error.code == "quota_exceeded" {
+                guard try await freeOldestConversation(sync, except: file.ref) else { throw error }
+            }
+        }
+    }
+
+    func freeOldestConversation(_ sync: AccountSync, except ref: String) async throws -> Bool {
+        var used: [String: Date] = [:]
+        for session in projects.flatMap(\.allSessions) where session.elsewhere == nil {
+            used[Self.ref(session.id)] = session.lastActivityAt ?? session.lastLaunchedAt ?? session.createdAt
+        }
+        let oldest = await sync.objects.known(.conversation)
+            .filter { $0.ref != ref && used[$0.seen?.meta["session"] ?? ""] != nil }
+            .min { (used[$0.seen?.meta["session"] ?? ""] ?? .distantPast, $0.ref) < (used[$1.seen?.meta["session"] ?? ""] ?? .distantPast, $1.ref) }
+        guard let oldest else { return false }
+        try await sync.files.delete(.conversation, oldest.ref)
+        return true
+    }
+
+    /// Saca de la cuenta las conversaciones de las sesiones de acá que ya no van (sin usar hace 14 días, o
+    /// de una conversación anterior) y todo lo de las sesiones que se quitaron. En la computadora queda todo.
+    func pruneFiles(_ sync: AccountSync, mine: Set<String>, keep: Set<String>, skipped: Set<String>) async throws {
+        let removed = removedSessions(sync)
+        for entry in await sync.objects.known(.conversation) {
+            guard let session = entry.seen?.meta["session"], !skipped.contains(session) else { continue }
+            if removed.contains(session) || (mine.contains(session) && !keep.contains(entry.ref)) {
+                try await sync.files.delete(.conversation, entry.ref)
+            }
+        }
+        for entry in await sync.objects.known(.history) {
+            let session = entry.seen?.meta["session"] ?? String(entry.ref.prefix { $0 != "/" })
+            if removed.contains(session) { try await sync.files.delete(.history, entry.ref) }
+        }
+    }
+
+    /// Las sesiones que se quitaron (con su marca en el proyecto, o en un proyecto quitado).
+    func removedSessions(_ sync: AccountSync) -> Set<String> {
+        var removed: Set<String> = []
+        for document in sync.state.documents.values {
+            let values = document.values
+            let projectGone = values["removed"] == .bool(true) && values["merged"] == nil
+            for (key, value) in values where key.hasPrefix("session/") {
+                let parts = key.split(separator: "/")
+                guard parts.count == 3 else { continue }
+                if projectGone || (parts[2] == "removed" && value == .bool(true)) { removed.insert(String(parts[1])) }
+            }
+        }
+        return removed
+    }
+
+    /// El historial de las sesiones que viven en otra computadora, para verlo acá.
+    func downloadHistory(_ sync: AccountSync) async throws {
+        let elsewhere = Set(projects.flatMap(\.allSessions).filter { $0.elsewhere != nil }.map { Self.ref($0.id) })
+        guard !elsewhere.isEmpty else { return }
+        let historyDir = environment.paths.historyDir
+        for entry in await sync.objects.known(.history) where entry.have != entry.seen {
+            let parts = entry.ref.split(separator: "/", maxSplits: 1).map(String.init)
+            guard parts.count == 2, elsewhere.contains(parts[0]), Self.historySuffixes.contains(parts[1]),
+                  let id = UUID(uuidString: parts[0]), !history.isDeleted(id) else { continue }
+            do {
+                let url = historyDir.appendingPathComponent("\(id.uuidString).\(parts[1])")
+                if try await sync.files.download(.history, entry.ref, to: url) { historyVersions[id, default: 0] += 1 }
+            } catch SyncError.stale {
+                sync.again = true
+            } catch is SyncError {
+                // No pasó la verificación: no se usa.
+            }
+        }
     }
 
     // MARK: - Proyectos que no están acá

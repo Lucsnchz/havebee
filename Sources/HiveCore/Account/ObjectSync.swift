@@ -252,6 +252,15 @@ public actor ObjectSync {
         save()
     }
 
+    /// La próxima vez que se baje, que venga entero (lo de esta computadora ya no es lo que se bajó).
+    public func forgetContent(_ kind: SyncKind, _ ref: String) {
+        let name = Self.name(id(kind, ref))
+        guard var current = ledger.entries[name], current.have != nil else { return }
+        current.have = nil
+        ledger.entries[name] = current
+        save()
+    }
+
     /// Los objetos que esta computadora conoce de un tipo, vivos (sin marca de borrado).
     public func known(_ kind: SyncKind) -> [SyncLedger.Entry] {
         ledger.entries.values.filter { $0.kind == kind && !$0.destroyed && $0.seen?.meta[Self.deletedKey] != "1" }

@@ -290,6 +290,13 @@ struct StoreSyncTests {
         let c = try await TwoComputers()
         let (project, session) = try await c.officeProject()
         c.officeStore.projects.updateSession(session.id) { $0.lastMessage = "Listo: el checkout ya cobra con Mercado Pago." }
+        c.officeStore.history.ensureMarkdown(session: session, place: "tienda › main")
+        c.officeStore.history.append(HistoryEntry(date: Snapshot.now.addingTimeInterval(-600), role: .user,
+                                                  text: "Sumá Mercado Pago al checkout", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
+        c.officeStore.history.append(HistoryEntry(date: Snapshot.now.addingTimeInterval(-300), role: .assistant,
+                                                  text: "Listo: el checkout ya cobra con Mercado Pago.", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
         c.officeStore.saveNow()
         await c.sync()
         let away = try #require(c.houseStore.awayProjects.first)
@@ -299,11 +306,149 @@ struct StoreSyncTests {
                     size: CGSize(width: 300, height: 230), name: "sync-2-acciones")
 
         await c.houseStore.cloneAwayProject(away.id)
+        await c.sync()
         let here = try #require(c.houseStore.project(project.id))
         let copy = try #require(here.allSessions.first { $0.id == session.id })
         await check(SessionRow(project: here, branch: here.branches[0], session: copy).padding(8).environment(c.houseStore),
                     size: CGSize(width: 260, height: 40), name: "sync-3-fila")
         await check(ElsewherePlaceholder(session: copy, home: try #require(copy.elsewhere)).environment(c.houseStore),
-                    size: CGSize(width: 520, height: 320), name: "sync-4-en-otra")
+                    size: CGSize(width: 560, height: 460), name: "sync-4-en-otra")
     }
 }
+
+@MainActor
+@Suite("Store: historial y conversaciones en la cuenta")
+struct StoreSessionFilesTests {
+    /// La conversación de Claude de una sesión de la oficina, en su carpeta de Claude.
+    @discardableResult
+    fileprivate func transcript(_ c: TwoComputers, _ session: Session, _ project: Project, conversation: String, size: Int = 0,
+                    working: Bool = false) throws -> URL {
+        c.officeStore.projects.updateSession(session.id) {
+            $0.agentSessionId = conversation
+            $0.lastActivityAt = c.office.now
+        }
+        let url = c.office.agents.claudeConfigDir.appendingPathComponent("projects")
+            .appendingPathComponent(Handoff.claudeProjectFolder(project.path)).appendingPathComponent("\(conversation).jsonl")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var data = Data(#"{"type":"user","cwd":"\#(project.path)"}"#.utf8) + Data("\n".utf8)
+        // Bytes al azar: no se comprimen, así ocupan lo que dicen.
+        if size > 0 { data += Data((0..<size).map { _ in UInt8.random(in: 0...255) }) }
+        try data.write(to: url)
+        return url
+    }
+
+    func append(_ text: String, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(Double.random(in: 1...1000))],
+                                              ofItemAtPath: url.path)
+    }
+
+    fileprivate func known(_ store: AppStore, _ kind: SyncKind) async -> [SyncLedger.Entry] {
+        guard let sync = store.accountSync else { return [] }
+        return await sync.objects.known(kind)
+    }
+
+    @Test("El historial de una sesión de la oficina llega a casa, se ve y sigue llegando lo nuevo")
+    func historyArrives() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        c.officeStore.history.ensureMarkdown(session: session, place: "tienda › main")
+        c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .user, text: "Hacé el checkout", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        #expect(c.houseStore.history.load(session.id).map(\.text) == ["Hacé el checkout"])
+        #expect((c.houseStore.historyVersions[session.id] ?? 0) > 0)
+
+        c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .assistant, text: "Listo", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
+        await c.sync()
+        #expect(c.houseStore.history.load(session.id).map(\.text) == ["Hacé el checkout", "Listo"])
+        let markdown = try String(contentsOf: c.houseStore.history.markdownURL(session.id), encoding: .utf8)
+        #expect(markdown.contains("Listo"))
+    }
+
+    @Test("La conversación sube; sin usar hace 14 días se saca de la cuenta y queda en la computadora; al usarla vuelve")
+    func conversationAge() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        let url = try transcript(c, session, project, conversation: "conv-1")
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).map(\.ref) == ["claude/conv-1.jsonl"])
+
+        c.office.advance(15 * 86_400)
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        c.officeStore.projects.updateSession(session.id) { $0.lastActivityAt = c.office.now }
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).map(\.ref) == ["claude/conv-1.jsonl"])
+    }
+
+    @Test("Mientras el agente trabaja, la conversación no sube a cada rato: sube al terminar el turno")
+    func waitsForTurn() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        let url = try transcript(c, session, project, conversation: "conv-1")
+        await c.officeStore.syncNow()
+        let sync = try #require(c.officeStore.accountSync)
+        let first = try #require(await sync.files.entry(.conversation, "claude/conv-1.jsonl")).size
+
+        try append("{\"type\":\"assistant\"}\n", to: url)
+        c.officeStore.runtimes[session.id]?.status = .working
+        await c.officeStore.syncNow()
+        #expect(await sync.files.entry(.conversation, "claude/conv-1.jsonl")?.size == first)
+        #expect(await known(c.officeStore, .conversation).count == 1)
+
+        c.officeStore.runtimes[session.id]?.status = .waiting
+        await c.officeStore.syncNow()
+        #expect(try #require(await sync.files.entry(.conversation, "claude/conv-1.jsonl")).size > first)
+    }
+
+    @Test("Quitar una sesión saca de la cuenta su historial y su conversación")
+    func removalCleansUp() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        try transcript(c, session, project, conversation: "conv-1")
+        c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .user, text: "Hola", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
+        await c.sync()
+        #expect(await !known(c.officeStore, .history).isEmpty)
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        #expect(await c.houseStore.performRemove(.session(session.id)))
+        await c.sync()
+        await c.sync()
+        let history = await known(c.officeStore, .history)
+        let conversations = await known(c.officeStore, .conversation)
+        #expect(history.isEmpty && conversations.isEmpty)
+        #expect(c.officeStore.project(project.id)?.allSessions.isEmpty == true)
+    }
+
+    @Test("Con la cuenta llena se sacan primero las conversaciones más viejas de acá; el historial sigue")
+    func quota() async throws {
+        let c = try await TwoComputers()
+        let (project, old) = try await c.officeProject()
+        try transcript(c, old, project, conversation: "vieja", size: 300_000)
+        c.office.advance(3 * 86_400)
+        let branch = try #require(project.branches.first)
+        c.officeStore.requestNewSession(branchId: branch.id, kind: .claude)
+        let new = try #require(c.officeStore.project(project.id)?.allSessions.last)
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).map(\.ref) == ["claude/vieja.jsonl"])
+
+        c.server.quotaBytes = c.server.usage(email: c.email) + 100_000
+        try transcript(c, new, project, conversation: "nueva", size: 300_000)
+        c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .user, text: "Sigo", agent: .claude),
+                                     sessionId: new.id, agentName: "Claude")
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).map(\.ref) == ["claude/nueva.jsonl"])
+        #expect(await known(c.officeStore, .history).contains { $0.ref.hasPrefix(new.id.uuidString.lowercased()) })
+    }
+}
+

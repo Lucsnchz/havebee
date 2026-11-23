@@ -3,16 +3,25 @@
 Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
 - **S1 hecho:** el motor está en `ObjectSync`, con 13 tests contra el servidor falso y uno contra el de verdad en local. `havebee-api` ya manda los heads en la lista de cambios.
 - **S2 hecho:** proyectos y ajustes, con tests de dos computadoras contra el servidor falso y un remoto de git real, y capturas en claro y oscuro.
-- **Sigue S3:** historial y conversaciones.
+- **S3 hecho:** historial y conversaciones, con tests del motor de archivos y de dos computadoras.
+- **Sigue S4:** seguir una sesión en otra computadora.
 
 Cómo quedó S2:
 - **El formato** de los documentos está en `docs/protocolo-cuenta.md`, sección 5.6.
 - **Ramas de otra computadora.** Una rama con worktree que llega de otra queda «ausente» acá: la revisión de git no la saca porque falte su carpeta (si no, se borraría en todas). Deja de estar ausente cuando aparece el worktree.
-- **Quitar acá es quitar en todas.** Vale para sesiones, ramas y proyectos. El aviso de confirmación lo dice. Para que un proyecto no aparezca en una sola computadora está «Ocultar en esta computadora».
+- **Quitar acá es quitar en todas** (confirmado el 23/11/2026). Vale para sesiones, ramas y proyectos. El aviso de confirmación lo dice. Para que un proyecto no aparezca en una sola computadora está «Ocultar en esta computadora».
 - **Lo que cambiaste acá se anota antes de juntar** lo que llega, así un cambio de otra computadora nunca pisa uno de acá que todavía no se subió.
 - **Copias del estado:** una por hora como mucho, antes de aplicar cambios de otra computadora. Quedan las últimas 10 en la carpeta `backups`. Si se hiciera una por cada cambio que llega, las 10 cubrirían unos pocos minutos.
 - **Ajustes:** viajan solo los que elegiste a mano. La primera vez que una computadora se suma gana lo de la cuenta, así sus ajustes de fábrica no pisan los tuyos.
 - **Pendiente para S5:** al salir de la cuenta, las sesiones que viven en otra computadora quedan marcadas y no se abren. Falta decidir qué pasa con ellas.
+
+Cómo quedó S3:
+- **El formato** está en `docs/protocolo-cuenta.md`, sección 5.7.
+- **Qué sube cada computadora:** el historial de todas las sesiones que viven en ella, archivadas incluidas, y la conversación de las que usaste en los últimos 14 días. Solo la conversación actual de cada sesión, como en la pieza A; lo anterior a cada `/clear` ya está en el historial.
+- **Cuándo.** En cada vuelta de la sincronización (cada 15 segundos, o a los 2 segundos de un cambio). Mientras el agente trabaja, su conversación sube como mucho cada 5 minutos, así no se junta una parte por vuelta. Al terminar el turno sube lo que falta.
+- **Qué baja:** el historial de las sesiones que viven en otra computadora. Se ve debajo del aviso «En “Mac de la oficina”». Las conversaciones quedan en la cuenta para «Seguir acá» (S4).
+- **Se sacan de la cuenta** (y quedan en la computadora) las conversaciones de sesiones sin usar hace 14 días y las de una conversación anterior de la sesión. De una sesión quitada se saca todo.
+- **Cuenta llena:** se sacan las conversaciones más viejas de esta computadora y se vuelve a intentar. Las de otra computadora no, para que no se peleen por el lugar. **Servidor lleno:** se frenan las conversaciones; el historial sigue.
 
 Cómo quedó S1:
 - **Borrar** deja una marca cifrada sin partes, así el reloj del objeto sigue subiendo. Solo los paquetes de traspaso se borran del servidor del todo (`docs/protocolo-cuenta.md`, sección 5.5).

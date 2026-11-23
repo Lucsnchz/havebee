@@ -148,30 +148,37 @@ public struct HandoffExporter: Sendable {
     /// La conversación del agente: el transcript de Claude (con sus subagentes), el rollout de Codex o
     /// la sesión de Grok. Gemini no deja retomarla en otra carpeta: viaja solo el historial de Havebee.
     func conversationFiles(_ session: Session, into folder: URL) throws -> [HandoffFile] {
+        try Self.conversationLocations(session, agents: agents).map { try pack($0.url, place: $0.place, path: $0.path, into: folder) }
+    }
+
+    /// Dónde está la conversación del agente de una sesión: el transcript de Claude (con sus subagentes),
+    /// el rollout de Codex o la sesión de Grok. `path` es relativo a su lugar (`place`). Busca en disco.
+    public static func conversationLocations(_ session: Session, agents: AgentStorage) -> [ConversationLocation] {
         guard let id = session.agentSessionId, !id.isEmpty else { return [] }
-        var found: [(url: URL, place: HandoffFile.Place, path: String)] = []
+        var found: [ConversationLocation] = []
         switch session.kind {
         case .claude:
             guard let transcript = agents.claudeTranscriptURL(id) else { return [] }
-            found.append((transcript, .claude, "\(id).jsonl"))
+            found.append(ConversationLocation(url: transcript, place: .claude, path: "\(id).jsonl"))
             let extras = transcript.deletingLastPathComponent().appendingPathComponent(id, isDirectory: true)
-            found += files(under: extras).map { ($0.url, .claude, "\(id)/\($0.relative)") }
+            found += files(under: extras).map { ConversationLocation(url: $0.url, place: .claude, path: "\(id)/\($0.relative)") }
         case .codex:
             guard let rollout = agents.codexRolloutURL(id) else { return [] }
-            found.append((rollout, .codex, relative(rollout, to: agents.codexHome) ?? "sessions/\(rollout.lastPathComponent)"))
+            found.append(ConversationLocation(url: rollout, place: .codex,
+                                              path: relative(rollout, to: agents.codexHome) ?? "sessions/\(rollout.lastPathComponent)"))
         case .grok:
             guard let session = agents.grokSessionURL(id), let base = relative(session, to: agents.grokHome) else { return [] }
             var isDirectory: ObjCBool = false
             FileManager.default.fileExists(atPath: session.path, isDirectory: &isDirectory)
             if isDirectory.boolValue {
-                found += files(under: session).map { ($0.url, .grok, "\(base)/\($0.relative)") }
+                found += files(under: session).map { ConversationLocation(url: $0.url, place: .grok, path: "\(base)/\($0.relative)") }
             } else {
-                found.append((session, .grok, base))
+                found.append(ConversationLocation(url: session, place: .grok, path: base))
             }
         case .gemini, .shell:
             return []
         }
-        return try found.map { try pack($0.url, place: $0.place, path: $0.path, into: folder) }
+        return found
     }
 
     func historyFiles(_ sessionId: UUID, into folder: URL) throws -> [HandoffFile] {
@@ -187,7 +194,7 @@ public struct HandoffExporter: Sendable {
         return HandoffFile(place: place, path: path, stored: stored, size: size)
     }
 
-    private func files(under dir: URL) -> [(url: URL, relative: String)] {
+    private static func files(under dir: URL) -> [(url: URL, relative: String)] {
         guard let walker = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
         var found: [(URL, String)] = []
         for case let file as URL in walker {
@@ -198,10 +205,18 @@ public struct HandoffExporter: Sendable {
         return found.sorted { $0.1 < $1.1 }
     }
 
-    private func relative(_ url: URL, to base: URL) -> String? {
+    private static func relative(_ url: URL, to base: URL) -> String? {
         let path = url.resolvingSymlinksInPath().path
         let root = base.resolvingSymlinksInPath().path
         guard path.hasPrefix(root + "/") else { return nil }
         return String(path.dropFirst(root.count + 1))
     }
+}
+
+/// Un archivo de la conversación de un agente, y dónde va en otra computadora.
+public struct ConversationLocation: Sendable, Hashable {
+    public let url: URL
+    public let place: HandoffFile.Place
+    /// Relativo a su lugar: `<id>.jsonl` para Claude, `sessions/2026/11/23/rollout-….jsonl` para Codex.
+    public let path: String
 }

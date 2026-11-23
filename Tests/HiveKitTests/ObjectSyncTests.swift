@@ -50,7 +50,7 @@ struct ObjectSyncTests {
     @Test("Los ids salen de la clave: iguales en todas las computadoras, distintos por tipo, id y cuenta")
     func ids() throws {
         let key = try #require(AccountKey(bytes: Data(0..<32)))
-        // Calculados aparte, con HKDF y HMAC de Python (docs/protocolo-cuenta.md, sección 5.6).
+        // Calculados aparte, con HKDF y HMAC de Python (docs/protocolo-cuenta.md, sección 9.6).
         #expect(ObjectID.derive(.project, "6f2c1b0e-8d4a-4c2e-9b1f-3a5d7e9c0b12", key: key).uuidString.lowercased()
                 == "5aacc17a-8088-6308-bb90-d285514ebc7d")
         #expect(ObjectID.derive(.settings, "settings", key: key).uuidString.lowercased() == "6292bc9f-8c78-f614-9e06-36b7026c48d9")

@@ -89,6 +89,8 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
 
     func stored(_ id: UUID, email: String? = nil) -> StoredObject? { lock.withLock { store(email)[id] } }
     func objectCount(email: String? = nil) -> Int { lock.withLock { store(email).values.filter { !$0.deleted }.count } }
+    /// Lo que ocupan las partes de la cuenta, como lo cuenta el límite.
+    func usage(email: String? = nil) -> Int { lock.withLock { store(email).values.reduce(0) { $0 + $1.parts.reduce(0) { $0 + $1.count } } } }
 
     /// Cambia el objeto como si lo hubiera escrito alguien, sin pasar por las reglas.
     func tamper(_ id: UUID, _ change: (inout StoredObject) -> Void) {
