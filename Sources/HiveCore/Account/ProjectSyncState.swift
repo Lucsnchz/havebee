@@ -23,6 +23,12 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     /// Los ajustes que viajan. Nil: todavía no se juntaron (la primera vez gana lo de la cuenta).
     public var settings: SyncDocument?
     public var settingsPending: Bool?
+    /// Quién tiene cada sesión, como lo dijo la cuenta la última vez (`SessionLease`).
+    public var leases: [String: SessionLease]?
+    /// Cómo quedó la carpeta de cada sesión que se fue de acá: si vuelve y sigue igual, se reemplaza sin stash.
+    public var sentTrees: [String: String]?
+    /// Los paquetes que subió esta computadora: si nadie los instala, se borran a los 7 días.
+    public var transfers: [String: Date]?
 
     public init(accountId: UUID) {
         self.accountId = accountId

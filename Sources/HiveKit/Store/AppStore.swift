@@ -101,6 +101,8 @@ public final class AppStore {
     public internal(set) var awayProjects: [AwayProject] = []
     /// Se está clonando uno de esos proyectos (su id).
     public internal(set) var cloningAway: Set<UUID> = []
+    /// «Seguir acá» de las sesiones que viven en otra computadora: en qué va cada una.
+    public internal(set) var following: [UUID: FollowPhase] = [:]
     @ObservationIgnored var accountSync: AccountSync?
     /// Paquetes que dejaste para después en esta ejecución («Ahora no»).
     @ObservationIgnored var dismissedHandoffs: Set<UUID> = []

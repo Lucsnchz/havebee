@@ -173,6 +173,27 @@ public struct HandoffImporter: Sendable {
         return placed
     }
 
+    /// «Seguir igual»: sin la otra computadora, la rama queda en lo último que haya acá o en el remoto (lo
+    /// más adelantado de los dos). Si se separaron, el importador avisa que hay que juntarlas.
+    public func codeFromRepository(branch name: String, repo: String) throws -> HandoffCode {
+        _ = git.run(["fetch", "--all", "--quiet"], in: repo, timeout: git.networkTimeout, network: true)
+        let local = git.revision("refs/heads/\(name)", in: repo)
+        let remotes = git.run(["for-each-ref", "--format=%(refname:short)", "refs/remotes/"], in: repo).output
+            .split(separator: "\n").map(String.init).filter { $0.hasSuffix("/\(name)") && !$0.hasSuffix("/HEAD") }
+        let upstream = remotes.first { $0.hasPrefix("origin/") } ?? remotes.first
+        let remote = upstream.flatMap { git.revision("refs/remotes/\($0)", in: repo) }
+        let head: String
+        switch (local, remote) {
+        case let (local?, remote?): head = isAncestor(remote, of: local, in: repo) ? local : remote
+        case let (local?, nil): head = local
+        case let (nil, remote?): head = remote
+        case (nil, nil):
+            throw HandoffError("La rama «\(name)» no está en esta computadora ni en el remoto. Hacé git push en la otra computadora, o esperá a que se prenda y tocá «Seguir acá».")
+        }
+        return HandoffCode(branch: name, head: head, snapshot: nil, tree: "", upstream: upstream, bundle: nil, bundleSize: nil,
+                           changedFiles: 0, unpushedCommits: 0)
+    }
+
     func clone(_ url: String?, into path: String) throws {
         let parent = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)

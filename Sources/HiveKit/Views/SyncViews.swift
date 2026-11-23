@@ -18,8 +18,9 @@ struct ElsewherePlaceholder: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("En «\(store.account.deviceName(for: home))»")
                         .fontWeight(.semibold)
-                    Text("Esta sesión vive en esa computadora. Acá ves su historial, pero no se abre.")
+                    Text("Esta sesión vive en esa computadora. Acá ves su historial; para usarla acá, tocá «Seguir acá».")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     // Hasta que llegue su historial, lo último que respondió.
                     if let message = session.lastMessage, !message.isEmpty,
                        !FileManager.default.fileExists(atPath: store.history.jsonlURL(session.id).path) {
@@ -28,6 +29,8 @@ struct ElsewherePlaceholder: View {
                             .foregroundStyle(.secondary)
                             .padding(.top, 2)
                     }
+                    FollowControls(session: session, home: home)
+                        .padding(.top, 8)
                 }
                 Spacer(minLength: 0)
             }
@@ -38,6 +41,66 @@ struct ElsewherePlaceholder: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
+    }
+}
+
+/// «Seguir acá», la espera a la otra computadora y «Seguir igual» si no responde.
+struct FollowControls: View {
+    @Environment(AppStore.self) private var store
+    let session: Session
+    let home: String
+
+    var body: some View {
+        let name = store.account.deviceName(for: home)
+        switch store.following[session.id] {
+        case nil:
+            Button("Seguir acá") { store.followHere(session.id) }
+                .buttonStyle(.borderedProminent)
+                .help("La corta en «\(name)» y la trae a esta computadora, con su conversación y tus cambios sin commitear")
+        case .asking:
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let quiet = store.followIsQuiet(session.id)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(quiet ? "«\(name)» no responde: puede estar apagada o sin conexión." : "Esperando a «\(name)»…")
+                            .foregroundStyle(.secondary)
+                    }
+                    if quiet {
+                        Text("Con «Seguir igual» sigue acá con la última conversación que se guardó. Lo que tenga sin commitear queda allá.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 8) {
+                        if quiet {
+                            Button("Seguir igual") { store.followAnyway(session.id) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Button("Cancelar") { store.cancelFollow(session.id) }
+                    }
+                }
+            }
+        case .installing:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Trayendo la sesión…")
+                    .foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                Label {
+                    Text(message)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.danger)
+                }
+                Button("Reintentar") { store.retryFollow(session.id) }
+            }
+        }
     }
 }
 

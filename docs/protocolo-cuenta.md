@@ -187,6 +187,28 @@ Los objetos `project` y `settings` llevan un documento JSON, siempre entero (se 
 - **`conversation`:** un objeto por archivo de la conversación del agente. `ref` = `<lugar>/<ruta>`, como en los paquetes de la pieza A: `claude/<id>.jsonl` (y `claude/<id>/…` para los subagentes), `codex/sessions/…/rollout-….jsonl` o `grok/…`. Va como subida `bulk`.
 - **Meta:** `session` (el UUID de la sesión en minúsculas) en los dos; `agent` (`claude`, `codex` o `grok`) en las conversaciones.
 - **Crecer.** Lo nuevo va como partes agregadas al final. Si lo que ya se subió cambió (se compara el SHA-256 de esos bytes), se sube entero como generación nueva.
+- **Conversaciones:** además, `directory` es la carpeta donde trabajaba la sesión. «Seguir igual» la cambia por la de la computadora que la instala.
+
+### 5.8 Seguir una sesión: `lease` y `transfer`
+
+**`lease`.** Hay uno por sesión, con `ref` = el UUID de la sesión en minúsculas y meta `session` con el mismo valor. El contenido es JSON con claves ordenadas:
+
+| Clave | Qué es |
+|---|---|
+| `holder` | El id de dispositivo de la computadora que la tiene |
+| `request`, `requestedAt` | «Seguir acá»: quién la pidió y cuándo (milisegundos desde 1970). Un pedido de más de 15 minutos ya no corta la sesión |
+| `transfer` | El `ref` del paquete que tiene que instalar `holder` |
+| `previous` | La computadora que la tenía antes |
+| `forced` | `true` si se la llevó con «Seguir igual», sin esperar a `previous` |
+| `error` | La que la tenía no pudo mandarla, y por qué |
+
+Siempre se reemplaza entero, con la versión del servidor que se tenía. Si otra lo cambió mientras tanto, el servidor responde `version_conflict`: la app lo vuelve a leer y decide de nuevo. Así, si dos piden la misma sesión a la vez, gana una sola.
+
+**`transfer`.** Es el paquete de la pieza A como un solo objeto, con `ref` = el UUID del paquete en minúsculas.
+- **Contenido:** los archivos de la carpeta del paquete, uno detrás del otro, ordenados por ruta.
+- **Meta `files`:** la lista JSON `[{"path": …, "size": …}]` para separarlos. Va en la parte cifrada del head, así que el servidor no ve ni nombres ni tamaños.
+- **Al armarlo de nuevo** se rechazan las rutas absolutas, las que tienen `.` o `..`, y una lista cuyos tamaños no suman el contenido.
+- **Se borra del servidor** (`DELETE`) al instalarse. Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
 
 ## 6. Sumar una computadora
 

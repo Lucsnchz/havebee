@@ -189,6 +189,11 @@ public struct HandoffExporter: Sendable {
     }
 
     private func pack(_ url: URL, place: HandoffFile.Place, path: String, into folder: URL) throws -> HandoffFile {
+        try Self.packFile(url, place: place, path: path, into: folder)
+    }
+
+    /// Guarda un archivo comprimido en la carpeta de una sesión del paquete, como lo lee el importador.
+    public static func packFile(_ url: URL, place: HandoffFile.Place, path: String, into folder: URL) throws -> HandoffFile {
         let stored = "\(place.rawValue)/\(path).lzfse"
         let size = try HandoffFiles.pack(url, to: folder.appendingPathComponent(stored))
         return HandoffFile(place: place, path: path, stored: stored, size: size)

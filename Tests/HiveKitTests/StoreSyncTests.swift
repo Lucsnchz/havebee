@@ -78,6 +78,45 @@ private struct TwoComputers {
         return (updated, try #require(updated.allSessions.last))
     }
 
+    /// Una tercera computadora de la cuenta, aprobada por la oficina.
+    func third(name: String = "MacBook") async throws -> (world: TestWorld, store: AppStore) {
+        let world = TestWorld()
+        world.useAccount(server, name: name)
+        let store = world.makeStore()
+        try await signIn(store)
+        guard case .awaitingApproval(let code, _) = store.account.phase else { throw NotWaiting() }
+        await officeStore.account.refresh()
+        let invite = try #require(officeStore.account.invites.first)
+        #expect(await officeStore.account.approve(invite, code: code))
+        await store.account.checkApproval()
+        await store.account.refresh()
+        await officeStore.account.refresh()
+        await houseStore.account.refresh()
+        return (world, store)
+    }
+
+    /// La oficina con la sesión abierta y Claude trabajando, su conversación y un cambio sin commitear; casa
+    /// ya clonó el proyecto y la ve «En “Mac de la oficina”».
+    func working() async throws -> (project: Project, session: Session, agentId: String) {
+        let (project, session) = try await officeProject()
+        officeStore.activate(session.id)
+        let agentId = try #require(officeStore.sessionContext(session.id)?.session.agentSessionId)
+        let transcript = office.agents.claudeConfigDir.appendingPathComponent("projects")
+            .appendingPathComponent(Handoff.claudeProjectFolder(project.path)).appendingPathComponent("\(agentId).jsonl")
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #"{"type":"user","cwd":"\#(project.path)"}"#.appending("\n").write(to: transcript, atomically: true, encoding: .utf8)
+        officeStore.userInput(session.id, [13][...])
+        officeStore.handle([HiveEvent(sessionId: session.id, source: "claude", name: "UserPromptSubmit",
+                                      payload: ["prompt": "Hacé el checkout"], launchId: officeStore.runtimes[session.id]!.launchId)])
+        try "pago\n".write(toFile: project.path + "/pago.txt", atomically: true, encoding: .utf8)
+        await sync()
+        await houseStore.cloneAwayProject(project.id)
+        await sync()
+        return (project, session, agentId)
+    }
+
+    var houseRepo: String { house.home.appendingPathComponent("Herd/tienda").path }
+
     /// Una vuelta: la oficina sube, casa baja y sube, la oficina baja.
     func sync() async {
         await officeStore.syncNow()
@@ -313,6 +352,13 @@ struct StoreSyncTests {
                     size: CGSize(width: 260, height: 40), name: "sync-3-fila")
         await check(ElsewherePlaceholder(session: copy, home: try #require(copy.elsewhere)).environment(c.houseStore),
                     size: CGSize(width: 560, height: 460), name: "sync-4-en-otra")
+        // «Seguir acá» sin respuesta: aparece «Seguir igual».
+        c.houseStore.following[session.id] = .asking(since: c.house.now.addingTimeInterval(-40))
+        await check(ElsewherePlaceholder(session: copy, home: try #require(copy.elsewhere)).environment(c.houseStore),
+                    size: CGSize(width: 560, height: 300), name: "sync-5-sin-respuesta")
+        c.houseStore.following[session.id] = .failed("La está pidiendo «MacBook». Probá de nuevo en un rato.")
+        await check(ElsewherePlaceholder(session: copy, home: try #require(copy.elsewhere)).environment(c.houseStore),
+                    size: CGSize(width: 560, height: 260), name: "sync-6-no-se-pudo")
     }
 }
 
@@ -449,6 +495,131 @@ struct StoreSessionFilesTests {
         await c.officeStore.syncNow()
         #expect(await known(c.officeStore, .conversation).map(\.ref) == ["claude/nueva.jsonl"])
         #expect(await known(c.officeStore, .history).contains { $0.ref.hasPrefix(new.id.uuidString.lowercased()) })
+    }
+}
+
+@MainActor
+@Suite("Store: seguir una sesión en otra computadora de la cuenta")
+struct StoreFollowTests {
+    func transcript(_ world: TestWorld, _ repo: String, _ agentId: String) -> URL {
+        world.agents.claudeConfigDir.appendingPathComponent("projects")
+            .appendingPathComponent(Handoff.claudeProjectFolder(repo)).appendingPathComponent("\(agentId).jsonl")
+    }
+
+    func transfers(_ store: AppStore) async -> [SyncLedger.Entry] {
+        guard let sync = store.accountSync else { return [] }
+        return await sync.objects.known(.transfer)
+    }
+
+    @Test("«Seguir acá»: la oficina la corta y la manda; casa la instala y Claude retoma solo")
+    func followHere() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == c.officeDevice)
+        c.houseStore.followHere(id)
+        #expect(c.houseStore.following[id] == .asking(since: c.house.now))
+        await c.houseStore.syncNow()
+        await c.officeStore.syncNow()
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == c.houseDevice)
+        #expect(c.officeStore.runtimes[id]?.status == .dormant)
+        #expect(await transfers(c.officeStore).count == 1)
+
+        await c.houseStore.syncNow()
+        let ctx = try #require(c.houseStore.sessionContext(id))
+        #expect(ctx.session.elsewhere == nil)
+        #expect(c.houseStore.following[id] == nil)
+        #expect(ctx.project.path == c.houseRepo)
+        #expect(try String(contentsOfFile: c.houseRepo + "/pago.txt", encoding: .utf8) == "pago\n")
+        #expect(try String(contentsOf: transcript(c.house, c.houseRepo, w.agentId), encoding: .utf8).contains(c.houseRepo))
+        #expect(await transfers(c.houseStore).isEmpty)
+        c.houseStore.activate(id)
+        let launch = try #require(c.house.processes.launches.last)
+        #expect(launch.directory == c.houseRepo)
+        #expect(Array(launch.args.prefix(2)) == ["--resume", w.agentId])
+        #expect(launch.args.last == InterruptedWork.prompt)
+
+        // La oficina la ve en casa y no la abre.
+        await c.sync()
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == c.houseDevice)
+        let launches = c.office.processes.launches.count
+        c.officeStore.activate(id)
+        #expect(c.office.processes.launches.count == launches)
+    }
+
+    @Test("Si dos piden la misma sesión, gana una y la otra avisa")
+    func twoAsk() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        let laptop = try await c.third().store
+        await laptop.syncNow()
+        await laptop.cloneAwayProject(w.project.id)
+        await laptop.syncNow()
+        #expect(laptop.sessionContext(id)?.session.elsewhere == c.officeDevice)
+
+        c.houseStore.followHere(id)
+        laptop.followHere(id)
+        await c.houseStore.syncNow()
+        await laptop.syncNow()
+        #expect(laptop.following[id] == .failed("La está pidiendo «Mac de casa». Probá de nuevo en un rato."))
+        await c.officeStore.syncNow()
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == nil)
+        await laptop.syncNow()
+        #expect(laptop.sessionContext(id)?.session.elsewhere == c.houseDevice)
+    }
+
+    @Test("«Seguir igual» con la oficina apagada: sigue con la conversación de la cuenta; al prenderse, la oficina guarda sus cambios en un stash")
+    func followAnyway() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        #expect(!c.houseStore.followIsQuiet(id))
+        c.house.advance(31)
+        #expect(c.houseStore.followIsQuiet(id))
+        c.houseStore.followAnyway(id)
+        await c.houseStore.syncNow()
+        let ctx = try #require(c.houseStore.sessionContext(id))
+        #expect(ctx.session.elsewhere == nil)
+        #expect(c.houseStore.following[id] == nil)
+        #expect(try String(contentsOf: transcript(c.house, c.houseRepo, w.agentId), encoding: .utf8).contains(c.houseRepo))
+        // Lo que tenía sin commitear la oficina quedó allá.
+        #expect(!FileManager.default.fileExists(atPath: c.houseRepo + "/pago.txt"))
+        c.houseStore.activate(id)
+        #expect(Array(try #require(c.house.processes.launches.last).args.prefix(2)) == ["--resume", w.agentId])
+
+        // La oficina se prende: deja de abrirla y guarda sus cambios.
+        await c.officeStore.syncNow()
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == c.houseDevice)
+        #expect(c.officeStore.runtimes[id]?.status == .dormant)
+        #expect(shell("git stash list", in: w.project.path).output.contains("Havebee"))
+        #expect(!FileManager.default.fileExists(atPath: w.project.path + "/pago.txt"))
+        let name = try #require(c.officeStore.sessionContext(id)?.session.name)
+        #expect(c.office.notifier.posts.last?.title == "«\(name)» sigue en «Mac de casa»")
+    }
+
+    @Test("De vuelta a la oficina: su carpeta seguía como la dejó, así que se reemplaza sin stash")
+    func roundTrip() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        await c.officeStore.syncNow()
+        await c.houseStore.syncNow()
+        try "pago\nlisto\n".write(toFile: c.houseRepo + "/pago.txt", atomically: true, encoding: .utf8)
+
+        c.officeStore.followHere(id)
+        await c.officeStore.syncNow()
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == c.officeDevice)
+        await c.officeStore.syncNow()
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == nil)
+        #expect(try String(contentsOfFile: w.project.path + "/pago.txt", encoding: .utf8) == "pago\nlisto\n")
+        #expect(shell("git stash list", in: w.project.path).output.isEmpty)
     }
 }
 

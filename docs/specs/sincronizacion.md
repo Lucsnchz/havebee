@@ -4,7 +4,8 @@ Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
 - **S1 hecho:** el motor está en `ObjectSync`, con 13 tests contra el servidor falso y uno contra el de verdad en local. `havebee-api` ya manda los heads en la lista de cambios.
 - **S2 hecho:** proyectos y ajustes, con tests de dos computadoras contra el servidor falso y un remoto de git real, y capturas en claro y oscuro.
 - **S3 hecho:** historial y conversaciones, con tests del motor de archivos y de dos computadoras.
-- **Sigue S4:** seguir una sesión en otra computadora.
+- **S4 hecho:** seguir una sesión en otra computadora, con tests de dos y tres computadoras.
+- **Sigue S5:** Ajustes › Cuenta («Qué se guarda», cómo va), el aviso de computadoras nuevas y ocultar iCloud con la cuenta activa.
 
 Cómo quedó S2:
 - **El formato** de los documentos está en `docs/protocolo-cuenta.md`, sección 5.6.
@@ -22,6 +23,21 @@ Cómo quedó S3:
 - **Qué baja:** el historial de las sesiones que viven en otra computadora. Se ve debajo del aviso «En “Mac de la oficina”». Las conversaciones quedan en la cuenta para «Seguir acá» (S4).
 - **Se sacan de la cuenta** (y quedan en la computadora) las conversaciones de sesiones sin usar hace 14 días y las de una conversación anterior de la sesión. De una sesión quitada se saca todo.
 - **Cuenta llena:** se sacan las conversaciones más viejas de esta computadora y se vuelve a intentar. Las de otra computadora no, para que no se peleen por el lugar. **Servidor lleno:** se frenan las conversaciones; el historial sigue.
+
+Cómo quedó S4:
+- **El formato** está en `docs/protocolo-cuenta.md`, sección 5.8.
+- **La pantalla.** Una sesión que vive en otra computadora muestra «Seguir acá» arriba de su historial.
+  - Mientras espera, dice «Esperando a “Mac de la oficina”…». A los 30 segundos sin respuesta aparecen «Seguir igual» y «Cancelar», con lo que implica seguir igual.
+  - Si no se pudo, dice por qué y ofrece «Reintentar».
+  - Mientras espera, la sincronización mira cada 3 segundos en lugar de 15.
+- **«Seguir acá» usa el mismo exportador e importador que la pieza A.** La otra la corta, sube el paquete y le pasa el lease. Esta lo instala: la rama, el worktree si falta, los cambios sin commitear y la conversación con las rutas de acá. Si estaba trabajando, sigue sola. Se abre si la estabas mirando; si no, cuando la abras.
+- **Si la otra no puede mandarla** (por ejemplo, porque la carpeta ya no existe), lo escribe en el lease y acá aparece el motivo.
+- **«Seguir igual»** arma el paquete acá, con la conversación que quedó en la cuenta y la rama en lo más nuevo que haya acá o en el remoto. Si la rama no está en ninguno de los dos, avisa que hay que hacer push en la otra.
+- **Al volver, si la carpeta sigue como la dejaste,** se reemplaza sin stash, como en la pieza A.
+- **Cuando la otra se prende después de un «Seguir igual»,** deja de abrir la sesión y avisa con una notificación.
+  - Guarda en un stash lo que tenía sin commitear solo si ninguna otra sesión de esa computadora usa la misma carpeta. Si otra la usa, los cambios pueden ser de esa sesión y quedan en la carpeta; el importador los guarda en un stash si la sesión vuelve.
+  - Lo que esa computadora haya escrito en el historial sin conexión queda en una copia en `backups/history`, porque el historial que baja lo reemplaza.
+- **Dos que piden la misma sesión:** la segunda ve el pedido de la primera y avisa «La está pidiendo “Mac de casa”».
 
 Cómo quedó S1:
 - **Borrar** deja una marca cifrada sin partes, así el reloj del objeto sigue subiendo. Solo los paquetes de traspaso se borran del servidor del todo (`docs/protocolo-cuenta.md`, sección 5.5).

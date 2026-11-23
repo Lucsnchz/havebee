@@ -328,51 +328,17 @@ extension AppStore {
         let importer = handoffImporter
         let snapshot = projects
         var known = await Task.detached(priority: .userInitiated) { importer.knownProjects(snapshot) }.value
-        let herdRoot = HerdSites.defaultRoot(home: environment.home)
-        let herd = await Task.detached(priority: .userInitiated) { HerdSites.parse(configRoot: herdRoot) }.value
-        let ownDatabase = UserDefaults.standard.object(forKey: "worktreeOwnDatabase") as? Bool ?? true
+        let worktree = await handoffWorktreeOptions()
         let machine = package.manifest.machine
-        let git = environment.git
         let report = handoffReporter()
         var progress = HandoffProgress(phase: .done)
         var done: [UUID] = []
         for item in package.manifest.items where selected.contains(item.id) {
             handoffProgress?.phase = .working("Trayendo «\(item.session.name)»…")
-            func fail(_ message: String) {
-                progress.failures.append(HandoffFailure(sessionId: item.id, name: item.session.name, message: message))
-            }
-            if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
-                fail("Está abierta en esta Mac. Detenela y volvé a intentar.")
-                continue
-            }
-            let currentKnown = known
-            let located = await Task.detached(priority: .userInitiated) {
-                Result { try importer.locate(item, from: machine, known: currentKnown) }
-            }.value
-            guard case .success(let repository) = located else {
-                if case .failure(let error) = located { fail(error.localizedDescription) }
-                continue
-            }
-            var project: Project?
-            if case .known(let id, _) = repository { project = self.project(id) }
-            let placement = HandoffImporter.Placement(
-                repository: repository, project: project, busyDirectories: busyDirectories(),
-                sentTree: sessionContext(item.id)?.session.sentAway?.tree,
-                worktree: .init(copyIgnored: true, automaticLaravelSetup: true, herd: herd, ownDatabase: ownDatabase))
-            gitOperations += 1
-            gitGeneration += 1
-            let url = package.url
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<(HandoffImporter.Imported, String?), Error> in
-                Result {
-                    let imported = try importer.importItem(item, from: url, placement: placement, progress: report)
-                    return (imported, git.currentBranch(imported.projectPath))
-                }
-            }.value
-            gitOperations -= 1
-            gitGeneration += 1
+            let result = await installHandoffItem(item, from: package.url, machine: machine, known: known, worktree: worktree,
+                                                  sentTree: sessionContext(item.id)?.session.sentAway?.tree, report: report)
             switch result {
-            case .success(let (imported, head)):
-                let projectId = adoptImported(item, imported, repository: repository, mainHead: head)
+            case .success(let (imported, projectId)):
                 if let projectId, !known.contains(where: { $0.id == projectId }) {
                     known.append(.init(id: projectId, path: imported.projectPath, isScratch: false,
                                        remotes: Set(item.project.remotes.map(Handoff.normalizedRemote))))
@@ -380,7 +346,7 @@ extension AppStore {
                 progress.notes += imported.notes
                 done.append(item.id)
             case .failure(let error):
-                fail(error.localizedDescription)
+                progress.failures.append(HandoffFailure(sessionId: item.id, name: item.session.name, message: error.localizedDescription))
             }
         }
         saveNow()
@@ -397,6 +363,53 @@ extension AppStore {
         if let first = done.first { select(.session(first)) }
     }
 
+    /// Cómo crear un worktree que falta al traer una sesión: con los ajustes de «Nueva rama».
+    func handoffWorktreeOptions() async -> HandoffImporter.WorktreeOptions {
+        let herdRoot = HerdSites.defaultRoot(home: environment.home)
+        let herd = await Task.detached(priority: .userInitiated) { HerdSites.parse(configRoot: herdRoot) }.value
+        let ownDatabase = UserDefaults.standard.object(forKey: "worktreeOwnDatabase") as? Bool ?? true
+        return .init(copyIgnored: true, automaticLaravelSetup: true, herd: herd, ownDatabase: ownDatabase)
+    }
+
+    /// Trae una sesión de un paquete (de la carpeta sincronizada o de la cuenta): ubica el proyecto (o lo
+    /// clona), deja la rama y la carpeta como estaban, pone la conversación y la suma al árbol.
+    func installHandoffItem(_ item: HandoffItem, from url: URL, machine: HandoffMachine, known: [HandoffImporter.KnownProject],
+                            worktree: HandoffImporter.WorktreeOptions, sentTree: String?,
+                            report: @escaping @Sendable (String) -> Void) async -> Result<(HandoffImporter.Imported, UUID?), Error> {
+        if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
+            return .failure(HandoffError("Está abierta en esta computadora. Detenela y volvé a intentar."))
+        }
+        let importer = handoffImporter
+        let located = await Task.detached(priority: .userInitiated) {
+            Result { try importer.locate(item, from: machine, known: known) }
+        }.value
+        let repository: HandoffImporter.Repository
+        switch located {
+        case .failure(let error): return .failure(error)
+        case .success(let value): repository = value
+        }
+        var project: Project?
+        if case .known(let id, _) = repository { project = self.project(id) }
+        let placement = HandoffImporter.Placement(repository: repository, project: project, busyDirectories: busyDirectories(),
+                                                  sentTree: sentTree, worktree: worktree)
+        let git = environment.git
+        gitOperations += 1
+        gitGeneration += 1
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(HandoffImporter.Imported, String?), Error> in
+            Result {
+                let imported = try importer.importItem(item, from: url, placement: placement, progress: report)
+                return (imported, git.currentBranch(imported.projectPath))
+            }
+        }.value
+        gitOperations -= 1
+        gitGeneration += 1
+        switch result {
+        case .failure(let error): return .failure(error)
+        case .success(let (imported, head)):
+            return .success((imported, adoptImported(item, imported, repository: repository, mainHead: head)))
+        }
+    }
+
     /// Las carpetas con algo corriendo en Havebee (sesiones o comandos): traer una sesión no las toca.
     func busyDirectories() -> [String] {
         projects.flatMap { project in project.branches.filter { hasRunningWork($0) }.map { project.directory(for: $0) } }
@@ -407,10 +420,11 @@ extension AppStore {
     @discardableResult
     func adoptImported(_ item: HandoffItem, _ imported: HandoffImporter.Imported, repository: HandoffImporter.Repository,
                        mainHead: String?) -> UUID? {
-        if let old = sessionContext(item.id) {
+        // Si ya estaba (la habías mandado, o vive en otra computadora de la cuenta), queda en su lugar.
+        let old = sessionContext(item.id)
+        if old != nil {
             tearDown(runtimes[item.id]?.terminal)
             runtimes[item.id] = nil
-            projects.updateBranch(old.branch.id) { $0.sessions.removeAll { $0.id == item.id } }
         }
         let projectId: UUID
         switch repository {
@@ -445,6 +459,7 @@ extension AppStore {
             projects.updateBranch(existing.id) { branch in
                 branch.mode = imported.branch.mode
                 branch.worktreePath = imported.branch.worktreePath
+                branch.absent = nil
                 if imported.branch.setupCommand != nil {
                     branch.setupCommand = imported.branch.setupCommand
                     branch.herdSite = imported.branch.herdSite
@@ -468,7 +483,15 @@ extension AppStore {
         }
         var session = item.session
         session.sentAway = nil
-        projects.updateBranch(branchId) { $0.sessions.append(session) }
+        session.elsewhere = nil
+        if let old, old.branch.id == branchId {
+            projects.updateBranch(branchId) { branch in
+                if let index = branch.sessions.firstIndex(where: { $0.id == session.id }) { branch.sessions[index] = session }
+            }
+        } else {
+            if let old { projects.updateBranch(old.branch.id) { $0.sessions.removeAll { $0.id == item.id } } }
+            projects.updateBranch(branchId) { $0.sessions.append(session) }
+        }
         runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
         expanded.formUnion([projectId, branchId])
         historyVersions[session.id, default: 0] += 1

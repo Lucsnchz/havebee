@@ -41,11 +41,14 @@ public struct FileSyncLedger: Codable, Equatable, Sendable {
 public actor FileSync {
     public let objects: ObjectSync
     private let file: URL?
+    /// Si un archivo de acá cambió y lo que baja lo va a reemplazar, antes se copia acá.
+    private let backups: URL?
     private var ledger: FileSyncLedger
 
-    public init(objects: ObjectSync, accountId: UUID, file: URL?) {
+    public init(objects: ObjectSync, accountId: UUID, file: URL?, backups: URL? = nil) {
         self.objects = objects
         self.file = file
+        self.backups = backups
         if let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode(FileSyncLedger.self, from: data),
            stored.accountId == accountId {
             ledger = stored
@@ -107,7 +110,15 @@ public actor FileSync {
     public func download(_ kind: SyncKind, _ ref: String, to url: URL) async throws -> Bool {
         let key = Self.key(kind, ref)
         let local = Self.stat(url)
-        if local?.size != ledger.entries[key]?.size { await objects.forgetContent(kind, ref) }
+        if local?.size != ledger.entries[key]?.size {
+            await objects.forgetContent(kind, ref)
+            // Lo de acá no es lo que se bajó (por ejemplo, se escribió sin conexión): queda una copia.
+            if local != nil, let backups {
+                let stamp = Int(Date().timeIntervalSince1970)
+                try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: url, to: backups.appendingPathComponent("\(stamp)-\(url.lastPathComponent)"))
+            }
+        }
         let wrote = WriteFlag()
         try await objects.fetch(kind, ref) { content in
             switch content {
