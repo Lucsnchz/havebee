@@ -33,6 +33,8 @@ public struct SealedWrite: Sendable {
 /// por el final, así que se agregan partes sin volver a subir las anteriores.
 public enum ObjectVault {
     public static let partSize = 4 << 20
+    /// 256 GB: más de lo que entra en una cuenta.
+    static let maxParts = 1 << 16
 
     /// Contenido entero nuevo: una generación nueva que reemplaza todas las partes.
     public static func replace(_ content: Data, object: UUID, after previous: ObjectHead?, meta: [String: String] = [:],
@@ -67,7 +69,11 @@ public enum ObjectVault {
         let json = try Vault.open(blob, kind: .head, secret: key.symmetric, context: Vault.bytes(object))
         guard let head = try? JSONDecoder().decode(ObjectHead.self, from: json) else { throw VaultError.malformed }
         guard head.v == 1 else { throw VaultError.unsupportedVersion }
-        guard head.object == object.uuidString.lowercased(), head.parts >= 0, head.size >= 0 else { throw VaultError.tampered }
+        // Con topes: un número al máximo haría fallar la cuenta del próximo (`+ 1`).
+        guard head.object == object.uuidString.lowercased(), (0...maxParts).contains(head.parts),
+              (0...head.parts * partSize).contains(head.size), head.generation < 1 << 53, head.clock < 1 << 53 else {
+            throw VaultError.tampered
+        }
         if let last {
             if head.clock < last.clock || head.generation < last.generation { throw VaultError.rollback }
             if head.clock == last.clock, head != last { throw VaultError.tampered }

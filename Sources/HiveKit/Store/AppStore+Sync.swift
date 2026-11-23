@@ -864,6 +864,12 @@ extension AppStore {
     public func cloneAwayProject(_ id: UUID) async {
         guard let away = awayProjects.first(where: { $0.id == id }), let remote = away.remote, !cloningAway.contains(id) else { return }
         let folder = away.folder
+        // El remoto y la carpeta vienen de otra computadora: nada que git lea como opción, y adentro de tu carpeta.
+        guard Handoff.isSafeRemote(remote), Handoff.isInside(folder, home: environment.home.path) else {
+            alert = AppAlert(title: "No pude clonar «\(away.name)»",
+                             message: "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta.")
+            return
+        }
         if FileManager.default.fileExists(atPath: folder) {
             alert = AppAlert(title: "Ya hay una carpeta ahí",
                              message: "\(folder)\n\nSi es este proyecto, usá «Ya lo tengo…» y elegila.")
@@ -874,7 +880,7 @@ extension AppStore {
         let parent = (folder as NSString).deletingLastPathComponent
         let result = await Task.detached { () -> CommandResult in
             try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
-            return GitCLI().run(["clone", remote, folder], in: parent, timeout: 1800, network: true)
+            return GitCLI().run(["clone", "--", remote, folder], in: parent, timeout: 1800, network: true)
         }.value
         guard result.ok else {
             alert = AppAlert(title: "No pude clonar «\(away.name)»", message: result.errorMessage)

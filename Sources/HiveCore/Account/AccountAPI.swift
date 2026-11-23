@@ -13,14 +13,36 @@ public struct URLSessionTransport: HTTPTransport {
         self.session = session
     }
 
+    /// Lo más que se acepta de una respuesta (una parte pesa hasta 4 MB): un servidor que manda más no llena
+    /// la memoria de la app.
+    public static let maxResponse = 64 << 20
+
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response): (Data, URLResponse)
+        let (bytes, response): (URLSession.AsyncBytes, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (bytes, response) = try await session.bytes(for: request)
         } catch {
             throw AccountAPIError.offline
         }
-        guard let http = response as? HTTPURLResponse else { throw AccountAPIError.invalidResponse }
+        guard let http = response as? HTTPURLResponse, http.expectedContentLength <= Self.maxResponse else {
+            bytes.task.cancel()
+            throw AccountAPIError.invalidResponse
+        }
+        var data = Data()
+        data.reserveCapacity(Int(max(0, http.expectedContentLength)))
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > Self.maxResponse {
+                    bytes.task.cancel()
+                    throw AccountAPIError.invalidResponse
+                }
+            }
+        } catch let error as AccountAPIError {
+            throw error
+        } catch {
+            throw AccountAPIError.offline
+        }
         return (data, http)
     }
 }

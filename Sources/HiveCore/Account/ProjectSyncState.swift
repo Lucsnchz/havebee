@@ -27,6 +27,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     public var leases: [String: SessionLease]?
     /// Cómo quedó la carpeta de cada sesión que se fue de acá: si vuelve y sigue igual, se reemplaza sin stash.
     public var sentTrees: [String: String]?
+    /// Las sesiones que pediste acá («Seguir acá», «Seguir igual») y cuándo: solo esas se instalan cuando
+    /// llegan. Una sesión que nadie pidió no se instala, aunque la cuenta diga que ahora es de acá.
+    public var requested: [String: Date]?
     /// Los paquetes que subió esta computadora: si nadie los instala, se borran a los 7 días.
     public var transfers: [String: Date]?
     /// Al salir de la cuenta se quitaron las sesiones de otras computadoras: al volver a entrar, los

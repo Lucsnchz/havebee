@@ -271,7 +271,10 @@ public enum ProjectSync {
               let kind = local?.kind ?? values[prefix + "kind"]?.string.flatMap(SessionKind.init(rawValue:)) else { return nil }
         var session = local ?? Session(id: uuid, name: "", kind: kind, createdAt: date(values[prefix + "created"]) ?? Date())
         if let name = values[prefix + "name"]?.string { session.name = name }
-        if let value = values[prefix + "conversation"] { session.agentSessionId = value.string }
+        // El id va a nombres de archivo y a los argumentos del agente: uno raro se ignora.
+        if let value = values[prefix + "conversation"], value.string.map(Handoff.isSafeIdentifier) != false {
+            session.agentSessionId = value.string
+        }
         if let value = values[prefix + "message"] { session.lastMessage = value.string }
         if let value = values[prefix + "active"] { session.lastActivityAt = date(value) }
         if let value = values[prefix + "archived"] { session.archivedAt = date(value) }

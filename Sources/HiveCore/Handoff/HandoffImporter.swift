@@ -82,6 +82,10 @@ public struct HandoffImporter: Sendable {
                 return .known(projectId: match.id, path: match.path)
             }
         }
+        // Una carpeta que no es un proyecto de Havebee solo se usa (o se crea) dentro de tu carpeta personal.
+        guard Handoff.isInside(mapped, home: home) else {
+            throw HandoffError("«\(item.project.name)» iría en \(mapped), fuera de tu carpeta personal. Agregá el proyecto a Havebee y volvé a intentar.")
+        }
         guard FileManager.default.fileExists(atPath: mapped) else {
             return .clone(url: item.project.remotes.first, path: mapped)
         }
@@ -144,6 +148,7 @@ public struct HandoffImporter: Sendable {
 
     public func importItem(_ item: HandoffItem, from package: URL, placement: Placement,
                            progress: @Sendable (String) -> Void = { _ in }) throws -> Imported {
+        try Handoff.validate(item)
         let folder = package.appendingPathComponent(item.session.id.uuidString, isDirectory: true)
         var notes: [String] = []
         let repo: String
@@ -198,6 +203,7 @@ public struct HandoffImporter: Sendable {
         let parent = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
         if let url {
+            guard Handoff.isSafeRemote(url) else { throw HandoffError("No clono \(url): no parece un remoto de git.") }
             let r = git.run(["clone", "--quiet", "--", url, path], in: parent, timeout: 3600, network: true)
             guard r.ok else { throw HandoffError("No pude clonar \(url): \(r.errorMessage)") }
         } else {
@@ -212,7 +218,7 @@ public struct HandoffImporter: Sendable {
                    notes: inout [String]) throws -> Imported {
         let ref = "refs/havebee/handoff/\(item.session.id.uuidString)"
         if let bundle = code.bundle {
-            let file = folder.appendingPathComponent(bundle).path
+            let file = try Handoff.inside(folder, bundle).path
             var verify = git.run(["bundle", "verify", "--quiet", file], in: repo, timeout: 600)
             if !verify.ok {
                 _ = git.run(["fetch", "--all", "--quiet"], in: repo, timeout: git.networkTimeout, network: true)
@@ -357,21 +363,22 @@ public struct HandoffImporter: Sendable {
         var transcript: URL?
         for file in item.files {
             let destination: URL
+            // Ninguna ruta se sale de su carpeta (ver `Handoff.inside`).
             switch file.place {
-            case .claude: destination = claudeFolder.appendingPathComponent(file.path)
-            case .codex: destination = agents.codexHome.appendingPathComponent(file.path)
-            case .history: destination = historyDir.appendingPathComponent(file.path)
+            case .claude: destination = try Handoff.inside(claudeFolder, file.path)
+            case .codex: destination = try Handoff.inside(agents.codexHome, file.path)
+            case .history: destination = try Handoff.inside(historyDir, file.path)
             case .grok:
                 var parts = file.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
                 if parts.count > 2, parts[0] == "sessions" { parts[1] = Handoff.grokFolder(parts[1], from: item.directory, to: directory) }
-                destination = agents.grokHome.appendingPathComponent(parts.joined(separator: "/"))
+                destination = try Handoff.inside(agents.grokHome, parts.joined(separator: "/"))
             }
-            if fm.fileExists(atPath: destination.path) {
-                let saved = backup.appendingPathComponent(file.place.rawValue).appendingPathComponent(file.path)
+            if (try? fm.attributesOfItem(atPath: destination.path)) != nil {
+                let saved = try Handoff.inside(backup.appendingPathComponent(file.place.rawValue), file.path)
                 try? fm.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? fm.moveItem(at: destination, to: saved)
             }
-            try HandoffFiles.unpack(folder.appendingPathComponent(file.stored), to: destination,
+            try HandoffFiles.unpack(try Handoff.inside(folder, file.stored), to: destination,
                                     replacements: file.place == .history ? [] : rewrite)
             let id = item.session.agentSessionId ?? ""
             if (file.place == .claude && file.path == "\(id).jsonl") || file.place == .codex { transcript = destination }

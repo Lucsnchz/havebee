@@ -22,6 +22,8 @@ extension AppStore {
     static let followPatience: TimeInterval = 30
     /// Un paquete que nadie instaló se borra a los 7 días.
     static let transferLifetime: TimeInterval = 7 * 86_400
+    /// Lo que pediste vale un día: lo que llegue después se instala solo si lo volvés a pedir.
+    static let requestLifetime: TimeInterval = 86_400
 
     // MARK: - Lo que tocás
 
@@ -31,6 +33,7 @@ extension AppStore {
         sync.failedInstalls.remove(id)
         following[id] = .asking(since: environment.now())
         sync.wanted[id] = .request
+        noteRequest(id, sync)
         syncSoon()
     }
 
@@ -40,6 +43,7 @@ extension AppStore {
         sync.failedInstalls.remove(id)
         following[id] = .installing
         sync.wanted[id] = .force
+        noteRequest(id, sync)
         syncSoon()
     }
 
@@ -47,6 +51,7 @@ extension AppStore {
         guard let sync = accountSync else { return }
         following[id] = nil
         sync.wanted[id] = .cancel
+        sync.state.requested?[Self.ref(id)] = nil
         syncSoon()
     }
 
@@ -56,10 +61,16 @@ extension AppStore {
         sync.failedInstalls.remove(id)
         if sync.state.leases?[Self.ref(id)]?.holder == sync.device {
             following[id] = .installing
+            noteRequest(id, sync)
             syncSoon()
         } else {
             followHere(id)
         }
+    }
+
+    /// Anota que la pediste acá: es lo que permite instalarla cuando llegue.
+    private func noteRequest(_ id: UUID, _ sync: AccountSync) {
+        sync.state.requested = (sync.state.requested ?? [:]).merging([Self.ref(id): environment.now()]) { $1 }
     }
 
     /// Ya pasó el tiempo de esperar a la otra: se puede «Seguir igual».
@@ -98,6 +109,9 @@ extension AppStore {
         }
         await installArrivedSessions(sync)
         await stopSessionsLivingElsewhere()
+        for (ref, date) in sync.state.requested ?? [:] where now.timeIntervalSince(date) > Self.requestLifetime {
+            sync.state.requested?[ref] = nil
+        }
         for (transfer, date) in sync.state.transfers ?? [:] where now.timeIntervalSince(date) > Self.transferLifetime {
             try? await sync.objects.destroy(.transfer, transfer)
             sync.state.transfers?[transfer] = nil
@@ -225,12 +239,12 @@ extension AppStore {
                                   body: body, kind: .info)
     }
 
-    /// Las sesiones que ahora son de acá y todavía no se instalaron: con el paquete que mandó la otra, o
-    /// («Seguir igual») con la conversación que quedó en la cuenta.
+    /// Las sesiones que pediste y ahora son de acá: con el paquete que mandó la otra, o («Seguir igual») con
+    /// la conversación que quedó en la cuenta. Una que no pediste no se instala (`requested`).
     func installArrivedSessions(_ sync: AccountSync) async {
         for (ref, lease) in sync.state.leases ?? [:] where lease.holder == sync.device {
             guard let id = UUID(uuidString: ref), let previous = sessionContext(id)?.session.elsewhere,
-                  !sync.failedInstalls.contains(id) else { continue }
+                  sync.state.requested?[ref] != nil, !sync.failedInstalls.contains(id) else { continue }
             following[id] = .installing
             let result: Result<HandoffImporter.Imported, Error>
             if let transfer = lease.transfer, let entry = await sync.objects.entry(.transfer, transfer), !entry.destroyed {
@@ -245,6 +259,7 @@ extension AppStore {
                     _ = try? await writeLease(SessionLease(holder: sync.device, previous: lease.previous), ref, sync)
                 }
                 sync.state.sentTrees?[ref] = nil
+                sync.state.requested?[ref] = nil
                 following[id] = nil
                 saveNow()
                 if let session = sessionContext(id)?.session, !imported.notes.isEmpty {
@@ -260,6 +275,10 @@ extension AppStore {
     }
 
     func installTransfer(_ id: UUID, _ transfer: String, _ sync: AccountSync) async -> Result<HandoffImporter.Imported, Error> {
+        // El nombre del paquete va a una carpeta: solo un UUID, como lo arma `handOff`.
+        guard let package = UUID(uuidString: transfer), Self.ref(package) == transfer else {
+            return .failure(HandoffError("El paquete con la sesión no es válido."))
+        }
         let root = environment.paths.syncDir.appendingPathComponent("incoming", isDirectory: true)
         let folder = root.appendingPathComponent(transfer, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -296,6 +315,7 @@ extension AppStore {
             for entry in await sync.objects.known(.conversation) where entry.seen?.meta["session"] == ref {
                 let parts = entry.ref.split(separator: "/", maxSplits: 1).map(String.init)
                 guard parts.count == 2, let place = HandoffFile.Place(rawValue: parts[0]), place != .history,
+                      Handoff.isSafeRelativePath(parts[1]),
                       let data = try await fetchWhole(.conversation, entry.ref, sync) else { continue }
                 if let source = entry.seen?.meta["directory"] { directory = source }
                 let path = parts[1]

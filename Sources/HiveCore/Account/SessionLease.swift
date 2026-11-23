@@ -80,16 +80,22 @@ public enum TransferPackage {
 
     /// Lo vuelve a armar en `folder`. Una ruta que se sale de la carpeta, o tamaños que no suman, no se aceptan.
     public static func unpack(_ content: Data, list: String, into folder: URL) throws {
-        guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(list.utf8)),
-              entries.reduce(0, { $0 + $1.size }) == content.count else { throw HandoffError("El paquete llegó incompleto.") }
+        guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(list.utf8)), entries.count <= 10_000 else {
+            throw HandoffError("El paquete no es válido.")
+        }
+        // Todo se revisa antes de escribir: cada tamaño contra lo que queda (sin sumas que desborden) y cada ruta.
+        var remaining = content.count
+        for entry in entries {
+            guard entry.size >= 0, entry.size <= remaining else { throw HandoffError("El paquete llegó incompleto.") }
+            guard Handoff.isSafeRelativePath(entry.path) else { throw HandoffError("El paquete no es válido.") }
+            remaining -= entry.size
+        }
+        guard remaining == 0 else { throw HandoffError("El paquete llegó incompleto.") }
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         var offset = content.startIndex
         for entry in entries {
-            let parts = entry.path.split(separator: "/", omittingEmptySubsequences: false)
-            guard entry.size >= 0, !entry.path.hasPrefix("/"), !parts.isEmpty,
-                  parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { throw HandoffError("El paquete no es válido.") }
-            let file = folder.appendingPathComponent(entry.path)
+            let file = try Handoff.inside(folder, entry.path)
             try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try content[offset..<(offset + entry.size)].write(to: file)
             offset += entry.size

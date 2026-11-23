@@ -568,6 +568,33 @@ struct StoreFollowTests {
         #expect(c.office.processes.launches.count == launches)
     }
 
+    @Test("Una sesión que nadie pidió no se instala aunque la cuenta diga que es de acá; si la pedís, sí")
+    func unrequested() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        // La oficina se la pasa a casa sin que casa la pida, como podría hacer una computadora que ya no es tuya.
+        let office = try #require(c.officeStore.accountSync)
+        let ctx = try #require(c.officeStore.sessionContext(id))
+        try await c.officeStore.handOff(ctx, to: c.houseDevice, lease: SessionLease(holder: c.officeDevice), office)
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == c.officeDevice)
+        #expect(!FileManager.default.fileExists(atPath: c.houseRepo + "/pago.txt"))
+
+        // Un paquete con un nombre que no es un UUID no se toca, ni se borra nada con él.
+        let house = try #require(c.houseStore.accountSync)
+        let incoming = c.house.paths.syncDir.appendingPathComponent("incoming")
+        let victim = incoming.deletingLastPathComponent().appendingPathComponent("no-borrar")
+        try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: true)
+        if case .success = await c.houseStore.installTransfer(id, "../no-borrar", house) { Issue.record("Instaló un paquete con un nombre raro") }
+        #expect(FileManager.default.fileExists(atPath: victim.path))
+
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == nil)
+        #expect(try String(contentsOfFile: c.houseRepo + "/pago.txt", encoding: .utf8) == "pago\n")
+    }
+
     @Test("Si dos piden la misma sesión, gana una y la otra avisa")
     func twoAsk() async throws { try await twoAskFlow(TwoComputers()) }
 
