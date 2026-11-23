@@ -1,0 +1,315 @@
+import Foundation
+
+/// Manda pedidos HTTP. Es un protocolo para que los tests usen un servidor falso.
+public protocol HTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+/// HTTP de verdad, sin caché ni cookies.
+public struct URLSessionTransport: HTTPTransport {
+    let session: URLSession
+
+    public init(session: URLSession = URLSession(configuration: .ephemeral)) {
+        self.session = session
+    }
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw AccountAPIError.offline
+        }
+        guard let http = response as? HTTPURLResponse else { throw AccountAPIError.invalidResponse }
+        return (data, http)
+    }
+}
+
+/// Por qué falló un pedido al servidor de la cuenta.
+public enum AccountAPIError: Error, Equatable, Sendable {
+    /// Sin conexión, o el servidor no respondió.
+    case offline
+    /// El token ya no sirve: sacaron esta computadora de la cuenta o se borró la cuenta.
+    case signedOut
+    /// El servidor contestó con un error: `invalid_code`, `wrong_proof`, `version_conflict`, `too_many`…
+    case server(status: Int, code: String)
+    case invalidResponse
+
+    public var code: String? {
+        if case .server(_, let code) = self { return code }
+        return nil
+    }
+
+    /// Para mostrar en la app.
+    public var message: String {
+        switch self {
+        case .offline: "No me pude conectar con el servidor de Havebee. Revisá tu conexión."
+        case .signedOut: "Esta computadora ya no está en la cuenta."
+        case .invalidResponse: "El servidor de Havebee respondió algo que no entiendo."
+        case .server(_, let code):
+            switch code {
+            case "invalid_code": "El código no es válido o venció. Pedí uno nuevo."
+            case "wrong_proof": "Esa no es la clave de esta cuenta."
+            case "too_many": "Demasiados intentos. Esperá un rato y probá de nuevo."
+            case "quota_exceeded": "Tu cuenta llegó a su límite de espacio."
+            case "server_full": "El servidor de Havebee no tiene lugar por ahora."
+            case "device_not_approved": "Esta computadora todavía no está aprobada."
+            case "already_set_up": "La cuenta ya tiene su clave."
+            case "not_found": "Eso ya no está en el servidor."
+            default: "El servidor de Havebee rechazó el pedido."
+            }
+        }
+    }
+}
+
+public struct AccountLogin: Decodable, Equatable, Sendable {
+    public let token: String
+    public let accountId: UUID
+    public let deviceId: UUID
+    public let hasKey: Bool
+}
+
+public struct AccountInfo: Decodable, Equatable, Sendable {
+    public let id: UUID
+    public let email: String
+    public let hasKey: Bool
+    public let approved: Bool
+    public let usageBytes: Int64
+    public let quotaBytes: Int64
+    public let deletionDueAt: Date?
+    public let createdAt: Date
+
+    public init(id: UUID, email: String, hasKey: Bool, approved: Bool, usageBytes: Int64, quotaBytes: Int64,
+                deletionDueAt: Date?, createdAt: Date) {
+        self.id = id
+        self.email = email
+        self.hasKey = hasKey
+        self.approved = approved
+        self.usageBytes = usageBytes
+        self.quotaBytes = quotaBytes
+        self.deletionDueAt = deletionDueAt
+        self.createdAt = createdAt
+    }
+}
+
+/// Una computadora de la cuenta. El nombre viene cifrado con la clave de la cuenta.
+public struct AccountDevice: Decodable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let label: Data?
+    public let approved: Bool
+    public let current: Bool
+    public let createdAt: Date
+    public let lastSeenAt: Date?
+}
+
+/// Una computadora nueva que pide la clave de la cuenta.
+public struct PairingInvite: Decodable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let publicKey: Data
+    public let tag: Data
+    public let createdAt: Date
+    public let expiresAt: Date
+
+    public var request: DevicePairing.Request { DevicePairing.Request(id: id, publicKey: publicKey, tag: tag) }
+}
+
+/// El servidor de la cuenta (`docs/specs/cuenta-havebee.md`). Todo lo que manda ya va cifrado.
+public struct AccountAPI: Sendable {
+    public static let defaultServer = URL(string: "https://api.havebee.com")!
+
+    public let server: URL
+    public var token: String?
+    let transport: HTTPTransport
+
+    public init(server: URL = AccountAPI.defaultServer, token: String? = nil, transport: HTTPTransport = URLSessionTransport()) {
+        self.server = server
+        self.token = token
+        self.transport = transport
+    }
+
+    // MARK: - Entrar
+
+    public func requestCode(email: String) async throws {
+        _ = try await send("POST", "auth/code", json: ["email": email])
+    }
+
+    public func verify(email: String, code: String) async throws -> AccountLogin {
+        try decode(try await send("POST", "auth/verify", json: ["email": email, "code": code]))
+    }
+
+    // MARK: - Cuenta
+
+    public func account() async throws -> AccountInfo {
+        try decode(try await send("GET", "account"))
+    }
+
+    public func setup(proofHash: Data, recoveryWrap: Data) async throws {
+        _ = try await send("POST", "account/setup", json: ["proof_hash": Vault.hex(proofHash), "recovery_wrap": recoveryWrap.base64EncodedString()])
+    }
+
+    public func recoveryWrap() async throws -> Data {
+        struct Body: Decodable { let recoveryWrap: Data }
+        return try decode(try await send("GET", "account/recovery"), as: Body.self).recoveryWrap
+    }
+
+    public func updateRecovery(_ wrap: Data) async throws {
+        _ = try await send("PUT", "account/recovery", json: ["recovery_wrap": wrap.base64EncodedString()])
+    }
+
+    public func requestDeleteCode() async throws {
+        _ = try await send("POST", "account/delete-code")
+    }
+
+    /// Nil si se borró en el momento; la fecha, si se va a borrar más adelante.
+    public func deleteAccount(code: String) async throws -> Date? {
+        struct Body: Decodable { let deletionDueAt: Date? }
+        return try decode(try await send("DELETE", "account", json: ["code": code]), as: Body.self).deletionDueAt
+    }
+
+    public func cancelDeletion() async throws {
+        _ = try await send("DELETE", "account/deletion")
+    }
+
+    // MARK: - Computadoras
+
+    public func activate(proof: Data) async throws {
+        _ = try await send("POST", "devices/activate", json: ["proof": Vault.hex(proof)])
+    }
+
+    public func devices() async throws -> [AccountDevice] {
+        struct Body: Decodable { let devices: [AccountDevice] }
+        return try decode(try await send("GET", "devices"), as: Body.self).devices
+    }
+
+    public func updateLabel(_ label: Data) async throws {
+        _ = try await send("PUT", "devices/me", json: ["label": label.base64EncodedString()])
+    }
+
+    public func removeDevice(_ id: UUID) async throws {
+        _ = try await send("DELETE", "devices/\(id.uuidString.lowercased())")
+    }
+
+    public func signOut() async throws {
+        _ = try await send("DELETE", "devices/me")
+    }
+
+    // MARK: - Sumar una computadora
+
+    public func createPairing(_ request: DevicePairing.Request) async throws {
+        _ = try await send("POST", "pairing", json: ["id": request.id.uuidString.lowercased(),
+                                                     "public_key": request.publicKey.base64EncodedString(),
+                                                     "tag": request.tag.base64EncodedString()])
+    }
+
+    /// La aprobación, o nil mientras nadie la aprobó. Si el pedido venció, falla con `not_found`.
+    public func pairingApproval(_ id: UUID) async throws -> DevicePairing.Approval? {
+        struct Approval: Decodable { let encapsulatedKey: Data; let ciphertext: Data; let tag: Data }
+        struct Body: Decodable { let approval: Approval? }
+        guard let approval = try decode(try await send("GET", "pairing/\(id.uuidString.lowercased())"), as: Body.self).approval else { return nil }
+        return DevicePairing.Approval(id: id, encapsulatedKey: approval.encapsulatedKey, ciphertext: approval.ciphertext, tag: approval.tag)
+    }
+
+    public func pairingInvites() async throws -> [PairingInvite] {
+        struct Body: Decodable { let requests: [PairingInvite] }
+        return try decode(try await send("GET", "pairing"), as: Body.self).requests
+    }
+
+    public func approvePairing(_ approval: DevicePairing.Approval) async throws {
+        _ = try await send("POST", "pairing/\(approval.id.uuidString.lowercased())/approve",
+                           json: ["encapsulated_key": approval.encapsulatedKey.base64EncodedString(),
+                                  "ciphertext": approval.ciphertext.base64EncodedString(),
+                                  "tag": approval.tag.base64EncodedString()])
+    }
+
+    public func cancelPairing(_ id: UUID) async throws {
+        _ = try await send("DELETE", "pairing/\(id.uuidString.lowercased())")
+    }
+
+    // MARK: - Por dentro
+
+    func send(_ method: String, _ path: String, json: [String: String]? = nil) async throws -> Data {
+        var request = URLRequest(url: server.appendingPathComponent("v1/\(path)"))
+        request.httpMethod = method
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let json {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+        }
+        let (data, response) = try await transport.send(request)
+        switch response.statusCode {
+        case 200..<300:
+            return data
+        case 401:
+            throw AccountAPIError.signedOut
+        case 429:
+            throw AccountAPIError.server(status: 429, code: "too_many")
+        default:
+            let code = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            throw AccountAPIError.server(status: response.statusCode, code: code ?? "invalid")
+        }
+    }
+
+    func decode<T: Decodable>(_ data: Data, as type: T.Type = T.self) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .iso8601
+        do {
+            return try decoder.decode(type, from: data)
+        } catch {
+            throw AccountAPIError.invalidResponse
+        }
+    }
+}
+
+/// Los pasos de la cuenta que mezclan el cifrado con el servidor.
+public enum AccountFlows {
+    /// La primera computadora de una cuenta nueva: crea la clave, deja la prueba y la clave cifrada con
+    /// el kit. El código del kit se muestra una sola vez y no se guarda en ningún lado.
+    public static func createKey(api: AccountAPI, accountId: UUID) async throws -> (key: AccountKey, recoveryCode: String) {
+        let key = AccountKey.generate()
+        let kit = RecoveryKit.generate()
+        try await api.setup(proofHash: key.serverProofHash, recoveryWrap: try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId))
+        return (key, kit.code)
+    }
+
+    /// Entrar con el kit de recuperación. Falla con `VaultError.wrongCode` si el kit no es de esta cuenta.
+    public static func recover(api: AccountAPI, accountId: UUID, code: String) async throws -> AccountKey {
+        let key = try RecoveryKit.unwrap(try await api.recoveryWrap(), code: code, accountId: accountId)
+        try await api.activate(proof: key.serverProof)
+        return key
+    }
+
+    /// En la computadora nueva: crea el pedido. El código de `Pending` se muestra en pantalla.
+    public static func startPairing(api: AccountAPI, accountId: UUID) async throws -> DevicePairing.Pending {
+        let pending = DevicePairing.start(accountId: accountId)
+        try await api.createPairing(pending.request)
+        return pending
+    }
+
+    /// En la computadora nueva: nil mientras nadie aprobó. Con la aprobación, saca la clave y queda aprobada.
+    public static func finishPairing(api: AccountAPI, pending: DevicePairing.Pending) async throws -> AccountKey? {
+        guard let approval = try await api.pairingApproval(pending.request.id) else { return nil }
+        let key = try DevicePairing.accept(approval, pending: pending)
+        try await api.activate(proof: key.serverProof)
+        return key
+    }
+
+    /// En una computadora aprobada, con el código que muestra la nueva.
+    public static func approve(api: AccountAPI, invite: PairingInvite, code: String, accountId: UUID, key: AccountKey) async throws {
+        try await api.approvePairing(try DevicePairing.approve(invite.request, code: code, accountId: accountId, key: key))
+    }
+
+    /// Un kit nuevo: el anterior deja de servir.
+    public static func newRecoveryKit(api: AccountAPI, accountId: UUID, key: AccountKey) async throws -> String {
+        let kit = RecoveryKit.generate()
+        try await api.updateRecovery(try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId))
+        return kit.code
+    }
+
+    /// El nombre de esta computadora, cifrado.
+    public static func setName(_ name: String, api: AccountAPI, deviceId: UUID, key: AccountKey) async throws {
+        try await api.updateLabel(try DeviceLabel.seal(name, device: deviceId, key: key))
+    }
+}
