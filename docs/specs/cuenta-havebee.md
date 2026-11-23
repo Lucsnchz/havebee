@@ -4,7 +4,7 @@ Estado: **aprobado** (22/11/2026).
 - **C1 hecho:** el protocolo está en `docs/protocolo-cuenta.md`.
 - **C2 hecho en local:** está en `~/Developer/havebee-api`, con 43 tests, y todavía no se publicó.
 - **C4 hecho:** la pestaña **Ajustes › Cuenta**. La lógica se probó contra un servidor falso y el cliente, contra el de verdad en local.
-- **Siguen C5** (sincronización) **y C3** (puesta en marcha).
+- **C5 en curso:** el detalle está en `sincronizacion.md`, aprobado el 23/11/2026. Después sigue C3 (puesta en marcha).
 
 Cómo quedó C4:
 - **Escondida hasta publicar.** La pestaña aparece solo si hay un servidor de prueba (`HAVEBEE_API_URL` o `defaults write <app> accountServer http://127.0.0.1:8765`). Solo acepta https, o http a la misma computadora. Se muestra a todos en C7.

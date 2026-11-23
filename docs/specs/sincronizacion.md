@@ -1,0 +1,191 @@
+# Spec: Sincronización con la cuenta (C5)
+
+Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba. Sigue S1. Es la fase C5 de `cuenta-havebee.md` y respeta todo lo que dice ese spec: el cifrado de punta a punta, las decisiones D1 a D6 y el espacio.
+
+## 1. Objetivo
+
+Con la cuenta activa, tus computadoras comparten:
+- **tus proyectos y ajustes:** lo que cambiás en una aparece en las otras;
+- **el historial de todas tus sesiones;**
+- **las conversaciones de los agentes** de las sesiones que usaste en los últimos 14 días.
+
+Además, cualquier sesión se puede **seguir en otra computadora** con «Seguir acá», como en la pieza A pero por el servidor.
+
+## 2. Alcance
+
+**Entra:**
+- proyectos, ramas, sesiones, comandos, colores, íconos y nombres;
+- los ajustes de la sección 3.4;
+- el historial de Havebee de cada sesión;
+- las conversaciones de Claude, Codex y Grok;
+- «Seguir acá» y «Seguir igual»;
+- clonar en una computadora los proyectos que tiene otra;
+- en **Ajustes › Cuenta**: qué se guarda, cómo va la sincronización y el aviso de computadoras nuevas.
+
+**No entra:**
+- **El código, en forma continua.** Viaja solo al seguir una sesión: los commits sin subir y los cambios sin commitear, como en la pieza A. Para lo demás está tu remoto de git.
+- **Los archivos que git ignora:** `.env`, `node_modules`, bases locales. Pueden tener secretos y quedan en cada computadora.
+- **Las imágenes de ícono que elegiste a mano.** Viajan los símbolos, los emojis y los logos que están en el repo.
+- **Lo que es de cada computadora:** la carpeta de cada proyecto, los alias de Herd, las bases propias de cada worktree, qué tenés seleccionado y desplegado, y los ajustes de la sección 3.4 que no viajan.
+- **La app de Windows.** Acá solo queda escrito el formato para que la lea igual.
+
+## 3. Cómo se usa
+
+### 3.1 Al activar la cuenta
+- **En la primera computadora** se sube todo en segundo plano. Ajustes › Cuenta muestra el avance, por ejemplo «Subiendo: 1,2 GB de 3,4 GB». Podés seguir trabajando.
+- **En una computadora que ya tenía Havebee,** lo de las dos se junta:
+  - los proyectos del mismo repo (con el mismo remoto) quedan como uno solo, con las sesiones de las dos;
+  - los demás se suman;
+  - no se borra nada de ninguna de las dos.
+- **Proyectos que no están en esta computadora.** Aparecen con la marca «No está en esta computadora». Al abrir uno elegís:
+  - **«Clonar»:** va a la misma carpeta relativa a tu carpeta personal, por ejemplo `~/Herd/tienda`;
+  - **«Ya lo tengo…»:** elegís la carpeta donde está;
+  - **«Ocultar en esta computadora»:** deja de aparecer acá, pero sigue en las otras.
+
+  Si el proyecto no tiene remoto, solo se puede elegir la carpeta.
+
+### 3.2 Todos los días
+- **Los cambios llegan solos.** Proyectos, ramas, nombres, colores y comandos llegan a las otras computadoras en unos 15 segundos mientras Havebee está abierta, y al traerla al frente.
+- **Cada sesión vive en una computadora.** En las demás se ve con la marca «En “Mac de la oficina”», con su historial completo y lo último que respondió. Ahí no se lanza.
+- **Las sesiones nuevas** viven en la computadora donde las creaste.
+
+### 3.3 Seguir una sesión en otra computadora
+**«Seguir acá».** Abrís la sesión en la computadora donde querés seguir y tocás «Seguir acá».
+1. La otra se entera, en hasta 15 segundos, y corta la sesión como si cerraras Havebee.
+2. Sube cifrado lo mismo que manda la pieza A: la conversación, el historial, los commits sin subir y los cambios sin commitear.
+3. Esta computadora lo baja y lo instala: la rama, el worktree si hace falta y la conversación con las rutas de acá.
+4. La sesión sigue donde quedó. Si estaba trabajando, sigue trabajando.
+
+**«Seguir igual».** Si la otra no responde en 30 segundos porque está apagada o sin conexión, aparece «Seguir igual».
+- La sesión sigue acá con la última conversación que se guardó.
+- Los cambios sin commitear de la otra quedan allá.
+- Cuando la otra se prende, guarda esos cambios en un `git stash` y te avisa (la regla de la pieza A).
+
+**Si las dos piden la misma sesión a la vez,** gana una y la otra te avisa.
+
+### 3.4 Ajustes › Cuenta
+- **«Qué se guarda»:** tres casillas, todas marcadas de entrada:
+  - proyectos y ajustes;
+  - historial;
+  - conversaciones.
+
+  Sin conversaciones, «Seguir acá» funciona solo si la otra computadora está prendida, porque la conversación se sube recién en ese momento.
+- **Cómo va:** «Todo al día», «Subiendo…» con el avance, o el error y qué hacer.
+- **Computadoras nuevas:** además del pedido en Ajustes, llega un aviso del sistema que abre Ajustes › Cuenta.
+
+**Qué ajustes viajan (D-S2):**
+- apariencia;
+- terminal: letra, tamaño, cursor, tema y tecla Option;
+- historial y agentes: Claude y Codex en la terminal normal, avisarle a la IA que existe el historial y el uso de Claude en su barra;
+- el sonido de los avisos.
+
+**Cuáles no viajan:**
+- las actualizaciones;
+- el editor para abrir archivos, porque puede no estar instalado en la otra;
+- la vista en árbol o compacta;
+- la carpeta de «Seguir en otro dispositivo».
+
+## 4. Por dentro
+
+### 4.1 Qué se guarda en el servidor
+Todo va en objetos cifrados con el formato de `docs/protocolo-cuenta.md` (sección 5).
+
+| Tipo | Cuántos | Qué tiene | Cómo cambia |
+|---|---|---|---|
+| `settings` | Uno por cuenta | Los ajustes que viajan | Se reemplaza, con mezcla por campo |
+| `project` | Uno por proyecto | Nombre, remotos, color, ícono, comandos, fijado, ramas y sesiones (sin el contenido) | Se reemplaza, con mezcla por campo |
+| `history` | Uno por archivo del historial de cada sesión | El historial de Havebee | Crece por el final |
+| `conversation` | Uno por archivo de conversación del agente | La conversación de Claude, Codex o Grok | Crece por el final |
+| `lease` | Uno por sesión | Qué computadora la tiene y si alguien la pidió | Se reemplaza con la versión del servidor |
+| `transfer` | Uno por traspaso | El paquete de la pieza A para seguir la sesión | Se borra al instalarse |
+
+### 4.2 Ids sin índice
+- **El id.** El de cada objeto sale de la clave de la cuenta: los primeros 16 bytes de HMAC-SHA256(clave, "havebee/v1/object-id" ‖ tipo ‖ id de Havebee).
+- **Ventajas.** Todas las computadoras calculan el mismo id sin preguntar, y el servidor ve ids al azar.
+- **Qué es cada objeto.** Lo dice la parte cifrada del head: el tipo y el id del proyecto, la sesión o el archivo.
+- **Cambio en el spec de la cuenta.** Reemplaza al «índice cifrado» de la sección 4.2 de `cuenta-havebee.md`: no hace falta un objeto que todos tengan que tocar.
+
+### 4.3 Proyectos y ajustes: cómo se juntan los cambios
+- **Gana el último cambio, campo por campo.** Cada campo lleva un reloj: la hora, un contador y la computadora (un reloj lógico híbrido). Al recibir otra versión, en cada campo queda el del reloj más alto. Así, si cambiás el color en una y el nombre en otra, quedan los dos.
+- **Ramas y sesiones se juntan por id.** Lo que se borra queda como una marca con su reloj, para que no reaparezca. La marca se limpia a los 90 días.
+- **Sin pisarse en el servidor.** Cada escritura dice qué versión tenía. Si otra computadora escribió antes, se baja la nueva, se junta y se vuelve a intentar.
+- **Lo que es de cada computadora queda en su estado local:**
+  - la carpeta del proyecto;
+  - los alias de Herd, las bases propias y la preparación pendiente;
+  - la selección y lo desplegado.
+
+  De los worktrees viaja la ruta relativa a tu carpeta personal, como en la pieza A.
+- **Antes de aplicar cambios de otra computadora** se guarda una copia del estado local. Quedan las últimas 10, para volver atrás si algo sale mal.
+
+### 4.4 Historial y conversaciones: archivos que crecen
+- **Se sube solo lo nuevo.** Si el archivo creció, se suben las partes nuevas.
+- **Si cambió por dentro,** se sube entero otra vez como generación nueva. Eso pasa, por ejemplo, con una reparación del historial o con el `/clear` de Codex, y se detecta comparando el hash de lo que ya se subió.
+- **Cuándo se sube.** Al terminar un turno del agente, agrupando cambios: el historial a los 10 segundos y las conversaciones a los 30.
+- **Partes chicas.** Muchas subidas chicas dejan muchas partes. Cuando un objeto pasa de 64, se vuelve a subir entero en partes de 4 MB.
+- **Las conversaciones van como subidas `bulk`.** Si el servidor se queda sin lugar, se frenan solo ellas: el historial y la configuración siguen andando.
+
+### 4.5 Enterarse de los cambios
+- **Cuándo.** Cada 15 segundos y al traer Havebee al frente, pregunta qué cambió (`GET /v1/objects?since=`).
+- **Cambio en el servidor.** La lista va a traer los heads cifrados de cada objeto, de hasta 64 KB cada uno. Así la app no los pide de a uno, lo que para la primera sincronización serían cientos de pedidos.
+- **El mismo pedido** trae los pedidos de computadoras nuevas, para el aviso del sistema.
+
+### 4.6 Seguir una sesión: quién la tiene
+- **El `lease`.** Cada sesión tiene uno, que dice qué computadora la tiene. Cambiarlo es una escritura con la versión que se tenía: si dos lo cambian a la vez, el servidor acepta una sola.
+- **«Seguir acá».**
+  1. B escribe en el lease el pedido: «la pide B».
+  2. A lo ve, corta la sesión, sube el `transfer` y escribe «la tiene B, en el transfer tal».
+  3. B lo baja, lo instala con el importador de la pieza A y borra el transfer.
+- **«Seguir igual».**
+  - B escribe «la tiene B» sin esperar.
+  - Cuando A se prende, ve que ya no la tiene y no la lanza. Si su carpeta tiene cambios sin commitear, los guarda en un stash y te avisa.
+- **El transfer.**
+  - Lleva el paquete de la pieza A: la lista de archivos va en la parte cifrada del head, y los archivos van uno detrás del otro.
+  - Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
+  - Del lado que lo instala queda el respaldo de 14 días de la pieza A.
+
+### 4.7 Espacio (D4)
+- **Conversaciones de sesiones sin usar hace 14 días.** Se borran del servidor y quedan en la computadora. Si volvés a usar la sesión, se sube de nuevo.
+- **Si el servidor dice que la cuenta está llena,** se borran primero las conversaciones más viejas y se vuelve a intentar.
+- **El historial y la configuración no se borran nunca** por falta de lugar.
+
+### 4.8 Seguridad
+- **El servidor no puede leer, cambiar ni devolver algo viejo:**
+  - todo usa el formato del protocolo: cifrado, cadena de hashes y versiones;
+  - el servidor no sabe qué es cada objeto;
+  - las rutas de tu computadora, que incluyen tu usuario, van cifradas adentro.
+- **Nada se ejecuta solo.**
+  - Lo que llega de otra computadora nunca corre sin que lo pidas: los comandos guardados llegan como texto y corren solo si los tocás.
+  - Clonar y preparar un proyecto pasa solo cuando tocás «Clonar» o «Seguir acá».
+- **Qué queda en esta computadora.** Lo que hace falta para sincronizar va en `~/Library/Application Support/Hive/sync/`: lo último que se vio de cada objeto, para detectar que el servidor devuelva algo viejo, y hasta dónde se subió cada archivo. No hay claves ni contenido.
+
+### 4.9 «Seguir en otro dispositivo» por iCloud (D-S1)
+Con la cuenta activa, el camino por iCloud de la pieza A se oculta, porque cada sesión se sigue con «Seguir acá». Sin cuenta, sigue igual que ahora.
+
+### 4.10 Windows
+El formato de cada tipo de objeto queda en `docs/protocolo-cuenta.md`, con ejemplos de prueba: el JSON de proyectos y ajustes, los relojes, los ids y el paquete del transfer.
+
+## 5. Decisiones
+
+| | Pregunta | Decidido |
+|---|---|---|
+| D-S1 | Con la cuenta activa, ¿se oculta «Seguir en otro dispositivo» por iCloud? | Sí, se oculta |
+| D-S2 | ¿Qué ajustes viajan? | Los de la sección 3.4 |
+| D-S3 | Al sumar una computadora que ya tenía Havebee, ¿cómo se juntan los proyectos? | Solos, los del mismo remoto |
+
+## 6. Plan
+
+| Fase | Qué | Cómo se prueba |
+|---|---|---|
+| S1. Motor | Ids, tipos, subir y bajar (reemplazo, crecimiento, compactación), lista de cambios con heads (cambio chico en `havebee-api`), estado local y detección de vueltas atrás | Dos computadoras simuladas contra el servidor falso. Que el servidor devuelva algo viejo o mezclado se detecta. Un test contra el servidor local |
+| S2. Proyectos y ajustes | Mezcla por campo, carpetas de cada computadora, juntar al sumar, «No está en esta computadora» con Clonar, Ya lo tengo y Ocultar, copias del estado | Cambios a la vez en dos computadoras, borrados que no reaparecen, juntar dos instalaciones. Capturas en claro y oscuro |
+| S3. Historial y conversaciones | Subida por partes, regla de 14 días, cuenta llena, sesiones de otra computadora con su historial | Archivos que crecen, que cambian por dentro y que se compactan. Cuenta llena |
+| S4. Seguir una sesión | Lease, «Seguir acá» y «Seguir igual», el exportador y el importador de la pieza A, el stash al volver | Dos computadoras, como en los tests de la pieza A. Dos que piden la misma sesión a la vez. La otra apagada |
+| S5. Ajustes y avisos | «Qué se guarda», estado y avance, aviso del sistema de computadoras nuevas, ocultar iCloud | Tests del store. Capturas en claro y oscuro |
+
+Después siguen C3 (poner el servidor en marcha) y C6 (la prueba en tus dos Macs).
+
+## 7. Riesgos
+- **Tamaño.** Es la fase más grande de la cuenta: varias semanas.
+- **Perder configuración por un error al juntar.** Para eso están los tests de mezcla y las copias del estado local antes de aplicar cambios.
+- **El disco del servidor.** Las conversaciones son lo que más ocupa. Las reglas de la sección 5 de `cuenta-havebee.md` frenan solo las conversaciones si se llena.
+- **Pedidos.** Cada computadora abierta pregunta cada 15 segundos. Es un pedido chico, y el límite del servidor es 600 por minuto.
