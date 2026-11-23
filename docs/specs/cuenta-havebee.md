@@ -2,9 +2,11 @@
 
 Estado: **aprobado** (22/11/2026).
 - **C1 hecho:** el protocolo está en `docs/protocolo-cuenta.md`.
-- **C2 hecho en local:** está en `~/Developer/havebee-api`, con 43 tests, y todavía no se publicó.
+- **C2 hecho:** está en `~/Developer/havebee-api`, con 73 tests, y en marcha desde el 23/11/2026 (C3).
+- **C3 hecho (23/11/2026):** `https://api.havebee.com` en Forge, sitio aislado con el usuario `havebee`, base SQLite, caché en esa base y mails por Resend desde codigos@havebee.com (el primero llegó a la bandeja de entrada de Gmail). El paso a paso está en `havebee-api/deploy/README.md`.
 - **C4 hecho:** la pestaña **Ajustes › Cuenta**. La lógica se probó contra un servidor falso y el cliente, contra el de verdad en local.
-- **C5 en curso:** el detalle está en `sincronizacion.md`, aprobado el 23/11/2026. Después sigue C3 (puesta en marcha).
+- **C5 hecho:** el detalle está en `sincronizacion.md`, aprobado el 23/11/2026.
+- **Sigue C6:** la prueba en tus dos Macs, con `defaults write com.lucianosanchez.hive accountServer https://api.havebee.com` en cada una.
 
 Cómo quedó C4:
 - **Escondida hasta publicar.** La pestaña aparece solo si hay un servidor de prueba (`HAVEBEE_API_URL` o `defaults write <app> accountServer http://127.0.0.1:8765`). Solo acepta https, o http a la misma computadora. Se muestra a todos en C7.
@@ -107,7 +109,7 @@ Entrás con tu cuenta de Havebee en cualquier computadora, Mac o Windows, y ten�
   - Los cambios en campos distintos se juntan.
 
 ### 4.3 El servidor
-- **Qué es.** `api.havebee.com`, una app Laravel nueva (repo `havebee-api`) con MySQL.
+- **Qué es.** `api.havebee.com`, una app Laravel nueva (repo `havebee-api`) con la base en un archivo SQLite del sitio (decidido al ponerlo en marcha).
 - **Dónde corre (D3).** En el servidor actual de Forge, como un sitio aislado: tiene su propio usuario de Linux y su propia base, así los otros sitios no pueden leer sus archivos.
 - **Archivos.** Los objetos cifrados se guardan en el disco del servidor, en partes de 4 MB que pasan por la API.
   - Se guardan a través de la capa de almacenamiento de Laravel.
