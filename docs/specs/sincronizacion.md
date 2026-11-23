@@ -6,7 +6,9 @@ Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
 - **S3 hecho:** historial y conversaciones, con tests del motor de archivos y de dos computadoras.
 - **S4 hecho:** seguir una sesión en otra computadora, con tests de dos y tres computadoras.
 - **S5 hecho:** Ajustes › Cuenta («Qué se guarda», cómo va), el aviso de computadoras nuevas, ocultar iCloud con la cuenta activa y qué pasa al salir.
-- **Sigue:** probar todo contra el servidor de verdad (C3, C6).
+- **Probado contra el servidor de verdad en local** (23/11/2026): historial, «Seguir acá», ida y vuelta, «Seguir igual», dos que piden a la vez, desmarcar y salir. Pasan los 7 (`StoreLiveServerTests`, con `HAVEBEE_API_URL` y `HAVEBEE_API_LOG`). En el servidor no quedó ningún texto legible de las pruebas.
+  - Lo que apareció y se arregló en `havebee-api`: SQLite fallaba con «database is locked» cuando llegaban pedidos a la vez, y PHP descarta pedidos de más de 2 MB si no se sube `post_max_size`.
+- **Sigue:** poner el servidor en api.havebee.com (C3) y la prueba con dos Macs de verdad (C6).
 
 Cómo quedó S2:
 - **El formato** de los documentos está en `docs/protocolo-cuenta.md`, sección 5.6.

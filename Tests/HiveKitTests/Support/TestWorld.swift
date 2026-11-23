@@ -168,6 +168,12 @@ final class TestWorld {
                                      deviceName: { name }, pollInterval: .seconds(3600))
     }
 
+    /// Contra el servidor de verdad (`havebee-api` en local), con las claves en memoria.
+    func useLiveAccount(_ server: URL, name: String) {
+        account = AccountEnvironment(server: server, transport: URLSessionTransport(), secrets: MemoryAccountSecrets(),
+                                     deviceName: { name }, pollInterval: .seconds(3600))
+    }
+
     func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
 }
 

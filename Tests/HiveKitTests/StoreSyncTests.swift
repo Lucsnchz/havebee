@@ -27,15 +27,25 @@ private struct TwoComputers {
     let house = TestWorld()
     let officeStore: AppStore
     let houseStore: AppStore
-    let email = "ana@example.com"
+    let email: String
+    /// El servidor de verdad (`HAVEBEE_API_URL`), si se pidió; si no, el falso.
+    let live: URL?
 
-    init() async throws {
+    /// `live`: contra `havebee-api` en local (ver `StoreLiveServerTests`).
+    init(live: Bool = false) async throws {
+        self.live = live ? ProcessInfo.processInfo.environment["HAVEBEE_API_URL"].flatMap(URL.init(string:)) : nil
+        email = live ? "prueba-\(UUID().uuidString.prefix(8).lowercased())@example.com" : "ana@example.com"
         remote = shared.subdir("tienda.git").path
         let seed = shared.subdir("seed").path
         shell("git init -q -b main && printf '# Tienda\\n' > README.md && git add -A && git commit -qm Inicio", in: seed)
         shell("git init -q --bare -b main \(shellQuote(remote)) && git -C \(shellQuote(seed)) push -q \(shellQuote(remote)) main", in: shared.path)
-        office.useAccount(server, name: "Mac de la oficina")
-        house.useAccount(server, name: "Mac de casa")
+        if let url = self.live {
+            office.useLiveAccount(url, name: "Mac de la oficina")
+            house.useLiveAccount(url, name: "Mac de casa")
+        } else {
+            office.useAccount(server, name: "Mac de la oficina")
+            house.useAccount(server, name: "Mac de casa")
+        }
         officeStore = office.makeStore()
         houseStore = house.makeStore()
         // La oficina crea la cuenta; casa entra y la oficina la aprueba.
@@ -55,7 +65,16 @@ private struct TwoComputers {
     func signIn(_ store: AppStore) async throws {
         await store.account.load()
         await store.account.sendCode(to: email)
-        await store.account.verify(code: try #require(server.code(for: email)))
+        await store.account.verify(code: try #require(live == nil ? server.code(for: email) : mailedCode()))
+    }
+
+    /// El último código que el servidor de verdad «mandó» a este mail: lo escribe en su registro.
+    func mailedCode() throws -> String? {
+        let log = ProcessInfo.processInfo.environment["HAVEBEE_API_LOG"] ?? ""
+        let text = try String(contentsOfFile: log, encoding: .utf8)
+        // Los encabezados del mail terminan en «\r\n».
+        let pattern = try Regex("To: \(NSRegularExpression.escapedPattern(for: email))\\s+Subject: .*?: ([0-9]{6})")
+        return text.matches(of: pattern).last.map { String($0.output[1].substring!) }
     }
 
     var officeDevice: String { officeStore.account.syncContext?.device ?? "" }
@@ -81,7 +100,7 @@ private struct TwoComputers {
     /// Una tercera computadora de la cuenta, aprobada por la oficina.
     func third(name: String = "MacBook") async throws -> (world: TestWorld, store: AppStore) {
         let world = TestWorld()
-        world.useAccount(server, name: name)
+        if let live { world.useLiveAccount(live, name: name) } else { world.useAccount(server, name: name) }
         let store = world.makeStore()
         try await signIn(store)
         guard case .awaitingApproval(let code, _) = store.account.phase else { throw NotWaiting() }
@@ -398,8 +417,9 @@ struct StoreSessionFilesTests {
     }
 
     @Test("El historial de una sesión de la oficina llega a casa, se ve y sigue llegando lo nuevo")
-    func historyArrives() async throws {
-        let c = try await TwoComputers()
+    func historyArrives() async throws { try await historyArrivesFlow(TwoComputers()) }
+
+    fileprivate func historyArrivesFlow(_ c: TwoComputers) async throws {
         let (project, session) = try await c.officeProject()
         c.officeStore.history.ensureMarkdown(session: session, place: "tienda › main")
         c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .user, text: "Hacé el checkout", agent: .claude),
@@ -512,8 +532,9 @@ struct StoreFollowTests {
     }
 
     @Test("«Seguir acá»: la oficina la corta y la manda; casa la instala y Claude retoma solo")
-    func followHere() async throws {
-        let c = try await TwoComputers()
+    func followHere() async throws { try await followHereFlow(TwoComputers()) }
+
+    fileprivate func followHereFlow(_ c: TwoComputers) async throws {
         let w = try await c.working()
         let id = w.session.id
         #expect(c.houseStore.sessionContext(id)?.session.elsewhere == c.officeDevice)
@@ -548,8 +569,9 @@ struct StoreFollowTests {
     }
 
     @Test("Si dos piden la misma sesión, gana una y la otra avisa")
-    func twoAsk() async throws {
-        let c = try await TwoComputers()
+    func twoAsk() async throws { try await twoAskFlow(TwoComputers()) }
+
+    fileprivate func twoAskFlow(_ c: TwoComputers) async throws {
         let w = try await c.working()
         let id = w.session.id
         let laptop = try await c.third().store
@@ -571,8 +593,9 @@ struct StoreFollowTests {
     }
 
     @Test("«Seguir igual» con la oficina apagada: sigue con la conversación de la cuenta; al prenderse, la oficina guarda sus cambios en un stash")
-    func followAnyway() async throws {
-        let c = try await TwoComputers()
+    func followAnyway() async throws { try await followAnywayFlow(TwoComputers()) }
+
+    fileprivate func followAnywayFlow(_ c: TwoComputers) async throws {
         let w = try await c.working()
         let id = w.session.id
         c.houseStore.followHere(id)
@@ -602,8 +625,9 @@ struct StoreFollowTests {
     }
 
     @Test("De vuelta a la oficina: su carpeta seguía como la dejó, así que se reemplaza sin stash")
-    func roundTrip() async throws {
-        let c = try await TwoComputers()
+    func roundTrip() async throws { try await roundTripFlow(TwoComputers()) }
+
+    fileprivate func roundTripFlow(_ c: TwoComputers) async throws {
         let w = try await c.working()
         let id = w.session.id
         c.houseStore.followHere(id)
@@ -650,8 +674,9 @@ struct StoreAccountSyncSettingsTests {
     }
 
     @Test("Desmarcar conversaciones o historial los saca de la cuenta y deja todo en la computadora")
-    func unchecking() async throws {
-        let c = try await TwoComputers()
+    func unchecking() async throws { try await uncheckingFlow(TwoComputers()) }
+
+    fileprivate func uncheckingFlow(_ c: TwoComputers) async throws {
         let (_, session) = try await saved(c)
         #expect(await known(c.officeStore, .conversation).count == 1)
         #expect(await !known(c.officeStore, .history).isEmpty)
@@ -710,8 +735,9 @@ struct StoreAccountSyncSettingsTests {
     }
 
     @Test("Al salir de la cuenta se quitan las sesiones de otras computadoras y su historial; al volver a entrar reaparecen sin quitarse en ninguna")
-    func signOut() async throws {
-        let c = try await TwoComputers()
+    func signOut() async throws { try await signOutFlow(TwoComputers()) }
+
+    fileprivate func signOutFlow(_ c: TwoComputers) async throws {
         let (project, session) = try await saved(c)
         await c.houseStore.cloneAwayProject(project.id)
         await c.sync()
@@ -747,5 +773,34 @@ struct StoreAccountSyncSettingsTests {
         #expect(c.houseStore.sessionContext(own.id)?.session.elsewhere == nil)
         #expect(c.officeStore.sessionContext(own.id)?.session.elsewhere == c.houseDevice)
     }
+}
+
+/// Lo mismo contra el servidor de verdad: `havebee-api` corriendo en local. Solo con
+/// `HAVEBEE_API_URL=http://127.0.0.1:8765 HAVEBEE_API_LOG=<havebee-api>/storage/logs/laravel.log` (el servidor
+/// manda los mails a su registro). Usa unos 16 códigos de mail: el servidor deja pedir 30 por hora desde una IP.
+@MainActor
+@Suite("Store: dos computadoras contra el servidor de verdad", .serialized,
+       .enabled(if: ProcessInfo.processInfo.environment["HAVEBEE_API_URL"] != nil))
+struct StoreLiveServerTests {
+    @Test("El historial de la oficina llega a casa")
+    func history() async throws { try await StoreSessionFilesTests().historyArrivesFlow(TwoComputers(live: true)) }
+
+    @Test("«Seguir acá»: la oficina la manda y casa la instala")
+    func followHere() async throws { try await StoreFollowTests().followHereFlow(TwoComputers(live: true)) }
+
+    @Test("Ida y vuelta sin stash")
+    func roundTrip() async throws { try await StoreFollowTests().roundTripFlow(TwoComputers(live: true)) }
+
+    @Test("«Seguir igual» con la oficina apagada")
+    func followAnyway() async throws { try await StoreFollowTests().followAnywayFlow(TwoComputers(live: true)) }
+
+    @Test("Dos piden la misma sesión")
+    func twoAsk() async throws { try await StoreFollowTests().twoAskFlow(TwoComputers(live: true)) }
+
+    @Test("Desmarcar historial y conversaciones los borra del servidor")
+    func unchecking() async throws { try await StoreAccountSyncSettingsTests().uncheckingFlow(TwoComputers(live: true)) }
+
+    @Test("Salir y volver a entrar")
+    func signOut() async throws { try await StoreAccountSyncSettingsTests().signOutFlow(TwoComputers(live: true)) }
 }
 
