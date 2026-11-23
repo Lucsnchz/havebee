@@ -93,9 +93,11 @@ struct AccountLiveServerTests {
         // El paquete se creó y se borró entre dos lecturas: para la otra nunca existió.
         #expect(later.problems.isEmpty && later.changes.map(\.ref) == ["p1"] && later.changes.allSatisfy { $0.isDeleted })
 
-        // Borrar la cuenta, con el código del mail.
+        // Borrar la cuenta, con el código del mail: siempre a las 72 horas, y se cancela.
         try await first.requestDeleteCode()
-        #expect(try await first.deleteAccount(code: try mailedCode(intro: "Tu código para borrar tu cuenta de Havebee es:")) == nil)
-        await #expect(throws: AccountAPIError.signedOut) { try await second.account() }
+        #expect(try await first.deleteAccount(code: try mailedCode(intro: "Tu código para borrar tu cuenta de Havebee es:")) != nil)
+        #expect(try await second.account().deletionDueAt != nil)
+        try await first.cancelDeletion()
+        #expect(try await second.account().deletionDueAt == nil)
     }
 }

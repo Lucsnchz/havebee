@@ -15,7 +15,7 @@ Cómo quedó C4:
 
 Detalles de seguridad que se sumaron al programarlo:
 - **Leer y escribir:** solo las computadoras aprobadas: por otra de la cuenta, con el kit o porque crearon la cuenta (`docs/protocolo-cuenta.md`, sección 3). Saber la clave no alcanza para entrar (cambiado el 23/11/2026, `seguridad-cuenta.md`, S1).
-- **Borrar la cuenta:** pide un código del mail. Si lo pide una computadora no aprobada, se borra a las 72 horas y se puede cancelar desde una aprobada.
+- **Borrar la cuenta:** pide un código del mail y se borra siempre a las 72 horas, también si lo pide una computadora aprobada (D-SEC3 de `docs/specs/seguridad-cuenta.md`). Llega un mail, todas las computadoras avisan y desde cualquiera aprobada se cancela.
 
 Reemplaza la pieza B de `tus-dispositivos.md` y el camino por iCloud de la pieza A.
 
@@ -75,7 +75,7 @@ Entrás con tu cuenta de Havebee en cualquier computadora, Mac o Windows, y ten�
 
 ### Sacar una computadora o borrar la cuenta
 - **Dispositivos.** En **Ajustes › Cuenta › Dispositivos** ves cada uno con su nombre y la última vez que se conectó. «Sacar» le corta el acceso al instante.
-- **Borrar la cuenta.** «Borrar cuenta» borra todo del servidor en el momento. Lo que está en tus computadoras no se toca.
+- **Borrar la cuenta.** «Borrar cuenta» borra todo del servidor a las 72 horas; hasta entonces se cancela. Lo que está en tus computadoras no se toca.
 
 ## 4. Por dentro
 

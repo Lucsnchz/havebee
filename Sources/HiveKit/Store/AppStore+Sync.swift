@@ -225,6 +225,17 @@ extension AppStore {
                                       subtitle: "", body: "Si fuiste vos, aprobala en Ajustes › Cuenta con el código que te muestra.",
                                       kind: .info)
         }
+        // Se pidió borrar la cuenta (S7 de docs/specs/seguridad-cuenta.md): se avisa una vez en cada computadora.
+        if let due = account.info?.deletionDueAt {
+            if sync.state.deletionNotice != due {
+                sync.state.deletionNotice = due
+                environment.notifier.post(sessionId: Self.accountNotificationId,
+                                          title: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))",
+                                          subtitle: "", body: "Si no lo pediste vos, cancelalo en Ajustes › Cuenta.", kind: .info)
+            }
+        } else if account.info != nil {
+            sync.state.deletionNotice = nil
+        }
         // Una que entró (aprobada desde otra o con el kit): si no fuiste vos, la sacás.
         // Con la lista ya cargada (si no, todas parecerían nuevas la próxima vez).
         guard account.devices.contains(where: \.current) else { return }

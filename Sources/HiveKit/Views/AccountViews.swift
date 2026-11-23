@@ -217,7 +217,7 @@ private struct AccountReadySections: View {
             Section {
                 Callout(icon: "exclamationmark.triangle.fill", color: Theme.danger,
                         title: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))",
-                        text: "Lo pidió una computadora sin aprobar. Si no fuiste vos, cancelalo.",
+                        text: "Se pidió con el código que llegó a tu mail. Si no fuiste vos, cancelalo y sacá la computadora que no conozcas.",
                         action: ("Cancelar el borrado", { Task { await account.cancelDeletion() } }))
             }
         }
@@ -561,7 +561,7 @@ enum RecoveryKitOutput {
 
 struct DeleteAccountSheet: View {
     let account: AccountModel
-    /// Desde una computadora aprobada se borra en el momento; desde una sin aprobar, en 72 horas.
+    /// Desde una aprobada se cancela ahí mismo; desde una sin aprobar, desde otra.
     let approved: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var sent = false
@@ -570,9 +570,9 @@ struct DeleteAccountSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("¿Borrar tu cuenta?").font(HiveFont.title)
-            Text(approved
-                 ? "Se borra del servidor todo lo que guardaste (proyectos, historial y conversaciones) y se cierra la cuenta en todas tus computadoras. Lo que está en cada computadora no se toca."
-                 : "Como esta computadora no está aprobada, la cuenta se borra en 72 horas y te aviso por mail. Mientras tanto se puede cancelar desde una computadora aprobada.")
+            Text("La cuenta se borra en 72 horas. Te aviso por mail y en todas tus computadoras, y hasta entonces "
+                 + (approved ? "lo podés cancelar desde cualquiera de ellas." : "se puede cancelar desde una computadora aprobada.")
+                 + " Después se borra del servidor todo lo que guardaste (proyectos, historial y conversaciones) y se cierra la cuenta en todas tus computadoras. Lo que está en cada computadora no se toca.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if sent {

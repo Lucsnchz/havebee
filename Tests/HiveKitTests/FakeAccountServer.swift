@@ -116,6 +116,12 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     // MARK: - Rutas
 
     private func handle(_ request: URLRequest) -> (Int, Any) {
+        // Como la limpieza de cada hora del servidor: las cuentas cuyo borrado llegó se borran.
+        for account in accounts.values where account.deletionDueAt.map({ $0 <= now }) == true {
+            for device in devices.values where device.accountId == account.id { remove(device: device.id) }
+            accounts[account.id] = nil
+            objects[account.id] = nil
+        }
         let method = request.httpMethod ?? "GET"
         let parts = request.url!.path.split(separator: "/").map(String.init).dropFirst()  // sin "v1"
         let path = parts.joined(separator: "/")
@@ -199,12 +205,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         case ("DELETE", "account"):
             guard let stored = codes[account.email], stored.purpose == "delete", stored.code == json["code"] else { return error(422, "invalid_code") }
             codes[account.email] = nil
-            if me.approved {
-                for device in devices.values where device.accountId == account.id { remove(device: device.id) }
-                accounts[account.id] = nil
-                objects[account.id] = nil
-                return (200, ["deleted": true])
-            }
+            // Siempre a las 72 horas, también desde una aprobada (S7 de docs/specs/seguridad-cuenta.md).
             account.deletionDueAt = account.deletionDueAt ?? now + 72 * 3600
             accounts[account.id] = account
             return (202, ["deletion_due_at": iso(account.deletionDueAt!)])

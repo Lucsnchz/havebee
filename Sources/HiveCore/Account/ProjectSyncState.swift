@@ -33,6 +33,8 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     /// Las otras computadoras aprobadas que ya conocía esta: si aparece una nueva, se avisa. Nil: todavía no
     /// se miró (la primera vez no se avisa de las que ya estaban).
     public var knownComputers: Set<String>?
+    /// El borrado de la cuenta del que ya se avisó (su fecha).
+    public var deletionNotice: Date?
     /// Los paquetes que subió esta computadora: si nadie los instala, se borran a los 7 días.
     public var transfers: [String: Date]?
     /// Al salir de la cuenta se quitaron las sesiones de otras computadoras: al volver a entrar, los

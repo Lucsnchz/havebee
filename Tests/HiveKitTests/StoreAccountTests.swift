@@ -271,8 +271,15 @@ struct StoreAccountTests {
         #expect(await first.deleteAccount(code: "000000") == false)
         #expect(first.phase == .ready)
         #expect(await first.deleteAccount(code: try #require(server.code(for: email))))
-        #expect(first.phase == .signedOut && first.notice?.contains("Borraste") == true)
-        #expect(firstSecrets.credentials == nil && server.account(email: email) == nil)
+        // También desde una aprobada se borra recién a las 72 horas.
+        #expect(first.phase == .ready && first.notice?.contains("se va a borrar") == true)
+        #expect(first.info?.deletionDueAt != nil && server.account(email: email) != nil)
+        server.advance(71 * 3600)
+        await first.refresh()
+        #expect(first.phase == .ready)
+        server.advance(2 * 3600)
+        await first.refresh()
+        #expect(first.phase == .signedOut && server.account(email: email) == nil && firstSecrets.credentials == nil)
     }
 
     @Test("Desde una computadora sin aprobar el borrado queda para dentro de 72 horas y se cancela desde una aprobada")

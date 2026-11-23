@@ -428,8 +428,8 @@ public final class AccountModel {
         return sent
     }
 
-    /// Con el código del mail. Desde una aprobada se borra en el momento; desde una sin aprobar, en
-    /// 72 horas. Devuelve si salió bien.
+    /// Con el código del mail. Se borra a las 72 horas: hasta entonces se cancela desde cualquier
+    /// computadora aprobada. Devuelve si salió bien.
     public func deleteAccount(code: String) async -> Bool {
         let code = code.filter(\.isNumber)
         guard code.count == 6 else {
@@ -439,13 +439,14 @@ public final class AccountModel {
         var done = false
         await perform {
             if let due = try await self.api.deleteAccount(code: code) {
-                self.notice = "Tu cuenta se va a borrar el \(Self.dateText(due)). Desde una computadora aprobada lo podés cancelar."
+                self.notice = "Tu cuenta se va a borrar el \(Self.dateText(due)). Hasta entonces lo podés cancelar desde cualquiera de tus computadoras aprobadas."
                 if let info = self.info {
                     self.info = AccountInfo(id: info.id, email: info.email, hasKey: info.hasKey, approved: info.approved,
                                             usageBytes: info.usageBytes, quotaBytes: info.quotaBytes, deletionDueAt: due,
                                             createdAt: info.createdAt)
                 }
             } else {
+                // Un servidor de antes de las 72 horas siempre.
                 self.clear(notice: "Borraste tu cuenta. Lo que está en esta computadora no se tocó.")
             }
             done = true

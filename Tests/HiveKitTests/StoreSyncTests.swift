@@ -808,6 +808,34 @@ struct StoreAccountSyncSettingsTests {
         #expect(c.office.notifier.posts.count == count + 1)
     }
 
+    @Test("Si se pide borrar la cuenta, las demás computadoras avisan una vez; si se cancela y se vuelve a pedir, otra vez")
+    func deletionNotice() async throws {
+        let c = try await TwoComputers()
+        let title = { (store: AppStore) in "Tu cuenta se va a borrar el \(AccountModel.dateText(try #require(store.account.info?.deletionDueAt)))" }
+        #expect(await c.houseStore.account.requestDeleteCode())
+        #expect(await c.houseStore.account.deleteAccount(code: try #require(c.server.code(for: c.email))))
+
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        let post = try #require(c.office.notifier.posts.last)
+        #expect(post.title == (try title(c.officeStore)))
+        #expect(post.body == "Si no lo pediste vos, cancelalo en Ajustes › Cuenta.")
+        #expect(post.sessionId == AppStore.accountNotificationId)
+        let count = c.office.notifier.posts.count
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(c.office.notifier.posts.count == count, "una sola vez")
+
+        await c.officeStore.account.cancelDeletion()
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(await c.houseStore.account.requestDeleteCode())
+        #expect(await c.houseStore.account.deleteAccount(code: try #require(c.server.code(for: c.email))))
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(c.office.notifier.posts.count == count + 1)
+    }
+
     @Test("Al salir de la cuenta se quitan las sesiones de otras computadoras y su historial; al volver a entrar reaparecen sin quitarse en ninguna")
     func signOut() async throws { try await signOutFlow(TwoComputers()) }
 
