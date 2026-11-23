@@ -261,6 +261,16 @@ public actor ObjectSync {
         save()
     }
 
+    /// Olvida del todo los objetos que cumplen `matches` (su head, su meta) y pide la lista entera la próxima
+    /// vez: vuelven a aparecer, y lo que esta computadora ya tenía no se baja de nuevo.
+    public func forget(where matches: @Sendable (SyncLedger.Entry) -> Bool) {
+        let before = ledger.entries.count
+        ledger.entries = ledger.entries.filter { !matches($0.value) }
+        guard ledger.entries.count != before else { return }
+        ledger.cursor = 0
+        save()
+    }
+
     /// Los objetos que esta computadora conoce de un tipo, vivos (sin marca de borrado).
     public func known(_ kind: SyncKind) -> [SyncLedger.Entry] {
         ledger.entries.values.filter { $0.kind == kind && !$0.destroyed && $0.seen?.meta[Self.deletedKey] != "1" }

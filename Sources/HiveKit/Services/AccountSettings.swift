@@ -128,10 +128,14 @@ public struct AccountEnvironment: @unchecked Sendable {
     /// acá. Nil: solo cuando se pide (los tests).
     public var syncInterval: Duration?
     public var uploadDelay: TimeInterval
+    /// Con la clave en el llavero, cuánto tiene que seguir diciendo el servidor que esta computadora ya no
+    /// está en la cuenta antes de borrarla. Así un error suelto (un proxy mal configurado) no la borra.
+    public var signOutConfirmation: TimeInterval
+    public var now: () -> Date
 
     public init(server: URL, transport: HTTPTransport, secrets: AccountSecretStoring, deviceName: @escaping () -> String,
                 pollInterval: Duration = .seconds(3), isAvailable: Bool = true, syncInterval: Duration? = nil,
-                uploadDelay: TimeInterval = 2) {
+                uploadDelay: TimeInterval = 2, signOutConfirmation: TimeInterval = 0, now: @escaping () -> Date = Date.init) {
         self.server = server
         self.transport = transport
         self.secrets = secrets
@@ -140,6 +144,8 @@ public struct AccountEnvironment: @unchecked Sendable {
         self.isAvailable = isAvailable
         self.syncInterval = syncInterval
         self.uploadDelay = uploadDelay
+        self.signOutConfirmation = signOutConfirmation
+        self.now = now
     }
 
     /// Para los tests que no usan la cuenta: sin servidor y con el llavero en memoria.
@@ -156,7 +162,7 @@ public struct AccountEnvironment: @unchecked Sendable {
         // Hasta publicar el servidor (C7 en el spec), la cuenta aparece solo con uno de prueba.
         return AccountEnvironment(server: override ?? AccountAPI.defaultServer, transport: URLSessionTransport(),
                                   secrets: AccountKeychain(), deviceName: { deviceName }, isAvailable: override != nil,
-                                  syncInterval: .seconds(15))
+                                  syncInterval: .seconds(15), signOutConfirmation: 300)
     }
 
     static func acceptedServer(_ text: String) -> URL? {

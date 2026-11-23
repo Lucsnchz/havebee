@@ -50,7 +50,7 @@ Cómo quedó S5:
 - **«Cómo va»:** «Todo al día · recién», «Guardando… 3 de 12 archivos» con una barra, o el error.
 - **Computadoras nuevas:** cada minuto, como mucho, se mira si alguna pidió entrar. Llega un aviso del sistema, una sola vez por pedido, y tocarlo abre Ajustes › Cuenta.
 - **iCloud:** con la cuenta activa se ocultan «Seguir en otro dispositivo…», «Traer de otro dispositivo…» y el aviso de sesiones que llegaron. Una sesión que ya estaba en camino por iCloud conserva «Retomar acá igual».
-- **Al salir:** se quitan las sesiones de otras computadoras, su historial bajado y las ramas de otras computadoras que quedaron vacías.
+- **Al salir:** se quitan las sesiones de otras computadoras, su historial bajado y las ramas de otras computadoras que quedaron vacías. Del estado guardado se borra todo lo de las otras, y también las copias que guardan algo de ellas (`docs/specs/seguridad-cuenta.md`, A5).
   - Esta computadora no las marca como quitadas, así que no desaparecen en las otras.
   - Al volver a entrar, primero se anota lo que cambiaste acá mientras tanto y después se aplica lo de la cuenta. Así reaparecen con su historial.
 

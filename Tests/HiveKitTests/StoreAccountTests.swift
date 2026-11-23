@@ -176,6 +176,39 @@ struct StoreAccountTests {
         #expect(second.phase == .signedOut && second.notice != nil && secondSecrets.credentials == nil)
     }
 
+    @Test("Un 401 suelto no borra la clave: se confirma, y recién a los 5 minutos se sale")
+    func confirmsSignOut() async throws {
+        let (first, kitCode) = try await firstDevice()
+        let secrets = MemoryAccountSecrets()
+        let clock = TestClock()
+        let second = AccountModel(environment: AccountEnvironment(
+            server: URL(string: "https://api.test")!, transport: server, secrets: secrets, deviceName: { "Mac de casa" },
+            pollInterval: .seconds(3600), signOutConfirmation: 300, now: { clock.now }))
+        try await signIn(second)
+        await second.recover(with: kitCode)
+
+        // El servidor contesta 401 un rato y después se arregla: no pasa nada.
+        server.unauthorized = true
+        await second.refresh()
+        clock.now += 299
+        await second.refresh()
+        #expect(second.phase == .ready && secrets.credentials?.key != nil)
+        server.unauthorized = false
+        await second.refresh()
+        clock.now += 600
+        server.unauthorized = true
+        await second.refresh()
+        #expect(second.phase == .ready, "se volvió a empezar a contar")
+
+        // Si de verdad la sacaron, a los 5 minutos de seguir así se sale y borra la clave.
+        server.unauthorized = false
+        await first.refresh()
+        await first.remove(try #require(first.devices.first { !$0.current }))
+        clock.now += 300
+        await second.refresh()
+        #expect(second.phase == .signedOut && second.notice != nil && secrets.credentials == nil)
+    }
+
     @Test("Un kit nuevo: el anterior deja de servir")
     func newKit() async throws {
         let (first, oldCode) = try await firstDevice()
@@ -309,4 +342,9 @@ struct AccountKeychainTests {
         #expect(try keychain.load() == nil)
         try keychain.delete()
     }
+}
+
+/// Un reloj que avanza a mano.
+final class TestClock: @unchecked Sendable {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
 }

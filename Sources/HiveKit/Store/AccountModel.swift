@@ -64,6 +64,8 @@ public final class AccountModel {
     /// El store arranca y para la sincronización con esto.
     @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
     @ObservationIgnored private(set) var credentials: AccountCredentials?
+    /// Desde cuándo el servidor dice que esta computadora ya no está en la cuenta (sin confirmar todavía).
+    @ObservationIgnored private var signedOutSince: Date?
     @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var loaded = false
@@ -278,6 +280,7 @@ public final class AccountModel {
                 return a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
             self.invites = invites.sorted { $0.createdAt < $1.createdAt }
+            signedOutSince = nil
         } catch {
             handle(error, quiet: true)
         }
@@ -446,6 +449,7 @@ public final class AccountModel {
 
     private func clear(notice: String?) {
         approvalTask?.cancel()
+        signedOutSince = nil
         try? environment.secrets.delete()
         credentials = nil
         info = nil
@@ -474,6 +478,15 @@ public final class AccountModel {
     private func handle(_ failure: Error, quiet: Bool = false) {
         switch failure {
         case AccountAPIError.signedOut:
+            // Con la clave en el llavero, se confirma antes de borrarla (`signOutConfirmation`).
+            if phase == .ready, environment.signOutConfirmation > 0 {
+                let now = environment.now()
+                guard let since = signedOutSince else {
+                    signedOutSince = now
+                    return
+                }
+                guard now.timeIntervalSince(since) >= environment.signOutConfirmation else { return }
+            }
             clear(notice: "Esta computadora ya no está en la cuenta: la sacaron desde otra o se borró la cuenta.")
         case AccountAPIError.offline where quiet:
             break

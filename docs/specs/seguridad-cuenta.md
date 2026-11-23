@@ -2,6 +2,7 @@
 
 Estado: **aprobado** (23/11/2026), con las decisiones de abajo.
 - **A1, A2 y A3 hechos.** Las revisiones están en `Handoff.validate`, `Handoff.inside` y compañía (`HandoffSafety.swift`), y se usan en el importador, que es por donde pasa todo, en iCloud y en la cuenta. Lo que pediste se guarda en `requested`, con un día de validez. Tests en `HandoffSafetyTests` y `StoreFollowTests.unrequested`.
+- **A4 y A5 hechos.** Con la clave en el llavero, la app recién se sale si el servidor sigue diciendo que esta computadora no está en la cuenta durante 5 minutos; una respuesta buena en el medio vuelve a empezar la cuenta (`signOutConfirmation`, test `confirmsSignOut`). Al salir, o cuando la sacan, se borra del estado de la sincronización todo lo de las otras computadoras: los campos de sus sesiones, los proyectos que no están acá, lo que se bajó y lo anotado de sus archivos. También las copias del historial, las copias del estado y las de `handoff/account-backups`, donde ahora van las copias de lo que pisa una sesión que llega por la cuenta. Lo de esta computadora queda: al volver a entrar se baja lo demás y nada se marca como quitado (tests `signOut` y `roundTrip`).
 - **S1 hecho.** Se sacaron `POST /devices/activate` y la prueba de la clave; el kit da su propia prueba (`docs/protocolo-cuenta.md`, secciones 3 y 7, y el ejemplo 9.4). El aviso «Entró una computadora nueva a tu cuenta» dice si fue con el kit. Probado también contra el servidor de verdad en local, incluida una computadora sacada que vuelve a entrar con el mail y no queda aprobada. Sale de dos revisiones independientes, una del servidor (`havebee-api`) y otra de la app (`HiveCore/Account`, el instalador de sesiones y la sincronización). Los hallazgos graves están confirmados leyendo el código, y los de rutas también con una prueba.
 
 ## Qué está bien
@@ -47,7 +48,7 @@ Estado: **aprobado** (23/11/2026), con las decisiones de abajo.
 
 **A4. Un error del servidor no borra la llave de una.**
 - **El problema:** con cualquier respuesta 401 la app borra la clave de la cuenta del llavero (`AccountModel.swift:472`). Un proxy mal configurado alcanza para sacar a todos de la cuenta.
-- **El arreglo:** antes de olvidar la clave se vuelve a preguntar un rato después, y recién con dos 401 seguidos se sale.
+- **El arreglo:** antes de olvidar la clave se vuelve a preguntar un rato después, y recién si el servidor sigue diciendo lo mismo durante 5 minutos se sale.
 
 **A5. Al salir de la cuenta se borra todo lo que vino de ella.**
 - **El problema:** hoy al salir quedan en el disco:

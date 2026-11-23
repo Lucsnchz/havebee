@@ -72,6 +72,11 @@ public struct SyncDocument: Codable, Equatable, Sendable {
 
     public var values: [String: JSONValue] { fields.mapValues(\.value) }
 
+    /// Saca campos sin dejar marca: vuelven tal cual si se junta con un documento que los tiene.
+    public mutating func removeFields(where matches: (String) -> Bool) {
+        fields = fields.filter { !matches($0.key) }
+    }
+
     /// Junta los dos: en cada campo, el del reloj más alto.
     public func merged(with other: SyncDocument) -> SyncDocument {
         var result = self

@@ -110,6 +110,13 @@ public actor FileSync {
     }
 
     /// Lo saca de la cuenta (queda la marca de borrado). El archivo de esta computadora no se toca.
+    /// Olvida lo que se anotó de los archivos que cumplen `matches` (por `kind/ref`), sin tocar la cuenta.
+    public func forget(where matches: @Sendable (String) -> Bool) {
+        let before = ledger.entries.count
+        ledger.entries = ledger.entries.filter { !matches($0.key) }
+        if ledger.entries.count != before { save() }
+    }
+
     public func delete(_ kind: SyncKind, _ ref: String) async throws {
         try await objects.delete(kind, ref)
         ledger.entries[Self.key(kind, ref)] = nil

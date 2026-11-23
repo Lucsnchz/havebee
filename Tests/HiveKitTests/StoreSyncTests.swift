@@ -674,6 +674,16 @@ struct StoreFollowTests {
         #expect(c.officeStore.sessionContext(id)?.session.elsewhere == nil)
         #expect(try String(contentsOfFile: w.project.path + "/pago.txt", encoding: .utf8) == "pago\nlisto\n")
         #expect(shell("git stash list", in: w.project.path).output.isEmpty)
+
+        // Lo que pisó al volver se guardó aparte, y al salir de la cuenta se borra.
+        let handoff = c.office.paths.root.appendingPathComponent("handoff")
+        func entries(_ name: String) -> [String] {
+            (try? FileManager.default.contentsOfDirectory(atPath: handoff.appendingPathComponent(name).path)) ?? []
+        }
+        #expect(!entries("account-backups").isEmpty)
+        #expect(entries("backups").isEmpty)
+        await c.officeStore.account.signOut()
+        #expect(!FileManager.default.fileExists(atPath: handoff.appendingPathComponent("account-backups").path))
     }
 }
 
@@ -818,6 +828,23 @@ struct StoreAccountSyncSettingsTests {
         #expect(c.houseStore.sessionContext(session.id) == nil)
         #expect(!FileManager.default.fileExists(atPath: c.houseStore.history.jsonlURL(session.id).path))
         #expect(c.houseStore.sessionContext(own.id)?.session.elsewhere == nil)
+        // En lo que queda guardado no hay nada de la sesión de la oficina: ni sus campos, ni lo que se bajó, ni copias.
+        let paths = c.house.paths
+        let foreign = AppStore.ref(session.id)
+        func mentions() -> Bool {
+            let files = (FileManager.default.enumerator(atPath: paths.syncDir.path)?.allObjects as? [String]) ?? []
+            return files.contains { name in
+                (try? String(contentsOf: paths.syncDir.appendingPathComponent(name), encoding: .utf8))?.contains(foreign) == true
+            }
+        }
+        #expect(await waitUntil { !mentions() })
+        #expect(!FileManager.default.fileExists(atPath: paths.backupsDir.appendingPathComponent("history").path))
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: paths.backupsDir.path)) ?? []).filter { $0.hasPrefix("state-") }.isEmpty)
+
+        // Mientras tanto, en la oficina le cambian el nombre a la sesión de casa: al volver, no se pisa.
+        c.officeStore.renameText = "Renombrada en la oficina"
+        c.officeStore.commitRename(RenameRequest(item: .session(own.id)))
+        await c.officeStore.syncNow()
 
         // Vuelve a entrar y la oficina la aprueba.
         try await c.signIn(c.houseStore)
@@ -836,6 +863,8 @@ struct StoreAccountSyncSettingsTests {
         #expect(c.officeStore.sessionContext(session.id)?.session.elsewhere == nil)
         #expect(c.houseStore.sessionContext(own.id)?.session.elsewhere == nil)
         #expect(c.officeStore.sessionContext(own.id)?.session.elsewhere == c.houseDevice)
+        #expect(c.houseStore.sessionContext(own.id)?.session.name == "Renombrada en la oficina")
+        #expect(c.officeStore.sessionContext(own.id)?.session.name == "Renombrada en la oficina")
     }
 }
 

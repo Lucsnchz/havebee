@@ -250,8 +250,9 @@ extension AppStore {
     }
 
     /// Al salir de la cuenta (D, 23/11/2026): se quitan las sesiones que viven en otras computadoras y el
-    /// historial que se bajó de ellas. Lo que dicen los proyectos de la cuenta queda guardado: al volver a
-    /// entrar se aplica de nuevo y reaparecen, sin que esta computadora las marque como quitadas.
+    /// historial que se bajó de ellas. Del estado de la sincronización se saca lo que es de las otras (sus
+    /// sesiones, los proyectos que no están acá, lo que se bajó), y lo de esta queda: al volver a entrar se
+    /// aplica de nuevo, se baja lo de las otras y nada se marca como quitado.
     func forgetOtherComputers(_ sync: AccountSync) {
         let away = projects.flatMap(\.allSessions).filter { $0.elsewhere != nil }.map(\.id)
         let gone = Set(away)
@@ -272,12 +273,66 @@ extension AppStore {
             historyVersions[id, default: 0] += 1
         }
         if !away.isEmpty { sync.state.reapply = true }
+        let mine = Set(projects.flatMap(\.allSessions).map { Self.ref($0.id) })
+        let refetch = scrubOtherComputers(sync, keeping: mine)
         sync.save()
         saveNow()
-        // Que se vuelva a bajar entero si se vuelve a entrar.
+        // Que se vuelva a bajar al volver a entrar: los documentos sin lo de las otras y lo que se olvidó.
         let objects = sync.objects
-        let refs = away.flatMap { id in Self.historySuffixes.map { "\(Self.ref(id))/\($0)" } }
-        Task { for ref in refs { await objects.forgetContent(.history, ref) } }
+        let files = sync.files
+        let uploaded = Set((sync.state.transfers ?? [:]).keys)
+        let here = Set(projects.map { Self.ref($0.id) })
+        Task {
+            await files.forget { key in
+                let parts = key.split(separator: "/")
+                return parts.count >= 2 && !mine.contains(String(parts[1]))
+            }
+            for ref in refetch { await objects.forgetContent(.project, ref) }
+            await objects.forget { entry in
+                switch entry.kind {
+                case .history: !mine.contains(String(entry.ref.prefix { $0 != "/" }))
+                case .conversation: !mine.contains(entry.seen?.meta["session"] ?? "")
+                case .transfer: !uploaded.contains(entry.ref)
+                case .project: refetch.contains(entry.ref) && !here.contains(entry.ref)
+                default: false
+                }
+            }
+        }
+    }
+
+    /// Saca del estado guardado lo que es de otras computadoras (`docs/specs/seguridad-cuenta.md`, A5): los
+    /// campos de sus sesiones, los proyectos que no están acá y los pedidos. Borra las copias del historial que
+    /// se pisó y las copias del estado, que guardan sesiones de las otras. Devuelve los documentos que hay que
+    /// volver a bajar.
+    func scrubOtherComputers(_ sync: AccountSync, keeping mine: Set<String>) -> Set<String> {
+        var refetch: Set<String> = []
+        for (ref, document) in sync.state.documents {
+            guard let id = UUID(uuidString: ref), project(id) != nil else {
+                sync.state.documents[ref] = nil
+                refetch.insert(ref)
+                continue
+            }
+            // «session/<id>/<campo>» de una sesión que no está acá.
+            let foreign = { (key: String) -> Bool in
+                let parts = key.split(separator: "/", maxSplits: 2)
+                return parts.count == 3 && parts[0] == "session" && !mine.contains(String(parts[1]))
+            }
+            guard document.fields.keys.contains(where: foreign) else { continue }
+            var scrubbed = document
+            scrubbed.removeFields(where: foreign)
+            sync.state.documents[ref] = scrubbed
+            refetch.insert(ref)
+        }
+        sync.state.requested = nil
+        let fm = FileManager.default
+        let backups = environment.paths.backupsDir
+        try? fm.removeItem(at: backups.appendingPathComponent("history", isDirectory: true))
+        try? fm.removeItem(at: accountInstallBackupsDir)
+        for name in (try? fm.contentsOfDirectory(atPath: backups.path)) ?? [] where name.hasPrefix("state-") && name.hasSuffix(".json") {
+            try? fm.removeItem(at: backups.appendingPathComponent(name))
+        }
+        sync.state.lastBackup = nil
+        return refetch
     }
 
     /// Después de volver a entrar: se anota lo que cambió acá mientras tanto y se aplica lo de la cuenta.

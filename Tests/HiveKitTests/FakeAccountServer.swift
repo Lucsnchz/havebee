@@ -69,6 +69,8 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     /// El último código mandado a cada mail.
     private(set) var mailbox: [String: String] = [:]
     var offline = false
+    /// Contesta 401 a todo, como un proxy mal configurado.
+    var unauthorized = false
     var now = Date(timeIntervalSince1970: 1_800_000_000)
     func setNow(_ date: Date) { lock.withLock { now = date } }
 
@@ -80,7 +82,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if offline { throw AccountAPIError.offline }
-        let (status, body) = lock.withLock { handle(request) }
+        let (status, body) = lock.withLock { unauthorized ? (401, ["message": "Unauthenticated."]) : handle(request) }
         let data = try (body as? Data) ?? JSONSerialization.data(withJSONObject: body)
         return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }

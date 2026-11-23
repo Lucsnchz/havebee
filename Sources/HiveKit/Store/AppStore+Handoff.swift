@@ -78,6 +78,9 @@ extension AppStore {
                         workDir: handoffWorkDir, home: environment.home.path)
     }
 
+    /// Las copias de lo que pisa una sesión que llega por la cuenta: aparte, para borrarlas al salir de ella.
+    var accountInstallBackupsDir: URL { environment.paths.root.appendingPathComponent("handoff/account-backups", isDirectory: true) }
+
     /// Dónde van los paquetes, como lo ves en Finder.
     public var handoffFolderLabel: String {
         if let custom = environment.handoff.customFolder() { return custom.lastPathComponent }
@@ -374,12 +377,16 @@ extension AppStore {
     /// Trae una sesión de un paquete (de la carpeta sincronizada o de la cuenta): ubica el proyecto (o lo
     /// clona), deja la rama y la carpeta como estaban, pone la conversación y la suma al árbol.
     func installHandoffItem(_ item: HandoffItem, from url: URL, machine: HandoffMachine, known: [HandoffImporter.KnownProject],
-                            worktree: HandoffImporter.WorktreeOptions, sentTree: String?,
+                            worktree: HandoffImporter.WorktreeOptions, sentTree: String?, backups: URL? = nil,
                             report: @escaping @Sendable (String) -> Void) async -> Result<(HandoffImporter.Imported, UUID?), Error> {
         if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
             return .failure(HandoffError("Está abierta en esta computadora. Detenela y volvé a intentar."))
         }
-        let importer = handoffImporter
+        let importer = { () -> HandoffImporter in
+            var importer = handoffImporter
+            if let backups { importer.backupsDir = backups }
+            return importer
+        }()
         let located = await Task.detached(priority: .userInitiated) {
             Result { try importer.locate(item, from: machine, known: known) }
         }.value

@@ -355,9 +355,16 @@ extension AppStore {
         let snapshot = projects
         let known = await Task.detached(priority: .userInitiated) { importer.knownProjects(snapshot) }.value
         let worktree = await handoffWorktreeOptions()
+        let backups = accountInstallBackupsDir
         let result = await installHandoffItem(item, from: folder, machine: machine, known: known, worktree: worktree,
                                               sentTree: sync.state.sentTrees?[Self.ref(item.id)].flatMap { $0.isEmpty ? nil : $0 },
-                                              report: { _ in })
+                                              backups: backups, report: { _ in })
+        let purge = { () -> HandoffImporter in
+            var purge = importer
+            purge.backupsDir = backups
+            return purge
+        }()
+        await Task.detached(priority: .utility) { purge.purgeBackups() }.value
         return result.map(\.0)
     }
 
