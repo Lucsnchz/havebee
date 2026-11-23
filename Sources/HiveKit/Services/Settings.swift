@@ -24,6 +24,10 @@ public struct AppSettings: Equatable, Sendable {
     static let notificationSoundKey = "notificationSound"
     /// Uso de Claude en su barra de estado (Bool, true por defecto).
     static let showClaudeUsageKey = "showClaudeUsage"
+    /// «Qué se guarda» en la cuenta, en esta computadora (no viajan: cada una elige).
+    static let saveProjectsKey = "accountSaveProjects"
+    static let saveHistoryKey = "accountSaveHistory"
+    static let saveConversationsKey = "accountSaveConversations"
 
     public static func read(_ defaults: UserDefaults = .standard) -> AppSettings {
         AppSettings(claudeInline: defaults.object(forKey: claudeInlineKey) as? Bool ?? true,
@@ -46,21 +50,33 @@ public struct SettingsView: View {
         self.account = account
     }
 
+    @AppStorage(SettingsTab.key) private var tab: SettingsTab = .general
+
     public var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             SettingsGeneralPane(dataFolder: dataFolder, agents: agents)
                 .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
             SettingsTerminalPane()
                 .tabItem { Label("Terminal", systemImage: "terminal") }
+                .tag(SettingsTab.terminal)
             SettingsNotificationsPane()
                 .tabItem { Label("Avisos", systemImage: "bell.badge") }
+                .tag(SettingsTab.notifications)
             if let account, account.environment.isAvailable {
                 SettingsAccountPane(account: account)
                     .tabItem { Label("Cuenta", systemImage: "person.crop.circle") }
+                    .tag(SettingsTab.account)
             }
         }
         .frame(width: 540)
     }
+}
+
+/// La pestaña de Ajustes que está a la vista (un aviso puede pedir abrir Cuenta).
+enum SettingsTab: String {
+    case general, terminal, notifications, account
+    static let key = "settingsTab"
 }
 
 /// Historial, agentes y datos.

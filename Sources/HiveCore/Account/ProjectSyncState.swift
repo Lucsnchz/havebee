@@ -29,6 +29,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     public var sentTrees: [String: String]?
     /// Los paquetes que subió esta computadora: si nadie los instala, se borran a los 7 días.
     public var transfers: [String: Date]?
+    /// Al salir de la cuenta se quitaron las sesiones de otras computadoras: al volver a entrar, los
+    /// proyectos se vuelven a aplicar para que reaparezcan.
+    public var reapply: Bool?
 
     public init(accountId: UUID) {
         self.accountId = accountId

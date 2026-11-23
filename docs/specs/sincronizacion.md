@@ -5,7 +5,8 @@ Estado: **aprobado** (23/11/2026), con D-S1, D-S2 y D-S3 como se recomendaba.
 - **S2 hecho:** proyectos y ajustes, con tests de dos computadoras contra el servidor falso y un remoto de git real, y capturas en claro y oscuro.
 - **S3 hecho:** historial y conversaciones, con tests del motor de archivos y de dos computadoras.
 - **S4 hecho:** seguir una sesión en otra computadora, con tests de dos y tres computadoras.
-- **Sigue S5:** Ajustes › Cuenta («Qué se guarda», cómo va), el aviso de computadoras nuevas y ocultar iCloud con la cuenta activa.
+- **S5 hecho:** Ajustes › Cuenta («Qué se guarda», cómo va), el aviso de computadoras nuevas, ocultar iCloud con la cuenta activa y qué pasa al salir.
+- **Sigue:** probar todo contra el servidor de verdad (C3, C6).
 
 Cómo quedó S2:
 - **El formato** de los documentos está en `docs/protocolo-cuenta.md`, sección 5.6.
@@ -14,7 +15,8 @@ Cómo quedó S2:
 - **Lo que cambiaste acá se anota antes de juntar** lo que llega, así un cambio de otra computadora nunca pisa uno de acá que todavía no se subió.
 - **Copias del estado:** una por hora como mucho, antes de aplicar cambios de otra computadora. Quedan las últimas 10 en la carpeta `backups`. Si se hiciera una por cada cambio que llega, las 10 cubrirían unos pocos minutos.
 - **Ajustes:** viajan solo los que elegiste a mano. La primera vez que una computadora se suma gana lo de la cuenta, así sus ajustes de fábrica no pisan los tuyos.
-- **Pendiente para S5:** al salir de la cuenta, las sesiones que viven en otra computadora quedan marcadas y no se abren. Falta decidir qué pasa con ellas.
+- **«Qué se guarda»** (decidido el 23/11/2026): cada computadora elige por su lado. Si desmarcás «Historial» o «Conversaciones», se borra de la cuenta lo que esa computadora había guardado; en las computadoras no se toca nada.
+- **Al salir de la cuenta** (decidido el 23/11/2026): se quitan de esa computadora las sesiones que viven en otras y el historial que se bajó de ellas. Las sesiones de esa computadora quedan. Si volvés a entrar, se bajan de nuevo.
 
 Cómo quedó S3:
 - **El formato** está en `docs/protocolo-cuenta.md`, sección 5.7.
@@ -38,6 +40,17 @@ Cómo quedó S4:
   - Guarda en un stash lo que tenía sin commitear solo si ninguna otra sesión de esa computadora usa la misma carpeta. Si otra la usa, los cambios pueden ser de esa sesión y quedan en la carpeta; el importador los guarda en un stash si la sesión vuelve.
   - Lo que esa computadora haya escrito en el historial sin conexión queda en una copia en `backups/history`, porque el historial que baja lo reemplaza.
 - **Dos que piden la misma sesión:** la segunda ve el pedido de la primera y avisa «La está pidiendo “Mac de casa”».
+
+Cómo quedó S5:
+- **Ajustes › Cuenta › «Qué se guarda desde esta computadora»:** tres casillas, todas marcadas de entrada. Se guardan en esta computadora y no viajan.
+  - **Proyectos y ajustes:** desmarcada, esta computadora recibe los cambios de las otras pero no manda los suyos. Lo que ya está en la cuenta no se borra. Al volver a marcarla, manda lo que cambió mientras tanto.
+  - **Historial** y **Conversaciones:** desmarcadas, dejan de guardarse y se borra de la cuenta lo que esta computadora había guardado. En la computadora queda todo.
+- **«Cómo va»:** «Todo al día · recién», «Guardando… 3 de 12 archivos» con una barra, o el error.
+- **Computadoras nuevas:** cada minuto, como mucho, se mira si alguna pidió entrar. Llega un aviso del sistema, una sola vez por pedido, y tocarlo abre Ajustes › Cuenta.
+- **iCloud:** con la cuenta activa se ocultan «Seguir en otro dispositivo…», «Traer de otro dispositivo…» y el aviso de sesiones que llegaron. Una sesión que ya estaba en camino por iCloud conserva «Retomar acá igual».
+- **Al salir:** se quitan las sesiones de otras computadoras, su historial bajado y las ramas de otras computadoras que quedaron vacías.
+  - Esta computadora no las marca como quitadas, así que no desaparecen en las otras.
+  - Al volver a entrar, primero se anota lo que cambiaste acá mientras tanto y después se aplica lo de la cuenta. Así reaparecen con su historial.
 
 Cómo quedó S1:
 - **Borrar** deja una marca cifrada sin partes, así el reloj del objeto sigue subiendo. Solo los paquetes de traspaso se borran del servidor del todo (`docs/protocolo-cuenta.md`, sección 5.5).

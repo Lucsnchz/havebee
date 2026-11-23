@@ -47,6 +47,16 @@ public final class AccountModel {
     public var error: String?
     /// Un aviso que no es un error: «Borraste tu cuenta…».
     public var notice: String?
+    /// Cómo va la sincronización, para Ajustes › Cuenta. Lo escribe el store.
+    public internal(set) var syncStatus: SyncStatus = .starting
+
+    public enum SyncStatus: Equatable, Sendable {
+        case starting
+        case upToDate(Date)
+        /// Guardando archivos del historial y conversaciones: cuántos van de cuántos.
+        case saving(done: Int, total: Int)
+        case problem(String)
+    }
 
     @ObservationIgnored let environment: AccountEnvironment
     /// El store arranca y para la sincronización con esto.

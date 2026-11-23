@@ -438,7 +438,7 @@ struct IncomingHandoffBanner: View {
 
     var body: some View {
         ZStack {
-            if store.handoffSheet == nil, let package = store.incomingHandoffs.first {
+            if !store.accountSyncActive, store.handoffSheet == nil, let package = store.incomingHandoffs.first {
                 let count = package.manifest.items.count
                 let from = package.manifest.machine.name
                 HStack(spacing: 10) {

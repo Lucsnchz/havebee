@@ -65,9 +65,7 @@ public actor FileSync {
     public func upload(_ synced: SyncedFile) async throws -> Int {
         let key = Self.key(synced.kind, synced.ref)
         guard let (size, modified) = Self.stat(synced.url) else { return 0 }
-        let remote = await objects.entry(synced.kind, synced.ref)
-        // Sigue en la cuenta (no lo borró la regla de los 14 días ni otra computadora).
-        let live = remote.map { !$0.destroyed && $0.seen != nil && $0.seen?.meta[ObjectSync.deletedKey] != "1" } ?? false
+        let live = await isLive(synced)
         let previous = ledger.entries[key]
         if let previous, previous.size == size, previous.modified == modified, live { return 0 }
         let data = try Data(contentsOf: synced.url, options: .mappedIfSafe)
@@ -95,6 +93,20 @@ public actor FileSync {
         ledger.entries[key] = FileSyncLedger.Entry(size: data.count, modified: modified, hash: hash)
         save()
         return sent
+    }
+
+    /// Si cambió desde la última subida (sin leerlo: el tamaño y la fecha), o ya no está en la cuenta.
+    public func needsUpload(_ synced: SyncedFile) async -> Bool {
+        guard let (size, modified) = Self.stat(synced.url) else { return false }
+        guard let previous = ledger.entries[Self.key(synced.kind, synced.ref)], previous.size == size,
+              previous.modified == modified else { return true }
+        return !(await isLive(synced))
+    }
+
+    /// Sigue en la cuenta (no lo borró la regla de los 14 días ni otra computadora).
+    private func isLive(_ synced: SyncedFile) async -> Bool {
+        let remote = await objects.entry(synced.kind, synced.ref)
+        return remote.map { !$0.destroyed && $0.seen != nil && $0.seen?.meta[ObjectSync.deletedKey] != "1" } ?? false
     }
 
     /// Lo saca de la cuenta (queda la marca de borrado). El archivo de esta computadora no se toca.

@@ -465,9 +465,11 @@ struct HandoffItems: View {
 
     var body: some View {
         if session.elsewhere != nil {
-            // Vive en otra computadora de la cuenta: «Seguir acá» llega con S4.
+            // Vive en otra computadora de la cuenta: se sigue con «Seguir acá», en la sesión.
         } else if session.sentAway == nil {
-            Button("Seguir en otro dispositivo…") { store.openSendToOtherMac([session.id]) }
+            if !store.accountSyncActive {
+                Button("Seguir en otro dispositivo…") { store.openSendToOtherMac([session.id]) }
+            }
         } else {
             Button("Retomar acá igual") { store.resumeHere(session.id) }
         }

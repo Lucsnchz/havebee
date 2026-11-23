@@ -231,6 +231,7 @@ private struct AccountReadySections: View {
         ForEach(account.invites) { invite in
             PairingInviteSection(account: account, invite: invite, now: now)
         }
+        AccountSyncSections(account: account, now: now)
         Section("Cuenta") {
             LabeledContent("Mail", value: account.email ?? "")
             if let info = account.info {
@@ -271,7 +272,7 @@ private struct AccountReadySections: View {
             Button("Borrar la cuenta…", role: .destructive) { deleting = true }
                 .foregroundStyle(Theme.danger)
         } footer: {
-            SettingsFooter("Salir no borra nada: podés volver a entrar con tu mail y aprobar esta computadora otra vez.")
+            SettingsFooter("Salir no borra nada de tu cuenta. De esta computadora se quitan las sesiones de tus otras computadoras; si volvés a entrar con tu mail y la aprobás, reaparecen.")
         }
         .sheet(isPresented: $deleting) { DeleteAccountSheet(account: account, approved: true) }
         .alert("Nombre de esta computadora", isPresented: $renaming) {
@@ -305,6 +306,67 @@ private struct AccountReadySections: View {
 }
 
 /// Una computadora de la lista.
+/// «Qué se guarda» en esta computadora y cómo va.
+private struct AccountSyncSections: View {
+    let account: AccountModel
+    let now: Date
+    @AppStorage(AppSettings.saveProjectsKey) private var projects = true
+    @AppStorage(AppSettings.saveHistoryKey) private var history = true
+    @AppStorage(AppSettings.saveConversationsKey) private var conversations = true
+
+    var body: some View {
+        Section {
+            status
+        } header: {
+            Text("Cómo va")
+        }
+        Section {
+            Toggle("Proyectos y ajustes", isOn: $projects)
+            Toggle("Historial de las sesiones", isOn: $history)
+            Toggle("Conversaciones de los agentes", isOn: $conversations)
+        } header: {
+            Text("Qué se guarda desde esta computadora")
+        } footer: {
+            SettingsFooter("""
+                Todo va cifrado: solo lo pueden leer tus computadoras. Si desmarcás el historial o las conversaciones, \
+                se borra de tu cuenta lo que esta computadora había guardado; acá queda todo. Sin conversaciones, \
+                para seguir una sesión en otra computadora esta tiene que estar prendida.
+                """)
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch account.syncStatus {
+        case .starting:
+            Label("Preparando…", systemImage: "arrow.triangle.2.circlepath")
+                .foregroundStyle(Theme.secondaryText)
+        case .upToDate(let date):
+            Label("Todo al día · \(Self.ago(date, now: now))", systemImage: "checkmark.circle")
+        case .saving(let done, let total):
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Guardando… \(done) de \(total) archivos", systemImage: "arrow.up.circle")
+                ProgressView(value: Double(done), total: Double(max(total, 1)))
+            }
+        case .problem(let message):
+            Label {
+                Text(message)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.danger)
+            }
+        }
+    }
+
+    static func ago(_ date: Date, now: Date) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "recién" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "es")
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+}
+
 private struct DeviceRow: View {
     let device: AccountModel.Device
     let now: Date

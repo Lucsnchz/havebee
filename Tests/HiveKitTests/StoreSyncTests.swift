@@ -623,3 +623,129 @@ struct StoreFollowTests {
     }
 }
 
+@MainActor
+@Suite("Store: qué se guarda, cómo va, computadoras nuevas y salir de la cuenta")
+struct StoreAccountSyncSettingsTests {
+    fileprivate func known(_ store: AppStore, _ kind: SyncKind) async -> [SyncLedger.Entry] {
+        guard let sync = store.accountSync else { return [] }
+        return await sync.objects.known(kind)
+    }
+
+    /// La oficina con su sesión, su historial y su conversación guardados en la cuenta.
+    fileprivate func saved(_ c: TwoComputers) async throws -> (project: Project, session: Session) {
+        let (project, session) = try await c.officeProject()
+        c.officeStore.history.ensureMarkdown(session: session, place: "tienda › main")
+        c.officeStore.history.append(HistoryEntry(date: c.office.now, role: .user, text: "Hacé el checkout", agent: .claude),
+                                     sessionId: session.id, agentName: "Claude")
+        c.officeStore.projects.updateSession(session.id) {
+            $0.agentSessionId = "conv-1"
+            $0.lastActivityAt = c.office.now
+        }
+        let url = c.office.agents.claudeConfigDir.appendingPathComponent("projects")
+            .appendingPathComponent(Handoff.claudeProjectFolder(project.path)).appendingPathComponent("conv-1.jsonl")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #"{"type":"user"}"#.appending("\n").write(to: url, atomically: true, encoding: .utf8)
+        await c.sync()
+        return (project, session)
+    }
+
+    @Test("Desmarcar conversaciones o historial los saca de la cuenta y deja todo en la computadora")
+    func unchecking() async throws {
+        let c = try await TwoComputers()
+        let (_, session) = try await saved(c)
+        #expect(await known(c.officeStore, .conversation).count == 1)
+        #expect(await !known(c.officeStore, .history).isEmpty)
+        #expect(c.officeStore.account.syncStatus == .upToDate(c.office.now))
+
+        c.office.defaults.set(false, forKey: AppSettings.saveConversationsKey)
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .conversation).isEmpty)
+        #expect(await !known(c.officeStore, .history).isEmpty)
+
+        c.office.defaults.set(false, forKey: AppSettings.saveHistoryKey)
+        await c.officeStore.syncNow()
+        #expect(await known(c.officeStore, .history).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: c.officeStore.history.jsonlURL(session.id).path))
+
+        c.office.defaults.set(true, forKey: AppSettings.saveHistoryKey)
+        await c.officeStore.syncNow()
+        #expect(await !known(c.officeStore, .history).isEmpty)
+    }
+
+    @Test("Sin «Proyectos y ajustes», esta computadora recibe los cambios de las otras pero no manda los suyos")
+    func projectsOff() async throws {
+        let c = try await TwoComputers()
+        let (project, _) = try await c.officeProject()
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        c.office.defaults.set(false, forKey: AppSettings.saveProjectsKey)
+        c.officeStore.projects.updateProject(project.id) { $0.name = "Tienda nueva" }
+        c.houseStore.projects.updateProject(project.id) { $0.color = .purple }
+        await c.sync()
+        #expect(c.houseStore.project(project.id)?.name == "tienda")
+        #expect(c.officeStore.project(project.id)?.color == .purple)
+        c.office.defaults.set(true, forKey: AppSettings.saveProjectsKey)
+        await c.sync()
+        #expect(c.houseStore.project(project.id)?.name == "Tienda nueva")
+    }
+
+    @Test("Una computadora nueva pide entrar: llega un aviso que abre Ajustes › Cuenta, una sola vez; con la cuenta no se ofrece iCloud")
+    func newComputer() async throws {
+        let c = try await TwoComputers()
+        #expect(c.officeStore.accountSyncActive)
+        let world = TestWorld()
+        world.useAccount(c.server, name: "MacBook")
+        let laptop = world.makeStore()
+        try await c.signIn(laptop)
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        let post = try #require(c.office.notifier.posts.last)
+        #expect(post.title == "Una computadora quiere entrar a tu cuenta")
+        #expect(post.sessionId == AppStore.accountNotificationId)
+        let count = c.office.notifier.posts.count
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(c.office.notifier.posts.count == count)
+    }
+
+    @Test("Al salir de la cuenta se quitan las sesiones de otras computadoras y su historial; al volver a entrar reaparecen sin quitarse en ninguna")
+    func signOut() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await saved(c)
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        let branch = try #require(c.houseStore.project(project.id)?.branches.first)
+        c.houseStore.requestNewSession(branchId: branch.id, kind: .claude)
+        let own = try #require(c.houseStore.project(project.id)?.allSessions.first { $0.id != session.id })
+        await c.sync()
+        #expect(c.houseStore.sessionContext(session.id)?.session.elsewhere == c.officeDevice)
+        #expect(FileManager.default.fileExists(atPath: c.houseStore.history.jsonlURL(session.id).path))
+
+        await c.houseStore.account.signOut()
+        #expect(c.houseStore.accountSync == nil)
+        #expect(!c.houseStore.accountSyncActive)
+        #expect(c.houseStore.sessionContext(session.id) == nil)
+        #expect(!FileManager.default.fileExists(atPath: c.houseStore.history.jsonlURL(session.id).path))
+        #expect(c.houseStore.sessionContext(own.id)?.session.elsewhere == nil)
+
+        // Vuelve a entrar y la oficina la aprueba.
+        try await c.signIn(c.houseStore)
+        guard case .awaitingApproval(let code, _) = c.houseStore.account.phase else { throw NotWaiting() }
+        await c.officeStore.account.refresh()
+        let invite = try #require(c.officeStore.account.invites.first)
+        #expect(await c.officeStore.account.approve(invite, code: code))
+        await c.houseStore.account.checkApproval()
+        #expect(c.houseStore.accountSync != nil)
+        await c.houseStore.account.refresh()
+        await c.officeStore.account.refresh()
+        await c.sync()
+        await c.sync()
+        #expect(c.houseStore.sessionContext(session.id)?.session.elsewhere == c.officeDevice)
+        #expect(c.houseStore.history.load(session.id).map(\.text) == ["Hacé el checkout"])
+        #expect(c.officeStore.sessionContext(session.id)?.session.elsewhere == nil)
+        #expect(c.houseStore.sessionContext(own.id)?.session.elsewhere == nil)
+        #expect(c.officeStore.sessionContext(own.id)?.session.elsewhere == c.houseDevice)
+    }
+}
+

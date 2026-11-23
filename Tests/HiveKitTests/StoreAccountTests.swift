@@ -280,7 +280,10 @@ struct StoreAccountTests {
         try await signIn(second)
         await check(SettingsAccountPane(account: second), size: CGSize(width: 540, height: 560), name: "cuenta-4-esperando")
         await first.refresh()
-        await check(SettingsAccountPane(account: first), size: CGSize(width: 540, height: 820), name: "cuenta-5-lista")
+        first.syncStatus = .upToDate(Snapshot.now.addingTimeInterval(-30))
+        await check(SettingsAccountPane(account: first), size: CGSize(width: 540, height: 1100), name: "cuenta-5-lista")
+        first.syncStatus = .saving(done: 3, total: 12)
+        await check(SettingsAccountPane(account: first), size: CGSize(width: 540, height: 1100), name: "cuenta-7-guardando")
         await check(DeleteAccountSheet(account: first, approved: true), size: CGSize(width: 460, height: 220), name: "cuenta-6-borrar")
     }
 }

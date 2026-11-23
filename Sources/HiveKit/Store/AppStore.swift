@@ -101,6 +101,8 @@ public final class AppStore {
     public internal(set) var awayProjects: [AwayProject] = []
     /// Se está clonando uno de esos proyectos (su id).
     public internal(set) var cloningAway: Set<UUID> = []
+    /// La cuenta de Havebee está sincronizando: el camino por iCloud de la pieza A se oculta (D-S1).
+    public internal(set) var accountSyncActive = false
     /// «Seguir acá» de las sesiones que viven en otra computadora: en qué va cada una.
     public internal(set) var following: [UUID: FollowPhase] = [:]
     @ObservationIgnored var accountSync: AccountSync?
@@ -382,6 +384,10 @@ public final class AppStore {
     }
 
     func openFromNotification(_ id: UUID) {
+        if id == Self.accountNotificationId {
+            openAccountSettings()
+            return
+        }
         guard let ctx = sessionContext(id) else { return }
         NSApp?.activate(ignoringOtherApps: true)
         expanded.formUnion([ctx.project.id, ctx.branch.id])

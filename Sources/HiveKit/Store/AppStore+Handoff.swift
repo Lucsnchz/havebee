@@ -241,7 +241,7 @@ extension AppStore {
 
     /// Cada tanto (al volver a la app) se fija si llegaron sesiones. Solo después de usar la función una vez.
     public func checkIncomingHandoffs() {
-        guard environment.handoff.isEnabled(), Date().timeIntervalSince(lastHandoffScan) > 20 else { return }
+        guard !accountSyncActive, environment.handoff.isEnabled(), Date().timeIntervalSince(lastHandoffScan) > 20 else { return }
         Task { await scanIncomingHandoffs() }
     }
 

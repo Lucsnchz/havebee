@@ -93,7 +93,7 @@ extension AppStore {
         try await sendFollowRequests(sync, now: now)
         try await answerFollowRequests(sync, now: now)
         // Otra se la llevó (con «Seguir igual», o pasó por otra mientras esta estaba apagada).
-        for (ref, lease) in changed where lease.holder != sync.device {
+        for (ref, lease) in changed where lease.holder != sync.device && lease.request == nil && lease.error == nil {
             if let id = UUID(uuidString: ref), sync.localSessions.contains(id) { await yieldSession(id, to: lease.holder, sync) }
         }
         await installArrivedSessions(sync)

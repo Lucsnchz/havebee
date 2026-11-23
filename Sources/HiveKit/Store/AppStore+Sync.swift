@@ -37,6 +37,9 @@ final class AccountSync {
     /// Cuándo se subió por última vez la conversación de cada sesión (mientras el agente trabaja, cada
     /// tanto: cada subida chica es una parte más, y a las 64 se vuelve a subir entera).
     var conversationUploads: [UUID: Date] = [:]
+    /// La última vez que se miró si hay computadoras nuevas esperando, y las que ya se avisaron.
+    var lastAccountRefresh: Date?
+    var notifiedInvites: Set<UUID> = []
     /// Las sesiones que vivían acá al empezar la pasada: si un lease dice que ahora las tiene otra, se sueltan.
     var localSessions: Set<UUID> = []
     /// «Seguir acá», «Seguir igual» o «Cancelar» que todavía no se escribieron en la cuenta.
@@ -75,7 +78,9 @@ extension AppStore {
     func accountPhaseChanged(_ phase: AccountModel.Phase) {
         switch phase {
         case .ready: startAccountSync()
-        case .signedOut: stopAccountSync()
+        case .signedOut:
+            if let sync = accountSync { forgetOtherComputers(sync) }
+            stopAccountSync()
         default: break
         }
     }
@@ -91,6 +96,8 @@ extension AppStore {
         let sync = AccountSync(objects: objects, files: files, device: context.device, file: file,
                                state: ProjectSyncState.load(file, accountId: context.accountId))
         accountSync = sync
+        accountSyncActive = true
+        account.syncStatus = .starting
         refreshAwayProjects()
         guard let interval = environment.account.syncInterval else { return }
         // Un ajuste que cambiaste sube enseguida, sin esperar la próxima vuelta.
@@ -115,7 +122,9 @@ extension AppStore {
         accountSync?.upload?.cancel()
         if let observer = accountSync?.defaultsObserver { NotificationCenter.default.removeObserver(observer) }
         accountSync = nil
+        accountSyncActive = false
         awayProjects = []
+        following = [:]
     }
 
     /// Cambió algo acá: se sube en un rato, juntando los cambios seguidos.
@@ -161,11 +170,15 @@ extension AppStore {
 
     func syncPass(_ sync: AccountSync) async {
         sync.localSessions = Set(projects.flatMap(\.allSessions).filter { $0.elsewhere == nil }.map(\.id))
+        let saveProjects = saves(AppSettings.saveProjectsKey)
         do {
+            if sync.state.reapply == true { reapplyDocuments(sync) }
             await loadRemotes(sync)
             for attempt in 1...3 {
                 try await pullProjects(sync)
                 reconcileProjects(sync)
+                // Sin «Proyectos y ajustes», esta computadora recibe los cambios de las otras pero no manda los suyos.
+                guard saveProjects else { break }
                 do {
                     try await pushProjects(sync)
                     break
@@ -182,13 +195,88 @@ extension AppStore {
                 // Otra computadora cambió lo mismo: la próxima pasada lo lee y lo vuelve a ver.
                 sync.again = true
             }
+            await noticeNewComputers(sync)
         } catch AccountAPIError.offline {
             sync.problem = AccountAPIError.offline.message
         } catch {
             sync.problem = (error as? AccountAPIError)?.message ?? error.localizedDescription
             account.syncFailed(error)
         }
-        if accountSync === sync { sync.save() }
+        guard accountSync === sync else { return }
+        account.syncStatus = sync.problem.map { .problem($0) } ?? .upToDate(environment.now())
+        sync.save()
+    }
+
+    /// «Qué se guarda»: si esta computadora guarda eso en la cuenta (de entrada, todo).
+    func saves(_ key: String) -> Bool {
+        environment.defaults.object(forKey: key) as? Bool ?? true
+    }
+
+    /// Una computadora nueva pidió entrar: además del pedido en Ajustes › Cuenta, un aviso del sistema que
+    /// abre esa pestaña. Se mira cada minuto como mucho.
+    func noticeNewComputers(_ sync: AccountSync) async {
+        let now = environment.now()
+        guard now.timeIntervalSince(sync.lastAccountRefresh ?? .distantPast) >= 60 else { return }
+        sync.lastAccountRefresh = now
+        await account.refresh()
+        for invite in account.invites where !sync.notifiedInvites.contains(invite.id) {
+            sync.notifiedInvites.insert(invite.id)
+            environment.notifier.post(sessionId: Self.accountNotificationId, title: "Una computadora quiere entrar a tu cuenta",
+                                      subtitle: "", body: "Si fuiste vos, aprobala en Ajustes › Cuenta con el código que te muestra.",
+                                      kind: .info)
+        }
+    }
+
+    /// Los avisos de la cuenta (no de una sesión) llevan este id: tocarlos abre Ajustes › Cuenta.
+    static let accountNotificationId = UUID(uuidString: "A0C0C0A0-0000-4000-8000-000000000001")!
+
+    func openAccountSettings() {
+        UserDefaults.standard.set(SettingsTab.account.rawValue, forKey: SettingsTab.key)
+        NSApp?.activate(ignoringOtherApps: true)
+        NSApp?.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
+
+    /// Al salir de la cuenta (D, 23/11/2026): se quitan las sesiones que viven en otras computadoras y el
+    /// historial que se bajó de ellas. Lo que dicen los proyectos de la cuenta queda guardado: al volver a
+    /// entrar se aplica de nuevo y reaparecen, sin que esta computadora las marque como quitadas.
+    func forgetOtherComputers(_ sync: AccountSync) {
+        let away = projects.flatMap(\.allSessions).filter { $0.elsewhere != nil }.map(\.id)
+        let gone = Set(away)
+        for project in projects where project.allSessions.contains(where: { gone.contains($0.id) }) || project.branches.contains(where: { $0.absent == true }) {
+            projects.updateProject(project.id) { project in
+                for index in project.branches.indices { project.branches[index].sessions.removeAll { gone.contains($0.id) } }
+                project.branches.removeAll { $0.absent == true && $0.sessions.isEmpty }
+            }
+            if let updated = self.project(project.id) {
+                sync.state.known[Self.ref(project.id)] = ProjectSync.entities(in: localValues(updated, sync))
+            }
+        }
+        for id in away {
+            runtimes[id] = nil
+            for url in [history.jsonlURL(id), history.markdownURL(id), history.fullURL(id), history.segmentsURL(id)] {
+                try? FileManager.default.removeItem(at: url)
+            }
+            historyVersions[id, default: 0] += 1
+        }
+        if !away.isEmpty { sync.state.reapply = true }
+        sync.save()
+        saveNow()
+        // Que se vuelva a bajar entero si se vuelve a entrar.
+        let objects = sync.objects
+        let refs = away.flatMap { id in Self.historySuffixes.map { "\(Self.ref(id))/\($0)" } }
+        Task { for ref in refs { await objects.forgetContent(.history, ref) } }
+    }
+
+    /// Después de volver a entrar: se anota lo que cambió acá mientras tanto y se aplica lo de la cuenta.
+    func reapplyDocuments(_ sync: AccountSync) {
+        let now = environment.now()
+        for ref in sync.state.documents.keys.sorted() {
+            guard let id = UUID(uuidString: ref), let local = project(id) else { continue }
+            captureProject(local, sync, now: now)
+            applyDocument(ref, sync)
+        }
+        sync.state.reapply = nil
+        refreshAwayProjects()
     }
 
     // MARK: - Bajar y aplicar
@@ -547,15 +635,24 @@ extension AppStore {
                 for session in branch.sessions { directories[session.id] = project.directory(for: branch) }
             }
         }
-        let (files, found) = await Task.detached { () -> ([SyncedFile], [String: [ConversationLocation]]) in
-            Self.filesToUpload(mine, recent: recent.subtracting(waiting), directories: directories, historyDir: historyDir,
+        // «Qué se guarda»: lo que se desmarcó no sube, y lo que ya estaba se saca de la cuenta (abajo).
+        let saveHistory = saves(AppSettings.saveHistoryKey)
+        let saveConversations = saves(AppSettings.saveConversationsKey)
+        let conversations = saveConversations ? recent.subtracting(waiting) : []
+        var (files, found) = await Task.detached { () -> ([SyncedFile], [String: [ConversationLocation]]) in
+            Self.filesToUpload(mine, recent: conversations, directories: directories, historyDir: historyDir,
                                agents: agents, cache: cache)
         }.value
+        if !saveHistory { files.removeAll { $0.kind == .history } }
         sync.conversations = found
+        var pending: [SyncedFile] = []
+        for file in files where await sync.files.needsUpload(file) { pending.append(file) }
+        if !pending.isEmpty { account.syncStatus = .saving(done: 0, total: pending.count) }
         var conversationsStopped = false
         var historyStopped = false
-        for file in files {
+        for (index, file) in pending.enumerated() {
             if file.bulk ? conversationsStopped : historyStopped { continue }
+            account.syncStatus = .saving(done: index, total: pending.count)
             do {
                 try await uploadFreeingSpace(file, sync)
                 if file.kind == .conversation, let id = file.meta["session"].flatMap(UUID.init(uuidString:)) {
@@ -572,8 +669,8 @@ extension AppStore {
             }
         }
         let current = Set(files.filter { $0.kind == .conversation }.map(\.ref))
-        let skipped = Set(waiting.map(Self.ref))
-        try await pruneFiles(sync, mine: Set(mine.map { Self.ref($0.id) }), keep: current, skipped: skipped)
+        let skipped = saveConversations ? Set(waiting.map(Self.ref)) : []
+        try await pruneFiles(sync, mine: Set(mine.map { Self.ref($0.id) }), keep: current, skipped: skipped, history: saveHistory)
         try await downloadHistory(sync)
     }
 
@@ -642,7 +739,7 @@ extension AppStore {
 
     /// Saca de la cuenta las conversaciones de las sesiones de acá que ya no van (sin usar hace 14 días, o
     /// de una conversación anterior) y todo lo de las sesiones que se quitaron. En la computadora queda todo.
-    func pruneFiles(_ sync: AccountSync, mine: Set<String>, keep: Set<String>, skipped: Set<String>) async throws {
+    func pruneFiles(_ sync: AccountSync, mine: Set<String>, keep: Set<String>, skipped: Set<String>, history: Bool = true) async throws {
         let removed = removedSessions(sync)
         for entry in await sync.objects.known(.conversation) {
             guard let session = entry.seen?.meta["session"], !skipped.contains(session) else { continue }
@@ -652,7 +749,7 @@ extension AppStore {
         }
         for entry in await sync.objects.known(.history) {
             let session = entry.seen?.meta["session"] ?? String(entry.ref.prefix { $0 != "/" })
-            if removed.contains(session) { try await sync.files.delete(.history, entry.ref) }
+            if removed.contains(session) || (!history && mine.contains(session)) { try await sync.files.delete(.history, entry.ref) }
         }
         for entry in await sync.objects.known(.lease) where removed.contains(entry.ref) {
             try await sync.objects.delete(.lease, entry.ref)
