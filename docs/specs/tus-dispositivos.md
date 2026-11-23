@@ -2,6 +2,8 @@
 
 Estado: **borrador, esperando aprobación**. No se programa nada hasta que esté aprobado.
 
+**Actualización (22/11/2026):** la pieza B y el camino por iCloud los reemplaza la cuenta de Havebee, en `cuenta-havebee.md`. La pieza A sale en la 0.1.3 tal como está acá.
+
 ## 1. Objetivo
 
 Trabajás en varias computadoras, como la de la oficina y la de tu casa, y querés que Havebee sea el mismo en todas. Son dos piezas:
