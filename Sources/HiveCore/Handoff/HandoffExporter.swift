@@ -98,18 +98,7 @@ public struct HandoffExporter: Sendable {
     }
 
     /// Las URLs de los remotos, `origin` primero.
-    func remoteURLs(in directory: String) -> [String] {
-        let r = git.run(["config", "--get-regexp", #"^remote\..*\.url$"#], in: directory)
-        guard r.ok else { return [] }
-        var pairs: [(name: String, url: String)] = []
-        for line in r.output.split(separator: "\n") {
-            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { continue }
-            let name = parts[0].dropFirst("remote.".count).dropLast(".url".count)
-            pairs.append((String(name), parts[1]))
-        }
-        return pairs.sorted { ($0.name == "origin" ? 0 : 1, $0.name) < ($1.name == "origin" ? 0 : 1, $1.name) }.map(\.url)
-    }
+    func remoteURLs(in directory: String) -> [String] { git.remoteURLs(in: directory) }
 
     /// Lo que hace falta para dejar la carpeta igual en el otro dispositivo: el commit, los cambios sin commitear
     /// (en un commit aparte armado con un índice propio, sin tocar el tuyo) y lo que no está en ningún remoto.

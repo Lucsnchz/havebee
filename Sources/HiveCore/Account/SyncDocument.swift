@@ -88,15 +88,15 @@ public struct SyncDocument: Codable, Equatable, Sendable {
     }
 
     /// Los campos de `values` que son distintos pasan con un reloj nuevo. Los que no están en `values`
-    /// quedan como estaban: borrar es escribir `…/removed`. `once`: campos que solo se escriben si
-    /// todavía no existen (los que dependen de cada computadora, como la carpeta de un worktree).
+    /// quedan como estaban: borrar es escribir `…/removed`. `once(campo, valor actual)`: si ya tiene
+    /// valor, no se pisa (los que dependen de cada computadora, como la carpeta de un worktree).
     @discardableResult
     public mutating func set(_ values: [String: JSONValue], clock: inout SyncClock, now: Date,
-                             once: (String) -> Bool = { _ in false }) -> Bool {
+                             once: (String, JSONValue) -> Bool = { _, _ in false }) -> Bool {
         var changed = false
         for key in values.keys.sorted() {
             guard let value = values[key] else { continue }
-            if let current = fields[key], current.value == value || once(key) { continue }
+            if let current = fields[key], current.value == value || once(key, current.value) { continue }
             fields[key] = Field(value: value, at: clock.tick(now: now))
             changed = true
         }

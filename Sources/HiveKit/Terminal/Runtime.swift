@@ -79,10 +79,11 @@ final class TerminalEvents: HiveTerminalDelegate {
 @Observable @MainActor
 public final class CommandRun: Identifiable {
     public let id = UUID()
-    public let projectId: UUID
-    public let branchId: UUID
+    /// Cambian si el proyecto se junta con el mismo de otra computadora (ver `ProjectSync.adopt`).
+    public internal(set) var projectId: UUID
+    public internal(set) var branchId: UUID
     public internal(set) var branchName: String
-    public let commandId: UUID
+    public internal(set) var commandId: UUID
     public internal(set) var name: String
     public internal(set) var command: String
     public internal(set) var directory: String

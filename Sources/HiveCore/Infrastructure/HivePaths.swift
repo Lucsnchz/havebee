@@ -27,6 +27,10 @@ public struct HivePaths: Sendable, Equatable {
     /// Lo último que Claude le pasó al statusLine de cada sesión (usage/<sesión>.json).
     public var usageDir: URL { root.appendingPathComponent("usage", isDirectory: true) }
     public var historyDir: URL { root.appendingPathComponent("history", isDirectory: true) }
+    /// Lo de la cuenta en esta computadora: qué se subió y bajó, y los proyectos como se juntaron.
+    public var syncDir: URL { root.appendingPathComponent("sync", isDirectory: true) }
+    /// Copias del estado de antes de aplicar cambios de otra computadora (quedan las últimas 10).
+    public var backupsDir: URL { root.appendingPathComponent("backups", isDirectory: true) }
     public var iconsDir: URL { root.appendingPathComponent("icons", isDirectory: true) }
     public var geminiDir: URL { root.appendingPathComponent("gemini", isDirectory: true) }
 }

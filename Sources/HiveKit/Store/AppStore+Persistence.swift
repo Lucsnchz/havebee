@@ -65,6 +65,7 @@ extension AppStore {
         do {
             try stateStore.save(state)
             saveFailed = false
+            accountSyncChanged()
         } catch {
             // Se avisa una vez; si vuelve a andar y después falla de nuevo, se avisa otra vez.
             guard !saveFailed else { return }
@@ -86,5 +87,6 @@ extension AppStore {
         for run in commandRuns where run.running { run.terminal?.terminate() }
         watcher?.stop()
         timers.forEach { $0.invalidate() }
+        stopAccountSync()
     }
 }

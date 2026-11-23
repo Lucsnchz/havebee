@@ -119,6 +119,8 @@ final class TestWorld {
     var directories: DirectoryWatching = UnwatchedDirectories()
     /// «Seguir en otro dispositivo»: sin carpeta por defecto (ver `useHandoffFolder`).
     var handoff: HandoffEnvironment = .disabled
+    /// La cuenta: sin servidor por defecto (ver `useAccount`).
+    var account: AccountEnvironment = .disabled
 
     init() {
         paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
@@ -143,7 +145,8 @@ final class TestWorld {
             stopGrace: 0.2,
             launchesInBackground: launchesInBackground,
             directories: directories,
-            handoff: handoff)
+            handoff: handoff,
+            account: account)
     }
 
     func makeStore() -> AppStore { AppStore(environment: environment) }
@@ -153,6 +156,12 @@ final class TestWorld {
         let enabled = HandoffFlag()
         handoff = HandoffEnvironment(root: { root }, machine: HandoffMachine(id: UUID(), name: name, home: home.path),
                                      isEnabled: { enabled.value }, enable: { enabled.value = true })
+    }
+
+    /// Este mundo es una computadora de la cuenta en `server`, con su propio llavero.
+    func useAccount(_ server: FakeAccountServer, name: String) {
+        account = AccountEnvironment(server: URL(string: "https://api.test")!, transport: server, secrets: MemoryAccountSecrets(),
+                                     deviceName: { name }, pollInterval: .seconds(3600))
     }
 
     func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }

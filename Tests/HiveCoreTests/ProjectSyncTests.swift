@@ -276,7 +276,7 @@ struct ProjectFoldTests {
         #expect(here.commands.map(\.id) == there.commands.map(\.id))
         // Las dos escriben lo mismo: no queda nada por subir.
         let pending = ProjectSync.values(of: here, remotes: remotes, home: "/Users/beto", device: house)
-            .filter { merged[$0.key] != $0.value && !ProjectSync.isSetOnce($0.key) }
+            .filter { merged[$0.key] != $0.value && !ProjectSync.isSetOnce($0.key, merged[$0.key] ?? .null) }
         #expect(pending.isEmpty)
         #expect(!document.set(ProjectSync.values(of: here, remotes: remotes, home: "/Users/beto", device: house), clock: &clock,
                               now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce))

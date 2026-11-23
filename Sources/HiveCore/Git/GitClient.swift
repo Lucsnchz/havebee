@@ -373,6 +373,20 @@ public struct GitCLI: GitClient {
         lines(run(["remote"], in: dir))
     }
 
+    /// Las URLs de los remotos, `origin` primero.
+    public func remoteURLs(in directory: String) -> [String] {
+        let r = run(["config", "--get-regexp", #"^remote\..*\.url$"#], in: directory)
+        guard r.ok else { return [] }
+        var pairs: [(name: String, url: String)] = []
+        for line in r.output.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            let name = parts[0].dropFirst("remote.".count).dropLast(".url".count)
+            pairs.append((String(name), parts[1]))
+        }
+        return pairs.sorted { ($0.name == "origin" ? 0 : 1, $0.name) < ($1.name == "origin" ? 0 : 1, $1.name) }.map(\.url)
+    }
+
     public func commitAllowEmpty(message: String, in dir: String) -> CommandResult {
         // --only sin rutas: el commit sale vacío aunque haya archivos preparados, que siguen preparados.
         run(["commit", "--quiet", "--allow-empty", "--only", "-m", message], in: dir)

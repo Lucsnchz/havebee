@@ -1,0 +1,250 @@
+import Foundation
+import HiveCore
+import Testing
+@testable import HiveKit
+
+@discardableResult
+private func shell(_ command: String, in cwd: String) -> CommandResult {
+    let r = ProcessCommandRunner().run("/bin/sh", ["-c", command], cwd: cwd, environment: [
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+    ])
+    if !r.ok { Issue.record("Falló: \(command)\n\(r.errorMessage)") }
+    return r
+}
+
+private struct NotWaiting: Error {}
+
+/// Dos computadoras (oficina y casa) en la misma cuenta del servidor falso, con un remoto de git.
+@MainActor
+private struct TwoComputers {
+    let server = FakeAccountServer()
+    let shared = TempDir("hive-sync")
+    let remote: String
+    let office = TestWorld()
+    let house = TestWorld()
+    let officeStore: AppStore
+    let houseStore: AppStore
+    let email = "ana@example.com"
+
+    init() async throws {
+        remote = shared.subdir("tienda.git").path
+        let seed = shared.subdir("seed").path
+        shell("git init -q -b main && printf '# Tienda\\n' > README.md && git add -A && git commit -qm Inicio", in: seed)
+        shell("git init -q --bare -b main \(shellQuote(remote)) && git -C \(shellQuote(seed)) push -q \(shellQuote(remote)) main", in: shared.path)
+        office.useAccount(server, name: "Mac de la oficina")
+        house.useAccount(server, name: "Mac de casa")
+        officeStore = office.makeStore()
+        houseStore = house.makeStore()
+        // La oficina crea la cuenta; casa entra y la oficina la aprueba.
+        try await signIn(officeStore)
+        try await signIn(houseStore)
+        guard case .awaitingApproval(let code, _) = houseStore.account.phase else { throw NotWaiting() }
+        await officeStore.account.refresh()
+        let invite = try #require(officeStore.account.invites.first)
+        #expect(await officeStore.account.approve(invite, code: code))
+        await houseStore.account.checkApproval()
+        #expect(houseStore.account.phase == .ready)
+        await officeStore.account.refresh()
+        await houseStore.account.refresh()
+        #expect(officeStore.accountSync != nil && houseStore.accountSync != nil)
+    }
+
+    func signIn(_ store: AppStore) async throws {
+        await store.account.load()
+        await store.account.sendCode(to: email)
+        await store.account.verify(code: try #require(server.code(for: email)))
+    }
+
+    var officeDevice: String { officeStore.account.syncContext?.device ?? "" }
+    var houseDevice: String { houseStore.account.syncContext?.device ?? "" }
+
+    /// Un clon del remoto en `~/Herd/tienda` de esa computadora.
+    func clone(in world: TestWorld) -> String {
+        let repo = world.home.appendingPathComponent("Herd/tienda").path
+        try? FileManager.default.createDirectory(atPath: (repo as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        shell("git clone -q \(shellQuote(remote)) \(shellQuote(repo))", in: shared.path)
+        return repo
+    }
+
+    /// La oficina con «tienda» y una sesión de Claude.
+    func officeProject() async throws -> (project: Project, session: Session) {
+        await officeStore.addProject(at: clone(in: office))
+        let project = try #require(officeStore.repoProjects.first)
+        officeStore.requestNewSession(branchId: try #require(project.branches.first).id, kind: .claude)
+        let updated = try #require(officeStore.project(project.id))
+        return (updated, try #require(updated.allSessions.last))
+    }
+
+    /// Una vuelta: la oficina sube, casa baja y sube, la oficina baja.
+    func sync() async {
+        await officeStore.syncNow()
+        await houseStore.syncNow()
+        await officeStore.syncNow()
+    }
+}
+
+@MainActor
+@Suite("Store: proyectos y sesiones en todas las computadoras de la cuenta")
+struct StoreSyncTests {
+    @Test("Lo de la oficina aparece en casa como «No está en esta computadora»; al clonarlo trae sus sesiones, que acá no se abren")
+    func clonesAway() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        await c.sync()
+
+        let away = try #require(c.houseStore.awayProjects.first)
+        #expect(c.houseStore.awayProjects.count == 1 && away.id == project.id && away.name == "tienda" && away.sessions == 1)
+        #expect(away.folder == c.house.home.appendingPathComponent("Herd/tienda").path && away.remote == c.remote)
+        #expect(c.houseStore.repoProjects.isEmpty)
+
+        await c.houseStore.cloneAwayProject(away.id)
+        let here = try #require(c.houseStore.project(project.id))
+        #expect(here.path == away.folder && c.houseStore.awayProjects.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: away.folder + "/README.md"))
+        let copy = try #require(here.allSessions.first { $0.id == session.id })
+        #expect(copy.elsewhere == c.officeDevice && copy.name == session.name)
+        #expect(c.houseStore.account.deviceName(for: c.officeDevice) == "Mac de la oficina")
+        let launches = c.house.processes.launches.count
+        c.houseStore.activate(session.id)
+        #expect(c.house.processes.launches.count == launches)
+
+        // En la oficina sigue siendo suya, y una sesión nueva de casa vive en casa.
+        c.houseStore.requestNewSession(branchId: try #require(here.branches.first).id, kind: .shell)
+        let mine = try #require(c.houseStore.project(project.id)?.allSessions.last)
+        await c.sync()
+        let there = try #require(c.officeStore.project(project.id))
+        #expect(there.allSessions.first { $0.id == session.id }?.elsewhere == nil)
+        #expect(there.allSessions.first { $0.id == mine.id }?.elsewhere == c.houseDevice)
+        #expect(c.houseStore.project(project.id)?.allSessions.first { $0.id == mine.id }?.elsewhere == nil)
+    }
+
+    @Test("Cambios a la vez: el nombre en la oficina y el color en casa quedan los dos, en las dos")
+    func concurrentEdits() async throws {
+        let c = try await TwoComputers()
+        let (project, _) = try await c.officeProject()
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+
+        c.officeStore.projects.updateProject(project.id) { $0.name = "Tienda online" }
+        c.officeStore.saveNow()
+        c.houseStore.projects.updateProject(project.id) { $0.color = .purple }
+        c.houseStore.saveNow()
+        await c.sync()
+        for store in [c.officeStore, c.houseStore] {
+            let synced = try #require(store.project(project.id))
+            #expect(synced.name == "Tienda online" && synced.color == .purple)
+        }
+    }
+
+    @Test("Lo que se quita en una se quita en la otra, y no vuelve")
+    func removals() async throws {
+        let c = try await TwoComputers()
+        let (project, session) = try await c.officeProject()
+        c.officeStore.requestNewSession(branchId: try #require(project.branches.first).id, kind: .shell)
+        let other = try #require(c.officeStore.project(project.id)?.allSessions.last)
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        #expect(c.houseStore.project(project.id)?.allSessions.count == 2)
+
+        // Casa quita la terminal de la oficina: se va de las dos (y en la oficina se corta).
+        #expect(await c.houseStore.performRemove(.session(other.id)))
+        await c.sync()
+        await c.sync()
+        for store in [c.officeStore, c.houseStore] {
+            #expect(store.project(project.id)?.allSessions.map(\.id) == [session.id])
+        }
+        #expect(c.officeStore.runtimes[other.id] == nil)
+
+        // La oficina quita el proyecto: se va de casa, sin volver a «No está en esta computadora».
+        #expect(await c.officeStore.performRemove(.project(project.id)))
+        await c.sync()
+        await c.sync()
+        #expect(c.houseStore.project(project.id) == nil && c.houseStore.awayProjects.isEmpty)
+        #expect(c.officeStore.awayProjects.isEmpty)
+    }
+
+    @Test("Las dos ya tenían el repo: queda un solo proyecto, con las sesiones de las dos", arguments: [true, false])
+    func mergesInstalls(officeKeeps: Bool) async throws {
+        let c = try await TwoComputers()
+        await c.officeStore.addProject(at: c.clone(in: c.office))
+        await c.houseStore.addProject(at: c.clone(in: c.house))
+        // Los ids deciden cuál queda: se prueban los dos casos.
+        let low = UUID(uuidString: "10000000-0000-0000-0000-000000000000")!
+        let high = UUID(uuidString: "f0000000-0000-0000-0000-000000000000")!
+        let officeId = officeKeeps ? low : high, houseId = officeKeeps ? high : low
+        for (store, id) in [(c.officeStore, officeId), (c.houseStore, houseId)] {
+            let local = try #require(store.repoProjects.first)
+            var renamed = local
+            renamed.id = id
+            store.rekeyProject(from: local, to: renamed)
+            store.requestNewSession(branchId: try #require(renamed.branches.first).id, kind: .claude)
+        }
+        let officeSession = try #require(c.officeStore.project(officeId)?.allSessions.last)
+        let houseSession = try #require(c.houseStore.project(houseId)?.allSessions.last)
+
+        await c.sync()
+        await c.sync()
+        let kept = officeKeeps ? officeId : houseId
+        for store in [c.officeStore, c.houseStore] {
+            #expect(store.repoProjects.map(\.id) == [kept])
+            #expect(store.awayProjects.isEmpty)
+            let project = try #require(store.project(kept))
+            #expect(project.branches.count == 1 && project.branches[0].name == "main")
+            #expect(Set(project.branches[0].sessions.map(\.id)) == [officeSession.id, houseSession.id])
+        }
+        let office = try #require(c.officeStore.project(kept))
+        #expect(office.allSessions.first { $0.id == houseSession.id }?.elsewhere == c.houseDevice)
+        #expect(office.allSessions.first { $0.id == officeSession.id }?.elsewhere == nil)
+        #expect(office.path == c.office.home.appendingPathComponent("Herd/tienda").path)
+        #expect(c.houseStore.project(kept)?.path == c.house.home.appendingPathComponent("Herd/tienda").path)
+        // La sesión de casa sigue abriéndose en casa.
+        #expect(c.houseStore.runtimes[houseSession.id] != nil && c.houseStore.runtimes[officeSession.id] != nil)
+    }
+
+    @Test("Un worktree de la oficina no se borra en casa: queda como rama ausente y la revisión de git no la saca")
+    func absentWorktree() async throws {
+        let c = try await TwoComputers()
+        let (project, _) = try await c.officeProject()
+        shell("git worktree add -q ../tienda-pagos -b pagos", in: project.path)
+        await c.officeStore.refreshGitNow()
+        let branch = try #require(c.officeStore.project(project.id)?.branches.first { $0.name == "pagos" })
+        c.officeStore.requestNewSession(branchId: branch.id, kind: .claude)
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.houseStore.refreshGitNow()
+        await c.sync()
+
+        let here = try #require(c.houseStore.project(project.id)?.branches.first { $0.id == branch.id })
+        #expect(here.absent == true && here.worktreePath == c.house.home.appendingPathComponent("Herd/tienda-pagos").path)
+        #expect(here.sessions.count == 1 && !c.houseStore.isMissing(here))
+        #expect(c.officeStore.project(project.id)?.branches.contains { $0.id == branch.id } == true)
+    }
+
+    @Test("«Ocultar en esta computadora» lo saca de acá, pero sigue en la otra")
+    func hides() async throws {
+        let c = try await TwoComputers()
+        let (project, _) = try await c.officeProject()
+        await c.sync()
+        c.houseStore.hideAwayProject(project.id)
+        await c.sync()
+        #expect(c.houseStore.awayProjects.isEmpty && c.officeStore.project(project.id) != nil)
+    }
+
+    @Test("Antes de aplicar cambios de otra computadora queda una copia del estado")
+    func backsUp() async throws {
+        let c = try await TwoComputers()
+        let (project, _) = try await c.officeProject()
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        c.officeStore.projects.updateProject(project.id) { $0.name = "Tienda online" }
+        c.officeStore.saveNow()
+        c.house.advance(7200)
+        await c.sync()
+        let copies = try FileManager.default.contentsOfDirectory(atPath: c.house.paths.backupsDir.path)
+        #expect(copies.contains { $0.hasPrefix("state-") && $0.hasSuffix(".json") })
+        #expect(c.houseStore.project(project.id)?.name == "Tienda online")
+    }
+}

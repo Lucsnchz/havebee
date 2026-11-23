@@ -97,6 +97,11 @@ public final class AppStore {
     public internal(set) var handoffProgress: HandoffProgress?
     /// La cuenta de Havebee en esta computadora.
     public let account: AccountModel
+    /// Los proyectos de la cuenta que no están en esta computadora («No está en esta computadora»).
+    public internal(set) var awayProjects: [AwayProject] = []
+    /// Se está clonando uno de esos proyectos (su id).
+    public internal(set) var cloningAway: Set<UUID> = []
+    @ObservationIgnored var accountSync: AccountSync?
     /// Paquetes que dejaste para después en esta ejecución («Ahora no»).
     @ObservationIgnored var dismissedHandoffs: Set<UUID> = []
     @ObservationIgnored var lastHandoffScan = Date.distantPast
@@ -165,6 +170,7 @@ public final class AppStore {
         loginPATH = environment.cachedLoginPATH
         load()
         trackMenuProjects()
+        account.onPhaseChange = { [weak self] phase in self?.accountPhaseChanged(phase) }
     }
 
     /// Arranca lo que corre en segundo plano: eventos de los agentes, avisos, revisión de git.
@@ -212,6 +218,8 @@ public final class AppStore {
         Task { [weak self] in await self?.confirmSavedHeads() }
         refreshGit()
         checkIncomingHandoffs()
+        // Con la cuenta lista, arranca la sincronización (ver `accountPhaseChanged`).
+        if environment.account.isAvailable { Task { [weak self] in await self?.account.load() } }
     }
 
     public var git: GitClient { environment.git }
@@ -339,8 +347,10 @@ public final class AppStore {
     public func activate(_ id: UUID) {
         guard let ctx = sessionContext(id), let rt = runtimes[id] else { return }
         markSeen(rt)
-        // La que está en tu otro dispositivo no se abre acá (ver «Retomar acá igual»).
-        guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project), ctx.session.sentAway == nil else { return }
+        // La que está en tu otro dispositivo no se abre acá (ver «Retomar acá igual»), ni la que vive en
+        // otra computadora de la cuenta.
+        guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project), ctx.session.sentAway == nil,
+              ctx.session.elsewhere == nil else { return }
         guard headConfirmed(ctx.branch, in: ctx.project) else {
             // Recién abierta la app, la rama de la carpeta principal es la guardada: si cambió con
             // Hive cerrado, el agente arrancaría en otra rama. La lanza la revisión cuando la confirme.
@@ -359,6 +369,7 @@ public final class AppStore {
         if case .session(let id)? = selection, let rt = runtimes[id] { markSeen(rt) }
         refreshGitChanges()
         checkIncomingHandoffs()
+        syncSoon()
     }
 
     func markSeen(_ rt: SessionRuntime) {

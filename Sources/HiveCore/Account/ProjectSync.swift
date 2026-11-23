@@ -13,9 +13,11 @@ import Foundation
 ///   `autoNamed`, `handoffFrom`, `home`, `order`, `removed`.
 public enum ProjectSync {
     /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
-    /// computadoras con la misma rama en carpetas distintas se pisarían para siempre.
-    public static func isSetOnce(_ key: String) -> Bool {
-        ["remotes", "folder", "scratch"].contains(key) || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
+    /// computadoras con la misma rama en carpetas distintas (o el remoto por ssh y por https) se
+    /// pisarían para siempre. Los remotos se escriben mientras no haya ninguno.
+    public static func isSetOnce(_ key: String, _ current: JSONValue) -> Bool {
+        if key == "remotes" { return !(current.array?.isEmpty ?? true) }
+        return ["folder", "scratch"].contains(key) || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
     }
 
     /// Los campos de un proyecto local. `device`: el id de esta computadora en la cuenta.
@@ -280,13 +282,13 @@ public enum ProjectSync {
     }
 
     /// Una ruta dentro de tu carpeta personal va como `~/…`, así sirve en otra computadora con otro usuario.
-    static func relative(_ path: String, home: String) -> String {
+    public static func relative(_ path: String, home: String) -> String {
         let home = home.hasSuffix("/") ? String(home.dropLast()) : home
         if path == home { return "~" }
         return path.hasPrefix(home + "/") ? "~/" + path.dropFirst(home.count + 1) : path
     }
 
-    static func absolute(_ path: String, home: String) -> String {
+    public static func absolute(_ path: String, home: String) -> String {
         if path == "~" { return home }
         return path.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String(path.dropFirst(2))) : path
     }

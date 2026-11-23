@@ -124,15 +124,22 @@ public struct AccountEnvironment: @unchecked Sendable {
     public var pollInterval: Duration
     /// Se muestra la pestaña Cuenta. Hasta que el servidor esté publicado, solo con uno de prueba.
     public var isAvailable: Bool
+    /// Cada cuánto se fija si cambió algo en la cuenta, y cuánto espera para subir lo que cambiaste
+    /// acá. Nil: solo cuando se pide (los tests).
+    public var syncInterval: Duration?
+    public var uploadDelay: TimeInterval
 
     public init(server: URL, transport: HTTPTransport, secrets: AccountSecretStoring, deviceName: @escaping () -> String,
-                pollInterval: Duration = .seconds(3), isAvailable: Bool = true) {
+                pollInterval: Duration = .seconds(3), isAvailable: Bool = true, syncInterval: Duration? = nil,
+                uploadDelay: TimeInterval = 2) {
         self.server = server
         self.transport = transport
         self.secrets = secrets
         self.deviceName = deviceName
         self.pollInterval = pollInterval
         self.isAvailable = isAvailable
+        self.syncInterval = syncInterval
+        self.uploadDelay = uploadDelay
     }
 
     /// Para los tests que no usan la cuenta: sin servidor y con el llavero en memoria.
@@ -148,7 +155,8 @@ public struct AccountEnvironment: @unchecked Sendable {
         let override = (environment["HAVEBEE_API_URL"] ?? defaults.string(forKey: "accountServer")).flatMap(acceptedServer)
         // Hasta publicar el servidor (C7 en el spec), la cuenta aparece solo con uno de prueba.
         return AccountEnvironment(server: override ?? AccountAPI.defaultServer, transport: URLSessionTransport(),
-                                  secrets: AccountKeychain(), deviceName: { deviceName }, isAvailable: override != nil)
+                                  secrets: AccountKeychain(), deviceName: { deviceName }, isAvailable: override != nil,
+                                  syncInterval: .seconds(15))
     }
 
     static func acceptedServer(_ text: String) -> URL? {

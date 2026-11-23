@@ -1,0 +1,546 @@
+import AppKit
+import HiveCore
+
+/// Un proyecto de la cuenta que no está en esta computadora: «Clonar», «Ya lo tengo…» u «Ocultar en esta
+/// computadora» (`docs/specs/sincronizacion.md`, 3.1).
+public struct AwayProject: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let color: TintColor?
+    /// El remoto para clonarlo (nil: no tiene, solo se puede elegir la carpeta).
+    public let remote: String?
+    /// Dónde va al clonarlo: la misma carpeta relativa a tu carpeta personal.
+    public let folder: String
+    public let sessions: Int
+}
+
+/// La sincronización de la cuenta en esta computadora. Vive mientras la cuenta está lista.
+@MainActor
+final class AccountSync {
+    let objects: ObjectSync
+    let device: String
+    let file: URL
+    var state: ProjectSyncState
+    var clock: SyncClock
+    /// Los remotos de cada carpeta (se leen de git una vez).
+    var remotes: [String: [String]] = [:]
+    var task: Task<Void, Never>?
+    var again = false
+    var loop: Task<Void, Never>?
+    var upload: DispatchWorkItem?
+    /// Lo último que falló (sin conexión, por ejemplo), para Ajustes › Cuenta.
+    var problem: String?
+
+    init(objects: ObjectSync, device: String, file: URL, state: ProjectSyncState) {
+        self.objects = objects
+        self.device = device
+        self.file = file
+        self.state = state
+        clock = state.clock(device: device)
+    }
+
+    func save() {
+        state.remember(clock)
+        try? state.save(file)
+    }
+}
+
+/// Para sacar lo que se bajó del closure de `ObjectSync.fetch`.
+private final class FetchedData: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Data?
+    var value: Data? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
+extension AppStore {
+    // MARK: - Arrancar y parar
+
+    func accountPhaseChanged(_ phase: AccountModel.Phase) {
+        switch phase {
+        case .ready: startAccountSync()
+        case .signedOut: stopAccountSync()
+        default: break
+        }
+    }
+
+    func startAccountSync() {
+        guard accountSync == nil, !isShuttingDown, let context = account.syncContext else { return }
+        let folder = environment.paths.syncDir
+        let objects = ObjectSync(api: context.api, key: context.key, accountId: context.accountId,
+                                 file: folder.appendingPathComponent("objects.json"))
+        let file = folder.appendingPathComponent("projects.json")
+        let sync = AccountSync(objects: objects, device: context.device, file: file,
+                               state: ProjectSyncState.load(file, accountId: context.accountId))
+        accountSync = sync
+        refreshAwayProjects()
+        guard let interval = environment.account.syncInterval else { return }
+        sync.loop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.syncNow()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    func stopAccountSync() {
+        accountSync?.loop?.cancel()
+        accountSync?.upload?.cancel()
+        accountSync = nil
+        awayProjects = []
+    }
+
+    /// Cambió algo acá: se sube en un rato, juntando los cambios seguidos.
+    func accountSyncChanged() {
+        guard let sync = accountSync, environment.account.syncInterval != nil else { return }
+        sync.upload?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.syncSoon() }
+        }
+        sync.upload = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + environment.account.uploadDelay, execute: work)
+    }
+
+    /// Al traer Havebee al frente, o después de un cambio.
+    func syncSoon() {
+        guard accountSync != nil, environment.account.syncInterval != nil else { return }
+        Task { [weak self] in await self?.syncNow() }
+    }
+
+    /// Baja lo que cambió en la cuenta, lo junta con lo de acá y sube lo que cambió acá. Si ya hay una
+    /// pasada en curso, espera a que termine y a la siguiente.
+    public func syncNow() async {
+        guard let sync = accountSync else { return }
+        if let running = sync.task {
+            sync.again = true
+            await running.value
+            return
+        }
+        let task = Task { [weak self] in
+            // Hasta tres pasadas seguidas: si algo sigue cambiando, lo toma la próxima vuelta.
+            var passes = 0
+            repeat {
+                sync.again = false
+                passes += 1
+                guard let self, self.accountSync === sync else { return }
+                await self.syncPass(sync)
+            } while sync.again && passes < 3
+        }
+        sync.task = task
+        await task.value
+        sync.task = nil
+    }
+
+    func syncPass(_ sync: AccountSync) async {
+        do {
+            await loadRemotes(sync)
+            for attempt in 1...3 {
+                try await pullProjects(sync)
+                reconcileProjects(sync)
+                do {
+                    try await pushProjects(sync)
+                    break
+                } catch AccountAPIError.conflict {
+                    // Otra computadora escribió primero: se baja lo suyo, se junta y se vuelve a intentar.
+                    if attempt == 3 { sync.again = true }
+                }
+            }
+            sync.problem = nil
+        } catch AccountAPIError.offline {
+            sync.problem = AccountAPIError.offline.message
+        } catch {
+            sync.problem = (error as? AccountAPIError)?.message ?? error.localizedDescription
+            account.syncFailed(error)
+        }
+        if accountSync === sync { sync.save() }
+    }
+
+    // MARK: - Bajar y aplicar
+
+    func pullProjects(_ sync: AccountSync) async throws {
+        let (changes, _) = try await sync.objects.pull()
+        var arrived: [(ref: String, document: SyncDocument)] = []
+        for change in changes where change.kind == .project && change.head != nil && !change.isDeleted {
+            let fetched = FetchedData()
+            do {
+                try await sync.objects.fetch(.project, change.ref) { content in
+                    if case .whole(let data) = content { fetched.value = data }
+                }
+            } catch SyncError.stale {
+                sync.again = true
+                continue
+            } catch is SyncError {
+                // No pasó la verificación: no se usa.
+                continue
+            }
+            guard let data = fetched.value, let remote = try? SyncDocument.decode(data) else { continue }
+            arrived.append((change.ref, remote))
+        }
+        // De acá en adelante no se espera nada: lo que cambies acá no se puede meter en el medio.
+        let now = environment.now()
+        var touched: [String] = []
+        for (ref, remote) in arrived {
+            // Primero se anota lo que cambió acá, así lo que llega no lo pisa.
+            if let id = UUID(uuidString: ref), let local = project(id) { captureProject(local, sync, now: now) }
+            sync.clock.observe(remote, now: now)
+            let current = sync.state.documents[ref] ?? SyncDocument()
+            let merged = current.merged(with: remote)
+            guard merged != current else { continue }
+            sync.state.documents[ref] = merged
+            touched.append(ref)
+        }
+        guard !touched.isEmpty else { return }
+        backUpState(sync)
+        for ref in touched { applyDocument(ref, sync) }
+        refreshAwayProjects()
+    }
+
+    /// Lo que dice la cuenta de un proyecto que está acá: cambios, ramas y sesiones nuevas o quitadas, o
+    /// que se quitó o se juntó con otro.
+    func applyDocument(_ ref: String, _ sync: AccountSync) {
+        guard let id = UUID(uuidString: ref), let local = project(id), let document = sync.state.documents[ref] else { return }
+        let values = document.values
+        if values["removed"] == .bool(true) {
+            if let target = values["merged"]?.string, target != ref {
+                // Se juntó con otro: si ese todavía no llegó, se espera (nunca se quita por eso).
+                if let targetId = UUID(uuidString: target), sync.state.documents[target] != nil {
+                    adoptProject(local, into: targetId, sync)
+                }
+            } else {
+                dropSyncedProject(id, sync)
+            }
+            return
+        }
+        guard let updated = ProjectSync.apply(values, to: local, id: id, path: local.path, home: environment.home.path,
+                                              device: sync.device) else { return }
+        replaceSyncedProject(local, with: updated)
+        sync.state.known[ref] = ProjectSync.entities(in: localValues(updated, sync))
+    }
+
+    /// Los proyectos de la cuenta que son el mismo repo que uno de acá (o «Terminales») se juntan (D-S3).
+    func reconcileProjects(_ sync: AccountSync) {
+        for (ref, document) in sync.state.documents.sorted(by: { $0.key < $1.key }) {
+            guard let id = UUID(uuidString: ref), project(id) == nil else { continue }
+            let values = document.values
+            guard values["removed"] != .bool(true) else { continue }
+            let keys = ProjectSync.matchKeys(values)
+            guard !keys.isEmpty,
+                  let local = projects.first(where: { !keys.isDisjoint(with: ProjectSync.matchKeys(localValues($0, sync))) })
+            else { continue }
+            mergeProjects(local: local, remote: id, sync)
+        }
+        refreshAwayProjects()
+    }
+
+    func mergeProjects(local: Project, remote: UUID, _ sync: AccountSync) {
+        let localRef = Self.ref(local.id), remoteRef = Self.ref(remote)
+        guard var theirs = sync.state.documents[remoteRef] else { return }
+        let now = environment.now()
+        let existed = sync.state.documents[localRef] != nil
+        var mine = sync.state.documents[localRef] ?? SyncDocument()
+        mine.set(localValues(local, sync), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
+        if ProjectSync.keeps(remote, over: local.id) {
+            theirs.set(ProjectSync.fold(mine.values, into: theirs.values), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
+            sync.state.documents[remoteRef] = theirs
+            sync.state.pending.insert(remoteRef)
+            if existed {
+                mine.set(["removed": true, "merged": .string(remoteRef)], clock: &sync.clock, now: now)
+                sync.state.documents[localRef] = mine
+                sync.state.pending.insert(localRef)
+            } else {
+                sync.state.documents[localRef] = nil
+            }
+            adoptProject(local, into: remote, sync)
+        } else {
+            mine.set(ProjectSync.fold(theirs.values, into: mine.values), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
+            sync.state.documents[localRef] = mine
+            theirs.set(["removed": true, "merged": .string(localRef)], clock: &sync.clock, now: now)
+            sync.state.documents[remoteRef] = theirs
+            sync.state.pending.formUnion([localRef, remoteRef])
+            applyDocument(localRef, sync)
+        }
+    }
+
+    /// El proyecto de acá pasa a ser el de la cuenta en el que se juntó (otro id, y sus ramas con los
+    /// ids de las de allá). Lo que corre sigue corriendo.
+    func adoptProject(_ local: Project, into target: UUID, _ sync: AccountSync) {
+        guard let document = sync.state.documents[Self.ref(target)] else { return }
+        guard project(target) == nil else {
+            // Ya está acá con ese id (dos carpetas del mismo repo): queda ese, y este se quita.
+            dropSyncedProject(local.id, sync)
+            return
+        }
+        let adopted = ProjectSync.adopt(local, into: target, target: document.values, home: environment.home.path, device: sync.device)
+        rekeyProject(from: local, to: adopted)
+        sync.state.known[Self.ref(local.id)] = nil
+        sync.state.local.remove(Self.ref(local.id))
+        sync.state.local.insert(Self.ref(target))
+        applyDocument(Self.ref(target), sync)
+    }
+
+    /// Cambia los ids de un proyecto (y de sus ramas y comandos) en todo lo que el store guarda por id.
+    func rekeyProject(from old: Project, to new: Project) {
+        guard let index = projects.firstIndex(where: { $0.id == old.id }) else { return }
+        var ids: [UUID: UUID] = [old.id: new.id]
+        for (a, b) in zip(old.branches, new.branches) where a.id != b.id { ids[a.id] = b.id }
+        var commands: [UUID: UUID] = [:]
+        for (a, b) in zip(old.commands, new.commands) where a.id != b.id { commands[a.id] = b.id }
+        projects[index] = new
+        func map(_ item: SidebarItem?) -> SidebarItem? {
+            switch item {
+            case .project(let id)?: return .project(ids[id] ?? id)
+            case .branch(let id)?: return .branch(ids[id] ?? id)
+            default: return item
+            }
+        }
+        if let item = map(selection), item != selection { selection = item }
+        expanded = Set(expanded.map { ids[$0] ?? $0 })
+        if let last = lastSessionByProject.removeValue(forKey: old.id) { lastSessionByProject[new.id] = last }
+        if let head = mainHeads.removeValue(forKey: old.id) { mainHeads[new.id] = head }
+        if confirmedHeads.remove(old.id) != nil { confirmedHeads.insert(new.id) }
+        repositoryBranches[old.id] = nil
+        for run in commandRuns {
+            if let id = ids[run.projectId] { run.projectId = id }
+            if let id = ids[run.branchId] { run.branchId = id }
+            if let id = commands[run.commandId] { run.commandId = id }
+        }
+        preparationRuns = Dictionary(uniqueKeysWithValues: preparationRuns.map { (ids[$0.key] ?? $0.key, $0.value) })
+        remoteOperations = Dictionary(uniqueKeysWithValues: remoteOperations.map { (ids[$0.key] ?? $0.key, $0.value) })
+        gitGeneration += 1
+        scheduleSave()
+        refreshGit()
+    }
+
+    /// Pone la versión nueva de un proyecto: lo que se quitó en otra computadora se corta acá y lo nuevo
+    /// queda listo para abrir.
+    func replaceSyncedProject(_ old: Project, with new: Project) {
+        guard old != new else { return }
+        let sessions = Set(new.allSessions.map(\.id))
+        let goneSessions = old.allSessions.map(\.id).filter { !sessions.contains($0) }
+        let branches = Set(new.branches.map(\.id))
+        let goneBranches = Set(old.branches.map(\.id).filter { !branches.contains($0) })
+        terminate(goneSessions)
+        for id in goneSessions { history.delete(id) }
+        stopRuns { goneBranches.contains($0.branchId) }
+        for id in goneBranches { preparationRuns[id] = nil }
+        discardRemoteOperations { goneBranches.contains($0) }
+        for session in new.allSessions where runtimes[session.id] == nil {
+            runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
+        }
+        projects.updateProject(new.id) { $0 = new }
+        switch selection {
+        case .session(let id)? where goneSessions.contains(id): select(.project(new.id))
+        case .branch(let id)? where goneBranches.contains(id): select(.project(new.id))
+        default: break
+        }
+        expanded.subtract(goneBranches)
+        if old.branches.map(\.id) != new.branches.map(\.id) || old.branches.map(\.worktreePath) != new.branches.map(\.worktreePath) {
+            gitGeneration += 1
+            refreshGit()
+        }
+        scheduleSave()
+    }
+
+    /// Se quitó en otra computadora.
+    func dropSyncedProject(_ id: UUID, _ sync: AccountSync) {
+        sync.state.known[Self.ref(id)] = nil
+        sync.state.local.remove(Self.ref(id))
+        guard let index = projects.firstIndex(where: { $0.id == id }), !projects[index].isScratch else { return }
+        let project = projects[index]
+        terminate(project.allSessions.map(\.id))
+        stopRuns { $0.projectId == id }
+        let branchIds = Set(project.branches.map(\.id))
+        discardRemoteOperations { branchIds.contains($0) }
+        let selectionWasInside = projects.contains(selection, inProject: id)
+        projects.remove(at: index)
+        if selectionWasInside { select(nil) }
+        scheduleSave()
+    }
+
+    // MARK: - Subir
+
+    /// Anota en el documento lo que cambió acá en un proyecto. Lo que había acá y ya no está se quitó
+    /// acá: se marca para que se quite en todas.
+    func captureProject(_ project: Project, _ sync: AccountSync, now: Date) {
+        let ref = Self.ref(project.id)
+        var document = sync.state.documents[ref] ?? SyncDocument()
+        let values = localValues(project, sync)
+        let live = ProjectSync.entities(in: values)
+        let gone = (sync.state.known[ref] ?? []).subtracting(live)
+        if document.set(values.merging(ProjectSync.removals(gone)) { $1 }, clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
+            || sync.state.documents[ref] == nil {
+            sync.state.pending.insert(ref)
+        }
+        sync.state.documents[ref] = document
+        sync.state.known[ref] = live
+    }
+
+    func pushProjects(_ sync: AccountSync) async throws {
+        let now = environment.now()
+        for project in projects { captureProject(project, sync, now: now) }
+        // Los proyectos que quitaste acá se quitan en todas.
+        let here = Set(projects.map { Self.ref($0.id) })
+        for ref in sync.state.local.subtracting(here) {
+            guard var document = sync.state.documents[ref], document.values["removed"] != .bool(true) else { continue }
+            document.set(["removed": true], clock: &sync.clock, now: now)
+            sync.state.documents[ref] = document
+            sync.state.known[ref] = nil
+            sync.state.pending.insert(ref)
+        }
+        sync.state.local = here
+        // Primero los que quedan, después los que se quitaron o se juntaron en otro: así nunca llega
+        // «se juntó en X» antes que X.
+        let order = sync.state.pending.sorted { a, b in
+            let removed = { (ref: String) in sync.state.documents[ref]?.values["removed"] == .bool(true) }
+            return (removed(a) ? 1 : 0, a) < (removed(b) ? 1 : 0, b)
+        }
+        for ref in order {
+            guard var document = sync.state.documents[ref] else {
+                sync.state.pending.remove(ref)
+                continue
+            }
+            // Si llegó algo de otra computadora que no se pudo bajar, primero hay que bajarlo y juntarlo
+            // (en la próxima pasada).
+            if let entry = await sync.objects.entry(.project, ref), entry.have != entry.seen { continue }
+            document.compact(now: now)
+            sync.state.documents[ref] = document
+            try await sync.objects.replace(.project, ref, content: try document.encoded())
+            sync.state.pending.remove(ref)
+        }
+    }
+
+    // MARK: - Proyectos que no están acá
+
+    func refreshAwayProjects() {
+        guard let sync = accountSync else {
+            if !awayProjects.isEmpty { awayProjects = [] }
+            return
+        }
+        let home = environment.home.path
+        let away = sync.state.documents.compactMap { ref, document -> AwayProject? in
+            guard let id = UUID(uuidString: ref), project(id) == nil, !sync.state.hidden.contains(ref) else { return nil }
+            let values = document.values
+            guard values["removed"] != .bool(true), values["scratch"] != .bool(true), let name = values["name"]?.string else { return nil }
+            let sessions = ProjectSync.entities(in: values).filter { $0.hasPrefix("session/") }.count
+            return AwayProject(id: id, name: name, color: values["color"]?.string.flatMap(TintColor.init(rawValue:)),
+                               remote: values["remotes"]?.stringArray?.first,
+                               folder: ProjectSync.absolute(values["folder"]?.string ?? "~/\(name)", home: home), sessions: sessions)
+        }
+        .sorted { ($0.name.localizedLowercase, $0.id.uuidString) < ($1.name.localizedLowercase, $1.id.uuidString) }
+        if away != awayProjects { awayProjects = away }
+    }
+
+    /// «Ocultar en esta computadora»: deja de aparecer acá, pero sigue en las otras.
+    public func hideAwayProject(_ id: UUID) {
+        guard let sync = accountSync else { return }
+        sync.state.hidden.insert(Self.ref(id))
+        sync.save()
+        refreshAwayProjects()
+    }
+
+    /// «Ya lo tengo…»: el proyecto de la cuenta pasa a estar acá, en esa carpeta.
+    public func linkAwayProject(_ id: UUID, at path: String) async {
+        guard let sync = accountSync, let document = sync.state.documents[Self.ref(id)] else { return }
+        let git = self.git
+        let found = await Task.detached { MainRepoResolver.inspect(path, git: git) }.value
+        let folder = found?.repo ?? path
+        if let existing = projects.first(where: { samePath($0.path, folder) }) {
+            // Ya estaba acá con otro id: se junta.
+            mergeProjects(local: existing, remote: id, sync)
+            refreshAwayProjects()
+            sync.state.pending.insert(Self.ref(id))
+            await syncNow()
+            return
+        }
+        let blank = Project(id: id, name: document.values["name"]?.string ?? URL(fileURLWithPath: folder).lastPathComponent,
+                            path: folder, branches: found?.initialBranch.map { [Branch(name: $0, mode: .main)] } ?? [])
+        guard var project = ProjectSync.apply(document.values, to: nil, id: id, path: folder, home: environment.home.path,
+                                              device: sync.device) else { return }
+        // La rama de la carpeta principal, si en la cuenta no estaba.
+        for branch in blank.branches where !project.branches.contains(where: { $0.mode == .main && $0.name == branch.name }) {
+            project.branches.insert(branch, at: 0)
+        }
+        projects.insertRepo(project)
+        for session in project.allSessions where runtimes[session.id] == nil {
+            runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
+        }
+        if let head = found?.head { mainHeads[id] = head }
+        expanded.formUnion([id] + project.branches.map(\.id))
+        sync.state.local.insert(Self.ref(id))
+        sync.state.known[Self.ref(id)] = ProjectSync.entities(in: localValues(project, sync))
+        sync.state.hidden.remove(Self.ref(id))
+        gitGeneration += 1
+        refreshAwayProjects()
+        scheduleSave()
+        select(.project(id))
+        if let worktrees = found?.worktrees { syncWorktrees(id, worktrees) }
+        refreshGit()
+    }
+
+    /// «Clonar»: en la misma carpeta relativa a tu carpeta personal que en la otra computadora.
+    public func cloneAwayProject(_ id: UUID) async {
+        guard let away = awayProjects.first(where: { $0.id == id }), let remote = away.remote, !cloningAway.contains(id) else { return }
+        let folder = away.folder
+        if FileManager.default.fileExists(atPath: folder) {
+            alert = AppAlert(title: "Ya hay una carpeta ahí",
+                             message: "\(folder)\n\nSi es este proyecto, usá «Ya lo tengo…» y elegila.")
+            return
+        }
+        cloningAway.insert(id)
+        defer { cloningAway.remove(id) }
+        let parent = (folder as NSString).deletingLastPathComponent
+        let result = await Task.detached { () -> CommandResult in
+            try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+            return GitCLI().run(["clone", remote, folder], in: parent, timeout: 1800, network: true)
+        }.value
+        guard result.ok else {
+            alert = AppAlert(title: "No pude clonar «\(away.name)»", message: result.errorMessage)
+            return
+        }
+        await linkAwayProject(id, at: folder)
+    }
+
+    // MARK: - Por dentro
+
+    static func ref(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+    func localValues(_ project: Project, _ sync: AccountSync) -> [String: JSONValue] {
+        ProjectSync.values(of: project, remotes: sync.remotes[project.path] ?? [], home: environment.home.path, device: sync.device)
+    }
+
+    /// Lee de git los remotos de los proyectos que todavía no tienen.
+    func loadRemotes(_ sync: AccountSync) async {
+        let missing = repoProjects.map(\.path).filter { sync.remotes[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let found = await Task.detached { Dictionary(uniqueKeysWithValues: missing.map { ($0, GitCLI().remoteURLs(in: $0)) }) }.value
+        sync.remotes.merge(found) { $1 }
+    }
+
+    /// Antes de aplicar cambios de otra computadora se guarda una copia del estado (una por hora como
+    /// mucho; quedan las últimas 10).
+    func backUpState(_ sync: AccountSync) {
+        let now = environment.now()
+        if let last = sync.state.lastBackup, now.timeIntervalSince(last) < 3600 { return }
+        saveNow()
+        let folder = environment.paths.backupsDir
+        let source = environment.paths.stateFile
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let target = folder.appendingPathComponent("state-\(formatter.string(from: now)).json")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.copyItem(at: source, to: target)
+            sync.state.lastBackup = now
+            let copies = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+                .filter { $0.hasPrefix("state-") && $0.hasSuffix(".json") }.sorted()
+            for name in copies.dropLast(10) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        } catch {
+            // Sin copia no se frena la sincronización: el estado sigue guardándose como siempre.
+        }
+    }
+}

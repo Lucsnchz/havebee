@@ -34,7 +34,9 @@ public final class AccountModel {
         public let lastSeen: Date?
     }
 
-    public private(set) var phase: Phase = .loading
+    public private(set) var phase: Phase = .loading {
+        didSet { if phase != oldValue { onPhaseChange?(phase) } }
+    }
     public private(set) var info: AccountInfo?
     public private(set) var devices: [Device] = []
     public private(set) var invites: [PairingInvite] = []
@@ -47,6 +49,8 @@ public final class AccountModel {
     public var notice: String?
 
     @ObservationIgnored let environment: AccountEnvironment
+    /// El store arranca y para la sincronización con esto.
+    @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
     @ObservationIgnored private(set) var credentials: AccountCredentials?
     @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
@@ -92,6 +96,30 @@ public final class AccountModel {
 
     var api: AccountAPI {
         AccountAPI(server: credentials?.server ?? environment.server, token: credentials?.token, transport: environment.transport)
+    }
+
+    /// Lo que necesita la sincronización, con la cuenta lista.
+    struct SyncContext {
+        let api: AccountAPI
+        let key: AccountKey
+        let accountId: UUID
+        /// El id de esta computadora en la cuenta, como lo guardan los proyectos.
+        let device: String
+    }
+
+    var syncContext: SyncContext? {
+        guard phase == .ready, let credentials, let key = credentials.accountKey else { return nil }
+        return SyncContext(api: api, key: key, accountId: credentials.accountId, device: credentials.deviceId.uuidString.lowercased())
+    }
+
+    /// El nombre de otra computadora de la cuenta (por el id que guardan las sesiones).
+    public func deviceName(for id: String) -> String {
+        devices.first { $0.id.uuidString.lowercased() == id }?.name ?? "otra computadora"
+    }
+
+    /// Un error de la sincronización: si sacaron esta computadora, vuelve a empezar.
+    func syncFailed(_ failure: Error) {
+        if case AccountAPIError.signedOut = failure { handle(failure) }
     }
 
     // MARK: - Entrar
