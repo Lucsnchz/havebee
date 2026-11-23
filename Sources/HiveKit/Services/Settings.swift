@@ -35,12 +35,15 @@ public struct AppSettings: Equatable, Sendable {
 public struct SettingsView: View {
     private let dataFolder: URL
     private let agents: AgentStorage?
+    private let account: AccountModel?
 
     /// - Parameter agents: dónde guardan su configuración los agentes, para revisarla (por ejemplo, el
     ///   notify de Codex). Sin él no se revisa nada.
-    public init(dataFolder: URL, agents: AgentStorage? = nil) {
+    /// - Parameter account: la cuenta de Havebee. La pestaña aparece solo si su servidor está disponible.
+    public init(dataFolder: URL, agents: AgentStorage? = nil, account: AccountModel? = nil) {
         self.dataFolder = dataFolder
         self.agents = agents
+        self.account = account
     }
 
     public var body: some View {
@@ -51,6 +54,10 @@ public struct SettingsView: View {
                 .tabItem { Label("Terminal", systemImage: "terminal") }
             SettingsNotificationsPane()
                 .tabItem { Label("Avisos", systemImage: "bell.badge") }
+            if let account, account.environment.isAvailable {
+                SettingsAccountPane(account: account)
+                    .tabItem { Label("Cuenta", systemImage: "person.crop.circle") }
+            }
         }
         .frame(width: 540)
     }
@@ -327,7 +334,7 @@ struct SettingsNotificationsPane: View {
 }
 
 /// Nota al pie de una sección de Ajustes.
-private struct SettingsFooter: View {
+struct SettingsFooter: View {
     let text: String
 
     init(_ text: String) { self.text = text }

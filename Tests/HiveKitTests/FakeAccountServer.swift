@@ -41,6 +41,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     private(set) var mailbox: [String: String] = [:]
     var offline = false
     var now = Date(timeIntervalSince1970: 1_800_000_000)
+    func setNow(_ date: Date) { lock.withLock { now = date } }
 
     func code(for email: String) -> String? { lock.withLock { mailbox[email.lowercased()] } }
     func device(_ id: UUID) -> Device? { lock.withLock { devices[id] } }
@@ -172,7 +173,8 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             let list = devices.values.filter { $0.accountId == account.id }.sorted { $0.createdAt < $1.createdAt }
             return (200, ["devices": list.map { device -> [String: Any] in
                 ["id": device.id.uuidString.lowercased(), "label": device.label?.base64EncodedString() as Any? ?? NSNull(),
-                 "approved": device.approved, "current": device.id == me.id, "created_at": iso(device.createdAt), "last_seen_at": NSNull()]
+                 "approved": device.approved, "current": device.id == me.id, "created_at": iso(device.createdAt),
+                 "last_seen_at": device.approved ? iso(now) : NSNull()]
             }])
         case ("PUT", "devices/me"):
             me.label = Data(base64Encoded: json["label"]!)

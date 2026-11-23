@@ -60,6 +60,8 @@ public struct AppEnvironment {
     public var directories: DirectoryWatching
     /// «Seguir en otra Mac»: la carpeta sincronizada y quién es esta Mac.
     public var handoff: HandoffEnvironment
+    /// La cuenta de Havebee: el servidor y el llavero.
+    public var account: AccountEnvironment
 
     public init(paths: HivePaths, git: GitClient, agents: AgentStorage, notifier: SessionNotifying, processes: ProcessStarting,
                 settings: @escaping () -> AppSettings, inheritedEnvironment: [String: String], home: URL, loginShell: String,
@@ -67,7 +69,8 @@ public struct AppEnvironment {
                 logos: @escaping @Sendable (String) -> [String], isAppActive: @escaping () -> Bool, setDockBadge: @escaping (String?) -> Void,
                 now: @escaping () -> Date, saveDelay: TimeInterval, stopGrace: TimeInterval = 3,
                 launchesInBackground: Bool = true, calendar: Calendar = .autoupdatingCurrent,
-                directories: DirectoryWatching = UnwatchedDirectories(), handoff: HandoffEnvironment = .disabled) {
+                directories: DirectoryWatching = UnwatchedDirectories(), handoff: HandoffEnvironment = .disabled,
+                account: AccountEnvironment = .disabled) {
         self.paths = paths
         self.git = git
         self.agents = agents
@@ -90,6 +93,7 @@ public struct AppEnvironment {
         self.calendar = calendar
         self.directories = directories
         self.handoff = handoff
+        self.account = account
     }
 
     public static func live() -> AppEnvironment {
@@ -98,6 +102,7 @@ public struct AppEnvironment {
             // NSImage es seguro de usar fuera del hilo principal para leer archivos.
             isUsableLogo(path)
         })
+        let handoff = HandoffEnvironment.live(home: FileManager.default.homeDirectoryForCurrentUser)
         return AppEnvironment(
             paths: .live(environment: env),
             git: GitCLI(),
@@ -119,6 +124,7 @@ public struct AppEnvironment {
             stopGrace: 3,
             launchesInBackground: true,
             directories: FSEventsDirectoryWatcher(),
-            handoff: .live(home: FileManager.default.homeDirectoryForCurrentUser))
+            handoff: handoff,
+            account: .live(deviceName: handoff.machine.name, environment: env))
     }
 }

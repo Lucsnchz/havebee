@@ -95,6 +95,8 @@ public final class AppStore {
     public var handoffSheet: HandoffSheet?
     public internal(set) var incomingHandoffs: [HandoffPackage] = []
     public internal(set) var handoffProgress: HandoffProgress?
+    /// La cuenta de Havebee en esta computadora.
+    public let account: AccountModel
     /// Paquetes que dejaste para después en esta ejecución («Ahora no»).
     @ObservationIgnored var dismissedHandoffs: Set<UUID> = []
     @ObservationIgnored var lastHandoffScan = Date.distantPast
@@ -157,6 +159,7 @@ public final class AppStore {
     /// Carga el estado guardado. No arranca nada: eso lo hace `start()`.
     public init(environment: AppEnvironment) {
         self.environment = environment
+        account = AccountModel(environment: environment.account)
         stateStore = StateStore(file: environment.paths.stateFile)
         history = HistoryStore(directory: environment.paths.historyDir)
         loginPATH = environment.cachedLoginPATH

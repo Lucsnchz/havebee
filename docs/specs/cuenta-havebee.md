@@ -3,7 +3,15 @@
 Estado: **aprobado** (22/11/2026).
 - **C1 hecho:** el protocolo está en `docs/protocolo-cuenta.md`.
 - **C2 hecho en local:** está en `~/Developer/havebee-api`, con 43 tests, y todavía no se publicó.
-- **Sigue C3**, la puesta en marcha.
+- **C4 hecho:** la pestaña **Ajustes › Cuenta**. La lógica se probó contra un servidor falso y el cliente, contra el de verdad en local.
+- **Siguen C5** (sincronización) **y C3** (puesta en marcha).
+
+Cómo quedó C4:
+- **Escondida hasta publicar.** La pestaña aparece solo si hay un servidor de prueba (`HAVEBEE_API_URL` o `defaults write <app> accountServer http://127.0.0.1:8765`). Solo acepta https, o http a la misma computadora. Se muestra a todos en C7.
+- **La clave**, el token y el pedido de aprobación van en el llavero de inicio de sesión de la Mac, que no se sincroniza con iCloud.
+- **Aprobar otra computadora.** El pedido aparece en Ajustes › Cuenta de la que ya está en la cuenta. La nueva te dice que la abras ahí. El aviso fuera de Ajustes llega con C5.
+- **El nombre de la nueva.** Hasta que la aprueban figura como «Computadora nueva», porque sin la clave no puede cifrar su nombre. Al aprobarla pone el suyo.
+- **El kit.** Si cerrás la ventana sin escribir el grupo que se pide, queda el aviso «Todavía no guardaste tu kit» con el botón para crear uno nuevo.
 
 Detalles de seguridad que se sumaron al programarlo:
 - **Escribir:** solo las computadoras que mostraron la prueba de la clave (`docs/protocolo-cuenta.md`, sección 3).

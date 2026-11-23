@@ -45,10 +45,31 @@ public enum RecoveryKit {
         return key
     }
 
+    /// Cuántos grupos de 4 tiene el código.
+    public static let groupCount = 7
+
+    /// Si `text` es el grupo `index` (desde 1) del código: para comprobar que lo guardaste. Acepta
+    /// minúsculas y las letras que se confunden (O por 0, I y L por 1).
+    public static func matches(_ text: String, group index: Int, of code: String) -> Bool {
+        let groups = Crockford32.normalized(code).chunked(4)
+        guard groups.indices.contains(index - 1) else { return false }
+        return Crockford32.normalized(text) == groups[index - 1]
+    }
+
     /// 10 bits del SHA-256 del secreto, en 2 caracteres.
     static func check(_ secret: Data) -> String {
         let hash = [UInt8](SHA256.hash(data: Data("havebee/v1/recovery-check".utf8) + secret))
         let bits = Int(hash[0]) << 2 | Int(hash[1]) >> 6
         return String(decoding: [Crockford32.alphabet[bits >> 5], Crockford32.alphabet[bits & 31]], as: UTF8.self)
+    }
+}
+
+private extension String {
+    /// En pedazos de `size` caracteres.
+    func chunked(_ size: Int) -> [String] {
+        stride(from: 0, to: count, by: size).map { start in
+            let from = index(startIndex, offsetBy: start)
+            return String(self[from..<(index(from, offsetBy: size, limitedBy: endIndex) ?? endIndex)])
+        }
     }
 }

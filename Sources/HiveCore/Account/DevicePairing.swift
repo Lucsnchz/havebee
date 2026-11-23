@@ -29,7 +29,7 @@ public enum DevicePairing {
     }
 
     /// Lo que la nueva guarda mientras espera. Nunca sale de ella.
-    public struct Pending: Sendable {
+    public struct Pending: Codable, Equatable, Sendable {
         public let accountId: UUID
         public let request: Request
         public let privateKey: Data

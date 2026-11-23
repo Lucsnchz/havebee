@@ -30,7 +30,7 @@ public struct HiveApplication: App {
         }
 
         Settings {
-            SettingsView(dataFolder: store.environment.paths.root, agents: store.environment.agents)
+            SettingsView(dataFolder: store.environment.paths.root, agents: store.environment.agents, account: store.account)
                 .preferredColorScheme(appearance.colorScheme)
                 .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.native }
         }
