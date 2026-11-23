@@ -37,6 +37,11 @@ El código está en `Sources/HiveCore/Account/`. El spec de la función es `docs
 - **Qué es.** La clave de la cuenta (`AK`) son 32 bytes al azar del generador del sistema. Se crea en la primera computadora.
 - **Dónde está.** Solo en las computadoras de la cuenta: en el Llavero de macOS, o en el almacén de credenciales en Windows, sin sincronizar.
 - **Cuándo sale de una computadora.** Solo cifrada: para otra computadora (sección 6) o con el kit de recuperación (sección 7).
+- **Prueba para el servidor.** Sale de `AK` así: `prueba = HKDF-SHA256(IKM = AK, sal = vacía, info = "havebee/v1/server-proof", 32)`.
+  - El servidor guarda solo `SHA-256(prueba)`.
+  - Una computadora que entra manda la prueba una vez. Si coincide, el servidor la deja leer y escribir.
+  - Así alguien que solo tiene acceso a tu mail puede entrar a la cuenta, pero no puede borrar ni pisar nada.
+  - La prueba no sirve para abrir nada.
 
 ## 4. Paquete cifrado
 
@@ -51,6 +56,7 @@ Todo lo que se cifra con una clave simétrica usa este formato:
 | Parte de un objeto | `0x01` | `havebee/v1/part` | `AK` | `id del objeto (16) ‖ generación (u64) ‖ número de parte (u64)` |
 | Head de un objeto | `0x02` | `havebee/v1/head` | `AK` | `id del objeto (16)` |
 | Kit de recuperación | `0x03` | `havebee/v1/recovery` | secreto del kit (16) | `id de la cuenta (16)` |
+| Nombre de una computadora | `0x04` | `havebee/v1/device` | `AK` | `id de la computadora (16)` |
 
 **Para cifrar:**
 1. Se sacan 32 bytes al azar para la sal y 12 para el nonce.
@@ -184,6 +190,7 @@ MAC(etiqueta, campos…) = HMAC-SHA256(K, "havebee/v1/pair-" ‖ etiqueta ‖ (u
   - los ids, las cantidades, los tamaños y las fechas de los objetos;
   - la IP de cada pedido mientras lo atiende.
 - **Tamaños.** El tamaño cifrado deja ver más o menos cuánto pesa cada cosa.
+- **Subidas grandes.** La app marca las subidas grandes, que son las conversaciones y el código. Así, si el disco se llena, el servidor frena primero esas. Por eso el servidor sabe qué objetos son conversaciones o código, aunque no puede leerlos.
 - **La primera lectura.** La primera vez que una computadora lee un objeto, no tiene un `last` para comparar. Si el servidor le diera una versión vieja, no lo notaría hasta ver una más nueva.
 - **Un dispositivo que se saca.** Sigue conociendo `AK`. Sacarlo le corta el acceso al servidor, pero lo que ya tenía en su disco queda ahí. Cambiar `AK` y volver a cifrar todo queda para una versión futura.
 
@@ -242,7 +249,22 @@ código = G20R-50W4-GP38-F249-HA5R-S3CE-HWPM
 kit    = 48420103909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbc379ab076e54a3fa077a93960dcd7302f8f7b5c77926659e7ef55a89f9c22bebda940c33a3e54f4e6b925437da02efbc
 ```
 
-### 9.4 Sumar una computadora
+### 9.4 Prueba para el servidor y nombre de una computadora
+
+**Entrada:**
+- nombre `Mac de prueba`;
+- id de la computadora = el id de la cuenta;
+- azar desde `0xd0`.
+
+**Resultado:**
+
+```
+prueba         = f1b1c7a3b5ac4707ccba60d2913e2d4f2f461fdcb10eecb5c8e659c21b25040b
+SHA-256(prueba) = 4246f9b82eaa6e76ec0403c6670c6a0833f167797d997d360e98fc327297faff
+nombre         = 48420104d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbc429dc0434b45357d6bf295644b43026eb0b68c94d02ed9d45a9f57a0a
+```
+
+### 9.5 Sumar una computadora
 
 **Entrada:**
 - clave privada X25519 de la nueva = `a0a1…bf`;

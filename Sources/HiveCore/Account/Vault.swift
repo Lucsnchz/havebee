@@ -15,7 +15,33 @@ public struct AccountKey: Sendable, Equatable {
 
     public static func generate() -> AccountKey { AccountKey(bytes: Vault.random(32))! }
 
+    /// La prueba de que esta computadora tiene la clave de la cuenta, sin mostrarla. El servidor guarda solo
+    /// su SHA-256 (`serverProofHash`) y deja escribir únicamente a las computadoras que la mandan. No abre nada.
+    public var serverProof: Data {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: symmetric, salt: Data(), info: Data("havebee/v1/server-proof".utf8),
+                               outputByteCount: 32).withUnsafeBytes { Data($0) }
+    }
+
+    public var serverProofHash: Data { Data(SHA256.hash(data: serverProof)) }
+
     var symmetric: SymmetricKey { SymmetricKey(data: bytes) }
+}
+
+/// El nombre de cada computadora («Mac de la oficina»), cifrado: el servidor lo guarda sin poder leerlo.
+public enum DeviceLabel {
+    public static func seal(_ name: String, device: UUID, key: AccountKey) throws -> Data {
+        try seal(name, device: device, key: key, random: Vault.random)
+    }
+
+    static func seal(_ name: String, device: UUID, key: AccountKey, random: (Int) -> Data) throws -> Data {
+        try Vault.seal(Data(name.utf8), kind: .device, secret: key.symmetric, context: Vault.bytes(device), random: random)
+    }
+
+    public static func open(_ blob: Data, device: UUID, key: AccountKey) throws -> String {
+        let data = try Vault.open(blob, kind: .device, secret: key.symmetric, context: Vault.bytes(device))
+        guard let name = String(data: data, encoding: .utf8) else { throw VaultError.malformed }
+        return name
+    }
 }
 
 /// Por qué no se pudo abrir algo de la cuenta. Ninguno dice nada del contenido.
@@ -50,13 +76,14 @@ enum Vault {
     static let headerSize = 4 + saltSize + nonceSize
 
     enum Kind: UInt8 {
-        case part = 1, head = 2, recovery = 3
+        case part = 1, head = 2, recovery = 3, device = 4
 
         var info: Data {
             switch self {
             case .part: Data("havebee/v1/part".utf8)
             case .head: Data("havebee/v1/head".utf8)
             case .recovery: Data("havebee/v1/recovery".utf8)
+            case .device: Data("havebee/v1/device".utf8)
             }
         }
     }

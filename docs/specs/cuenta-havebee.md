@@ -1,6 +1,13 @@
 # Spec: Cuenta de Havebee, con todo cifrado
 
-Estado: **aprobado** (22/11/2026). C1 hecho: el protocolo está en `docs/protocolo-cuenta.md`. Sigue C2.
+Estado: **aprobado** (22/11/2026).
+- **C1 hecho:** el protocolo está en `docs/protocolo-cuenta.md`.
+- **C2 hecho en local:** está en `~/Developer/havebee-api`, con 43 tests, y todavía no se publicó.
+- **Sigue C3**, la puesta en marcha.
+
+Detalles de seguridad que se sumaron al programarlo:
+- **Escribir:** solo las computadoras que mostraron la prueba de la clave (`docs/protocolo-cuenta.md`, sección 3).
+- **Borrar la cuenta:** pide un código del mail. Si lo pide una computadora no aprobada, se borra a las 72 horas y se puede cancelar desde una aprobada.
 
 Reemplaza la pieza B de `tus-dispositivos.md` y el camino por iCloud de la pieza A.
 
