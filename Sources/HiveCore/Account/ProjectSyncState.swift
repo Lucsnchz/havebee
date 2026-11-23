@@ -30,6 +30,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     /// Las sesiones que pediste acá («Seguir acá», «Seguir igual») y cuándo: solo esas se instalan cuando
     /// llegan. Una sesión que nadie pidió no se instala, aunque la cuenta diga que ahora es de acá.
     public var requested: [String: Date]?
+    /// Las otras computadoras aprobadas que ya conocía esta: si aparece una nueva, se avisa. Nil: todavía no
+    /// se miró (la primera vez no se avisa de las que ya estaban).
+    public var knownComputers: Set<String>?
     /// Los paquetes que subió esta computadora: si nadie los instala, se borran a los 7 días.
     public var transfers: [String: Date]?
     /// Al salir de la cuenta se quitaron las sesiones de otras computadoras: al volver a entrar, los

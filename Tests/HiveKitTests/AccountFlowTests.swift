@@ -22,7 +22,8 @@ struct AccountFlowTests {
         let created = try await AccountFlows.createKey(api: api, accountId: login.accountId)
         let info = try await api.account()
         #expect(info.hasKey && info.approved && info.email == email)
-        let wrap = try await api.recoveryWrap()
+        let secret = try #require(RecoveryKit.secret(from: created.recoveryCode))
+        let wrap = try await api.recover(proof: RecoveryKit.proof(secret: secret, accountId: login.accountId))
         #expect(!wrap.contains(created.key.bytes))
         #expect(try RecoveryKit.unwrap(wrap, code: created.recoveryCode, accountId: login.accountId) == created.key)
     }
@@ -79,9 +80,12 @@ struct AccountFlowTests {
         let (first, login) = try await signIn()
         let created = try await AccountFlows.createKey(api: first, accountId: login.accountId)
         let code = try await AccountFlows.newRecoveryKit(api: first, accountId: login.accountId, key: created.key)
-        let wrap = try await first.recoveryWrap()
-        #expect(try RecoveryKit.unwrap(wrap, code: code, accountId: login.accountId) == created.key)
-        #expect(throws: VaultError.wrongCode) { try RecoveryKit.unwrap(wrap, code: created.recoveryCode, accountId: login.accountId) }
+        let (second, secondLogin) = try await signIn()
+        await #expect(throws: VaultError.wrongCode) {
+            try await AccountFlows.recover(api: second, accountId: secondLogin.accountId, code: created.recoveryCode)
+        }
+        #expect(try await second.account().approved == false)
+        #expect(try await AccountFlows.recover(api: second, accountId: secondLogin.accountId, code: code) == created.key)
     }
 
     @Test("Los nombres de las computadoras viajan cifrados")

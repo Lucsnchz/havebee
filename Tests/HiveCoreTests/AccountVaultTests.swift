@@ -317,10 +317,12 @@ struct AccountVectorTests {
         #expect(try RecoveryKit.unwrap(Vault.unhex(Vectors.recoveryWrap)!, code: Vectors.recoveryCode, accountId: Self.accountId) == Self.key)
     }
 
-    @Test("Prueba de la clave para el servidor y nombre cifrado de una computadora")
+    @Test("Prueba del kit para el servidor y nombre cifrado de una computadora")
     func proofAndLabel() throws {
-        #expect(Vault.hex(Self.key.serverProof) == Vectors.serverProof)
-        #expect(Vault.hex(Self.key.serverProofHash) == Vectors.serverProofHash)
+        let secret = bytes(0x80...0x8F)
+        #expect(Vault.hex(RecoveryKit.proof(secret: secret, accountId: Self.accountId)) == Vectors.recoveryProof)
+        #expect(Vault.hex(RecoveryKit.proofHash(secret: secret, accountId: Self.accountId)) == Vectors.recoveryProofHash)
+        #expect(RecoveryKit.proof(secret: secret, accountId: Self.object) != RecoveryKit.proof(secret: secret, accountId: Self.accountId))
         let label = try DeviceLabel.seal("Mac de prueba", device: Self.accountId, key: Self.key, random: FixedBytes(from: 0xD0).take)
         #expect(Vault.hex(label) == Vectors.deviceLabel)
         #expect(try DeviceLabel.open(label, device: Self.accountId, key: Self.key) == "Mac de prueba")
@@ -353,8 +355,8 @@ enum Vectors {
     static let pairingRequestTag = "535112e22ea75a585ffcfc82be3c324669f83cb98572a6a73f5f93efb87ce28a"
     static let approvalEncapsulatedKey = "4d1455d06bf45e6f04e9ebfadce035c534639339fddf322a0f921f0c43997158"
     static let approvalCiphertext = "0c24ebe909951f9543baeeeeb0cdd505fdf41819efef45c5b25bc5fc346944e79ebd0cc78f19b2aa24575bb805c23ee5"
-    static let serverProof = "f1b1c7a3b5ac4707ccba60d2913e2d4f2f461fdcb10eecb5c8e659c21b25040b"
-    static let serverProofHash = "4246f9b82eaa6e76ec0403c6670c6a0833f167797d997d360e98fc327297faff"
+    static let recoveryProof = "648844df800f1fa19cbf1b4b5958827afd2dd85606aaa683d5fb7c6783959a4a"
+    static let recoveryProofHash = "882d9bc16eee2fe188f7e55378c5026271eb1652e026410fb4995ddce61a4bd8"
     static let deviceLabel = "48420104d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbc429dc0434b45357d6bf295644b43026eb0b68c94d02ed9d45a9f57a0a"
     static let approvalTag = "b2b04dbf2668f598f67d0e4156930b2663079ca108ac6a8bae3bc568879986d1"
 }
@@ -380,7 +382,8 @@ func printVectors() throws {
         ("pairingRequestTag", Vault.hex(pending.request.tag)),
         ("approvalEncapsulatedKey", Vault.hex(approval.encapsulatedKey)), ("approvalCiphertext", Vault.hex(approval.ciphertext)),
         ("approvalTag", Vault.hex(approval.tag)),
-        ("serverProof", Vault.hex(key.serverProof)), ("serverProofHash", Vault.hex(key.serverProofHash)),
+        ("recoveryProof", Vault.hex(RecoveryKit.proof(secret: secret, accountId: accountId))),
+        ("recoveryProofHash", Vault.hex(RecoveryKit.proofHash(secret: secret, accountId: accountId))),
         ("deviceLabel", Vault.hex(try DeviceLabel.seal("Mac de prueba", device: accountId, key: key, random: FixedBytes(from: 0xD0).take))),
     ]
     let text = lines.map { "    static let \($0.0) = \"\($0.1)\"" }.joined(separator: "\n")

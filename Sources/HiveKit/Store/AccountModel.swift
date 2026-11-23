@@ -32,6 +32,8 @@ public final class AccountModel {
         public let approved: Bool
         public let current: Bool
         public let lastSeen: Date?
+        /// Cómo entró: «setup», «pairing» o «kit».
+        public var via: String? = nil
     }
 
     public private(set) var phase: Phase = .loading {
@@ -267,7 +269,7 @@ public final class AccountModel {
             self.devices = devices.map { device in
                 let name = device.label.flatMap { try? DeviceLabel.open($0, device: device.id, key: key) }
                 return Device(id: device.id, name: name ?? (device.approved ? "Computadora sin nombre" : "Computadora nueva"),
-                              approved: device.approved, current: device.current, lastSeen: device.lastSeenAt)
+                              approved: device.approved, current: device.current, lastSeen: device.lastSeenAt, via: device.approvedVia)
             }
             // Esta primero; después las aprobadas por nombre y al final las que esperan.
             .sorted { a, b in

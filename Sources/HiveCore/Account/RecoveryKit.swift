@@ -35,6 +35,18 @@ public enum RecoveryKit {
         try Vault.seal(key.bytes, kind: .recovery, secret: SymmetricKey(data: secret), context: Vault.bytes(accountId), random: random)
     }
 
+    /// La prueba de que tenés el kit, para que el servidor apruebe la computadora y le dé la clave cifrada. El
+    /// servidor guarda solo su SHA-256 (`proofHash`). No abre nada.
+    public static func proof(secret: Data, accountId: UUID) -> Data {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret), salt: Data(),
+                               info: Data("havebee/v1/recovery-proof".utf8) + Vault.bytes(accountId), outputByteCount: 32)
+            .withUnsafeBytes { Data($0) }
+    }
+
+    public static func proofHash(secret: Data, accountId: UUID) -> Data {
+        Data(SHA256.hash(data: proof(secret: secret, accountId: accountId)))
+    }
+
     /// Falla con `.wrongCode` si el código está mal escrito o no es el kit de esta cuenta.
     public static func unwrap(_ blob: Data, code: String, accountId: UUID) throws -> AccountKey {
         guard let secret = secret(from: code),

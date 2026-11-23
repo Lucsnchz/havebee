@@ -225,6 +225,19 @@ extension AppStore {
                                       subtitle: "", body: "Si fuiste vos, aprobala en Ajustes › Cuenta con el código que te muestra.",
                                       kind: .info)
         }
+        // Una que entró (aprobada desde otra o con el kit): si no fuiste vos, la sacás.
+        // Con la lista ya cargada (si no, todas parecerían nuevas la próxima vez).
+        guard account.devices.contains(where: \.current) else { return }
+        let others = account.devices.filter { $0.approved && !$0.current }
+        if let known = sync.state.knownComputers {
+            for device in others where !known.contains(Self.ref(device.id)) {
+                let how = device.via == "kit" ? "entró con el kit de recuperación" : "la aprobó otra de tus computadoras"
+                let fix = device.via == "kit" ? "sacala en Ajustes › Cuenta y hacé un kit nuevo." : "sacala en Ajustes › Cuenta."
+                environment.notifier.post(sessionId: Self.accountNotificationId, title: "Entró una computadora nueva a tu cuenta",
+                                          subtitle: "", body: "«\(device.name)» \(how). Si no fuiste vos, \(fix)", kind: .info)
+            }
+        }
+        sync.state.knownComputers = Set(others.map { Self.ref($0.id) })
     }
 
     /// Los avisos de la cuenta (no de una sesión) llevan este id: tocarlos abre Ajustes › Cuenta.

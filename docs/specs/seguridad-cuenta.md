@@ -1,7 +1,8 @@
 # Spec: Arreglos de seguridad de la cuenta (antes de C3)
 
 Estado: **aprobado** (23/11/2026), con las decisiones de abajo.
-- **A1, A2 y A3 hechos.** Las revisiones están en `Handoff.validate`, `Handoff.inside` y compañía (`HandoffSafety.swift`), y se usan en el importador, que es por donde pasa todo, en iCloud y en la cuenta. Lo que pediste se guarda en `requested`, con un día de validez. Tests en `HandoffSafetyTests` y `StoreFollowTests.unrequested`. Sale de dos revisiones independientes, una del servidor (`havebee-api`) y otra de la app (`HiveCore/Account`, el instalador de sesiones y la sincronización). Los hallazgos graves están confirmados leyendo el código, y los de rutas también con una prueba.
+- **A1, A2 y A3 hechos.** Las revisiones están en `Handoff.validate`, `Handoff.inside` y compañía (`HandoffSafety.swift`), y se usan en el importador, que es por donde pasa todo, en iCloud y en la cuenta. Lo que pediste se guarda en `requested`, con un día de validez. Tests en `HandoffSafetyTests` y `StoreFollowTests.unrequested`.
+- **S1 hecho.** Se sacaron `POST /devices/activate` y la prueba de la clave; el kit da su propia prueba (`docs/protocolo-cuenta.md`, secciones 3 y 7, y el ejemplo 9.4). El aviso «Entró una computadora nueva a tu cuenta» dice si fue con el kit. Probado también contra el servidor de verdad en local, incluida una computadora sacada que vuelve a entrar con el mail y no queda aprobada. Sale de dos revisiones independientes, una del servidor (`havebee-api`) y otra de la app (`HiveCore/Account`, el instalador de sesiones y la sincronización). Los hallazgos graves están confirmados leyendo el código, y los de rutas también con una prueba.
 
 ## Qué está bien
 

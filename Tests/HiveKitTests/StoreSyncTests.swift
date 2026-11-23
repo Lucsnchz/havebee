@@ -30,6 +30,8 @@ private struct TwoComputers {
     let email: String
     /// El servidor de verdad (`HAVEBEE_API_URL`), si se pidió; si no, el falso.
     let live: URL?
+    /// El kit que se mostró al crear la cuenta en la oficina.
+    var recoveryCode = ""
 
     /// `live`: contra `havebee-api` en local (ver `StoreLiveServerTests`).
     init(live: Bool = false) async throws {
@@ -50,6 +52,7 @@ private struct TwoComputers {
         houseStore = house.makeStore()
         // La oficina crea la cuenta; casa entra y la oficina la aprueba.
         try await signIn(officeStore)
+        recoveryCode = try #require(officeStore.account.kit?.code)
         try await signIn(houseStore)
         guard case .awaitingApproval(let code, _) = houseStore.account.phase else { throw NotWaiting() }
         await officeStore.account.refresh()
@@ -759,6 +762,40 @@ struct StoreAccountSyncSettingsTests {
         c.office.advance(61)
         await c.officeStore.syncNow()
         #expect(c.office.notifier.posts.count == count)
+    }
+
+    @Test("Cuando entra una computadora nueva, las demás avisan; con el kit, lo dicen")
+    func joined() async throws {
+        let c = try await TwoComputers()
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        let before = c.office.notifier.posts.count
+        #expect(!c.office.notifier.posts.contains { $0.title == "Entró una computadora nueva a tu cuenta" }, "casa ya estaba")
+
+        _ = try await c.third(name: "MacBook")
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        let post = try #require(c.office.notifier.posts.last)
+        #expect(post.title == "Entró una computadora nueva a tu cuenta")
+        #expect(post.body == "«MacBook» la aprobó otra de tus computadoras. Si no fuiste vos, sacala en Ajustes › Cuenta.")
+        #expect(post.sessionId == AppStore.accountNotificationId)
+        let count = c.office.notifier.posts.count
+        #expect(count > before)
+
+        // Con el kit.
+        let world = TestWorld()
+        world.useAccount(c.server, name: "Mac prestada")
+        let borrowed = world.makeStore()
+        try await c.signIn(borrowed)
+        await borrowed.account.recover(with: c.recoveryCode)
+        #expect(borrowed.account.phase == .ready)
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(c.office.notifier.posts.last?.body
+            == "«Mac prestada» entró con el kit de recuperación. Si no fuiste vos, sacala en Ajustes › Cuenta y hacé un kit nuevo.")
+        c.office.advance(61)
+        await c.officeStore.syncNow()
+        #expect(c.office.notifier.posts.count == count + 1)
     }
 
     @Test("Al salir de la cuenta se quitan las sesiones de otras computadoras y su historial; al volver a entrar reaparecen sin quitarse en ninguna")

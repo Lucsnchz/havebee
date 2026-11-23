@@ -15,15 +15,6 @@ public struct AccountKey: Sendable, Equatable {
 
     public static func generate() -> AccountKey { AccountKey(bytes: Vault.random(32))! }
 
-    /// La prueba de que esta computadora tiene la clave de la cuenta, sin mostrarla. El servidor guarda solo
-    /// su SHA-256 (`serverProofHash`) y deja escribir únicamente a las computadoras que la mandan. No abre nada.
-    public var serverProof: Data {
-        HKDF<SHA256>.deriveKey(inputKeyMaterial: symmetric, salt: Data(), info: Data("havebee/v1/server-proof".utf8),
-                               outputByteCount: 32).withUnsafeBytes { Data($0) }
-    }
-
-    public var serverProofHash: Data { Data(SHA256.hash(data: serverProof)) }
-
     var symmetric: SymmetricKey { SymmetricKey(data: bytes) }
 }
 

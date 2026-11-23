@@ -14,7 +14,7 @@ Cómo quedó C4:
 - **El kit.** Si cerrás la ventana sin escribir el grupo que se pide, queda el aviso «Todavía no guardaste tu kit» con el botón para crear uno nuevo.
 
 Detalles de seguridad que se sumaron al programarlo:
-- **Escribir:** solo las computadoras que mostraron la prueba de la clave (`docs/protocolo-cuenta.md`, sección 3).
+- **Leer y escribir:** solo las computadoras aprobadas: por otra de la cuenta, con el kit o porque crearon la cuenta (`docs/protocolo-cuenta.md`, sección 3). Saber la clave no alcanza para entrar (cambiado el 23/11/2026, `seguridad-cuenta.md`, S1).
 - **Borrar la cuenta:** pide un código del mail. Si lo pide una computadora no aprobada, se borra a las 72 horas y se puede cancelar desde una aprobada.
 
 Reemplaza la pieza B de `tus-dispositivos.md` y el camino por iCloud de la pieza A.

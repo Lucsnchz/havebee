@@ -122,6 +122,8 @@ public struct AccountDevice: Decodable, Equatable, Sendable, Identifiable {
     public let id: UUID
     public let label: Data?
     public let approved: Bool
+    /// Cómo entró: «setup» (creó la cuenta), «pairing» (la aprobó otra) o «kit».
+    public let approvedVia: String?
     public let current: Bool
     public let createdAt: Date
     public let lastSeenAt: Date?
@@ -196,17 +198,20 @@ public struct AccountAPI: Sendable {
         try decode(try await send("GET", "account"))
     }
 
-    public func setup(proofHash: Data, recoveryWrap: Data) async throws {
-        _ = try await send("POST", "account/setup", json: ["proof_hash": Vault.hex(proofHash), "recovery_wrap": recoveryWrap.base64EncodedString()])
+    public func setup(recoveryProofHash: Data, recoveryWrap: Data) async throws {
+        _ = try await send("POST", "account/setup", json: ["recovery_proof_hash": Vault.hex(recoveryProofHash),
+                                                            "recovery_wrap": recoveryWrap.base64EncodedString()])
     }
 
-    public func recoveryWrap() async throws -> Data {
+    /// Con la prueba del kit: esta computadora queda aprobada y recibe la clave cifrada con el kit.
+    public func recover(proof: Data) async throws -> Data {
         struct Body: Decodable { let recoveryWrap: Data }
-        return try decode(try await send("GET", "account/recovery"), as: Body.self).recoveryWrap
+        return try decode(try await send("POST", "account/recover", json: ["proof": Vault.hex(proof)]), as: Body.self).recoveryWrap
     }
 
-    public func updateRecovery(_ wrap: Data) async throws {
-        _ = try await send("PUT", "account/recovery", json: ["recovery_wrap": wrap.base64EncodedString()])
+    public func updateRecovery(_ wrap: Data, proofHash: Data) async throws {
+        _ = try await send("PUT", "account/recovery", json: ["recovery_wrap": wrap.base64EncodedString(),
+                                                             "recovery_proof_hash": Vault.hex(proofHash)])
     }
 
     public func requestDeleteCode() async throws {
@@ -224,10 +229,6 @@ public struct AccountAPI: Sendable {
     }
 
     // MARK: - Computadoras
-
-    public func activate(proof: Data) async throws {
-        _ = try await send("POST", "devices/activate", json: ["proof": Vault.hex(proof)])
-    }
 
     public func devices() async throws -> [AccountDevice] {
         struct Body: Decodable { let devices: [AccountDevice] }
@@ -380,20 +381,27 @@ public struct AccountAPI: Sendable {
 
 /// Los pasos de la cuenta que mezclan el cifrado con el servidor.
 public enum AccountFlows {
-    /// La primera computadora de una cuenta nueva: crea la clave, deja la prueba y la clave cifrada con
-    /// el kit. El código del kit se muestra una sola vez y no se guarda en ningún lado.
+    /// La primera computadora de una cuenta nueva: crea la clave y deja en el servidor la clave cifrada con
+    /// el kit y la huella de la prueba del kit. El código del kit se muestra una sola vez y no se guarda.
     public static func createKey(api: AccountAPI, accountId: UUID) async throws -> (key: AccountKey, recoveryCode: String) {
         let key = AccountKey.generate()
         let kit = RecoveryKit.generate()
-        try await api.setup(proofHash: key.serverProofHash, recoveryWrap: try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId))
+        try await api.setup(recoveryProofHash: RecoveryKit.proofHash(secret: kit.secret, accountId: accountId),
+                            recoveryWrap: try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId))
         return (key, kit.code)
     }
 
-    /// Entrar con el kit de recuperación. Falla con `VaultError.wrongCode` si el kit no es de esta cuenta.
+    /// Entrar con el kit de recuperación: la prueba del kit aprueba esta computadora y trae la clave cifrada.
+    /// Falla con `VaultError.wrongCode` si el código está mal escrito o no es el kit de esta cuenta.
     public static func recover(api: AccountAPI, accountId: UUID, code: String) async throws -> AccountKey {
-        let key = try RecoveryKit.unwrap(try await api.recoveryWrap(), code: code, accountId: accountId)
-        try await api.activate(proof: key.serverProof)
-        return key
+        guard let secret = RecoveryKit.secret(from: code) else { throw VaultError.wrongCode }
+        let wrap: Data
+        do {
+            wrap = try await api.recover(proof: RecoveryKit.proof(secret: secret, accountId: accountId))
+        } catch AccountAPIError.server(status: 403, code: "wrong_proof") {
+            throw VaultError.wrongCode
+        }
+        return try RecoveryKit.unwrap(wrap, code: code, accountId: accountId)
     }
 
     /// En la computadora nueva: crea el pedido. El código de `Pending` se muestra en pantalla.
@@ -403,11 +411,12 @@ public enum AccountFlows {
         return pending
     }
 
-    /// En la computadora nueva: nil mientras nadie aprobó. Con la aprobación, saca la clave y queda aprobada.
+    /// En la computadora nueva: nil mientras nadie aprobó. El servidor la aprueba cuando la aprueba otra; acá
+    /// se saca la clave de la aprobación y se borra el pedido.
     public static func finishPairing(api: AccountAPI, pending: DevicePairing.Pending) async throws -> AccountKey? {
         guard let approval = try await api.pairingApproval(pending.request.id) else { return nil }
         let key = try DevicePairing.accept(approval, pending: pending)
-        try await api.activate(proof: key.serverProof)
+        try? await api.cancelPairing(pending.request.id)
         return key
     }
 
@@ -419,7 +428,8 @@ public enum AccountFlows {
     /// Un kit nuevo: el anterior deja de servir.
     public static func newRecoveryKit(api: AccountAPI, accountId: UUID, key: AccountKey) async throws -> String {
         let kit = RecoveryKit.generate()
-        try await api.updateRecovery(try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId))
+        try await api.updateRecovery(try RecoveryKit.wrap(key, secret: kit.secret, accountId: accountId),
+                                     proofHash: RecoveryKit.proofHash(secret: kit.secret, accountId: accountId))
         return kit.code
     }
 

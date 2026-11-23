@@ -37,11 +37,12 @@ El código está en `Sources/HiveCore/Account/`. El spec de la función es `docs
 - **Qué es.** La clave de la cuenta (`AK`) son 32 bytes al azar del generador del sistema. Se crea en la primera computadora.
 - **Dónde está.** Solo en las computadoras de la cuenta: en el Llavero de macOS, o en el almacén de credenciales en Windows, sin sincronizar.
 - **Cuándo sale de una computadora.** Solo cifrada: para otra computadora (sección 6) o con el kit de recuperación (sección 7).
-- **Prueba para el servidor.** Sale de `AK` así: `prueba = HKDF-SHA256(IKM = AK, sal = vacía, info = "havebee/v1/server-proof", 32)`.
-  - El servidor guarda solo `SHA-256(prueba)`.
-  - Una computadora que entra manda la prueba una vez. Si coincide, el servidor la deja leer y escribir.
-  - Así alguien que solo tiene acceso a tu mail puede entrar a la cuenta, pero no puede borrar ni pisar nada.
-  - La prueba no sirve para abrir nada.
+- **Cómo queda aprobada una computadora.** Con el código del mail entra a la cuenta, pero no puede leer ni escribir nada hasta que queda aprobada. Hay tres formas, y saber `AK` no es ninguna:
+  - **crear la cuenta:** la primera computadora que entró pone la clave (sección 7) y queda aprobada; ninguna otra puede ponerla;
+  - **emparejamiento:** otra computadora aprobada la aprueba con el código que se ve en la nueva (sección 6); el servidor la aprueba en ese momento y anota cuál la aprobó;
+  - **kit:** muestra la prueba que sale del kit (sección 7).
+- **Por qué no alcanza con saber `AK`.** Una computadora que sacaste, o una robada, la sigue teniendo. Si pudiera volver a entrar mostrando algo que sale de `AK`, con el código del mail (que suele estar abierto en esa misma computadora) quedaría aprobada de nuevo.
+- **Aviso.** Cuando entra una computadora nueva, las demás avisan, y dicen si entró con el kit.
 
 ## 4. Paquete cifrado
 
@@ -244,7 +245,8 @@ MAC(etiqueta, campos…) = HMAC-SHA256(K, "havebee/v1/pair-" ‖ etiqueta ‖ (u
    - Comprueba el `tag` con el `P` que le llegó. Si no coincide, el código está mal o el servidor cambió la clave, y no sigue.
 3. **La que ya estaba** cifra `AK` para `P` con HPKE. Obtiene `enc` y `ct`.
    - Manda `{id: R, encapsulatedKey: enc, ciphertext: ct, tag: MAC("approval", P, enc, ct)}`.
-4. **La nueva** comprueba el `tag` con su `S`. Si coincide, la aprobación viene de quien escribió el código. Abre `ct` con su clave privada y obtiene `AK`.
+4. **El servidor** guarda la aprobación y deja aprobada a la computadora que hizo el pedido.
+5. **La nueva** comprueba el `tag` con su `S`. Si coincide, la aprobación viene de quien escribió el código. Abre `ct` con su clave privada, obtiene `AK` y borra el pedido.
 
 **Por qué es seguro.** Sin `S`, el servidor no puede cambiar `P` (paso 2) ni armar una aprobación falsa (paso 4). Para sacar `S` de un `tag`, tendría que probar 2⁸⁰ códigos mientras el pedido está abierto, y eso no es posible. Una vez terminado el pedido, `S` ya no sirve.
 
@@ -255,6 +257,11 @@ MAC(etiqueta, campos…) = HMAC-SHA256(K, "havebee/v1/pair-" ‖ etiqueta ‖ (u
   - El control son los 10 primeros bits de `SHA-256("havebee/v1/recovery-check" ‖ secreto)`, tomados de a 5.
   - Si no coincide, el código está mal escrito.
 - **En el servidor.** Se guarda `AK` cifrada como paquete de tipo `0x03`, con el secreto como IKM y el id de la cuenta como contexto.
+- **Prueba del kit.** `prueba = HKDF-SHA256(IKM = secreto, sal = vacía, info = "havebee/v1/recovery-proof" ‖ A, 32)`, con `A` el id de la cuenta.
+  - El servidor guarda solo `SHA-256(prueba)`.
+  - Para entrar con el kit, la computadora manda la prueba. Si coincide, el servidor la aprueba y recién ahí le da `AK` cifrada con el kit. Sin el kit no recibe nada.
+  - Un kit nuevo cambia las dos cosas, y el anterior deja de servir.
+  - La prueba no sirve para abrir nada.
 - **Por qué no hace falta estirar la clave.** Como el secreto es al azar y de 128 bits, no se puede adivinar.
 
 ## 8. Lo que el servidor ve y lo que no se protege
@@ -268,7 +275,7 @@ MAC(etiqueta, campos…) = HMAC-SHA256(K, "havebee/v1/pair-" ‖ etiqueta ‖ (u
 - **Tamaños.** El tamaño cifrado deja ver más o menos cuánto pesa cada cosa.
 - **Subidas grandes.** La app marca las subidas grandes, que son las conversaciones y el código. Así, si el disco se llena, el servidor frena primero esas. Por eso el servidor sabe qué objetos son conversaciones o código, aunque no puede leerlos.
 - **La primera lectura.** La primera vez que una computadora lee un objeto, no tiene un `last` para comparar. Si el servidor le diera una versión vieja, no lo notaría hasta ver una más nueva.
-- **Un dispositivo que se saca.** Sigue conociendo `AK`. Sacarlo le corta el acceso al servidor, pero lo que ya tenía en su disco queda ahí. Cambiar `AK` y volver a cifrar todo queda para una versión futura.
+- **Un dispositivo que se saca.** Sigue conociendo `AK`. Sacarlo le corta el acceso al servidor y no puede volver a entrar: haría falta que lo apruebe otra computadora, o el kit (sección 3). Lo que ya tenía en su disco queda ahí. Si además alguien consiguiera los datos del servidor, con `AK` podría leer lo que se guardó después. Cambiar `AK` al sacar un dispositivo queda para una versión futura.
 
 ## 9. Ejemplos de prueba
 
@@ -325,9 +332,10 @@ código = G20R-50W4-GP38-F249-HA5R-S3CE-HWPM
 kit    = 48420103909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbc379ab076e54a3fa077a93960dcd7302f8f7b5c77926659e7ef55a89f9c22bebda940c33a3e54f4e6b925437da02efbc
 ```
 
-### 9.4 Prueba para el servidor y nombre de una computadora
+### 9.4 Prueba del kit y nombre de una computadora
 
 **Entrada:**
+- el secreto del kit de 9.3;
 - nombre `Mac de prueba`;
 - id de la computadora = el id de la cuenta;
 - azar desde `0xd0`.
@@ -335,8 +343,8 @@ kit    = 48420103909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaea
 **Resultado:**
 
 ```
-prueba         = f1b1c7a3b5ac4707ccba60d2913e2d4f2f461fdcb10eecb5c8e659c21b25040b
-SHA-256(prueba) = 4246f9b82eaa6e76ec0403c6670c6a0833f167797d997d360e98fc327297faff
+prueba del kit  = 648844df800f1fa19cbf1b4b5958827afd2dd85606aaa683d5fb7c6783959a4a
+SHA-256(prueba) = 882d9bc16eee2fe188f7e55378c5026271eb1652e026410fb4995ddce61a4bd8
 nombre         = 48420104d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbc429dc0434b45357d6bf295644b43026eb0b68c94d02ed9d45a9f57a0a
 ```
 

@@ -58,6 +58,13 @@ struct AccountLiveServerTests {
         // Sacar la tercera le corta el acceso.
         try await first.removeDevice(thirdLogin.deviceId)
         await #expect(throws: AccountAPIError.signedOut) { try await third.account() }
+        // Y aunque guarde la clave, entrar con el mail no la aprueba: hace falta otra computadora o el kit.
+        let (again, againLogin) = try await signIn()
+        await #expect(throws: AccountAPIError.server(status: 403, code: "device_not_approved")) { try await again.devices() }
+        await #expect(throws: VaultError.wrongCode) {
+            try await AccountFlows.recover(api: again, accountId: againLogin.accountId, code: RecoveryKit.generate().code)
+        }
+        #expect(try await again.account().approved == false)
 
         // Objetos: uno grande, agregar al final, conflicto, marca de borrado y paquete que se borra.
         let ledgers = FileManager.default.temporaryDirectory.appendingPathComponent("havebee-live-\(UUID().uuidString)")

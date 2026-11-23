@@ -8,7 +8,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     struct Account {
         let id: UUID
         let email: String
-        var proofHash: String?
+        var recoveryProofHash: String?
         var recoveryWrap: Data?
         var deletionDueAt: Date?
     }
@@ -17,8 +17,12 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         let id: UUID
         let accountId: UUID
         var approved = false
+        /// «setup», «pairing» o «kit».
+        var approvedVia: String?
         var label: Data?
         let createdAt: Date
+        /// El orden en que entraron (la primera crea la clave).
+        let order: Int
     }
 
     struct Pairing {
@@ -37,6 +41,8 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     private var tokens: [String: UUID] = [:]
     private var codes: [String: (code: String, purpose: String)] = [:]
     private var pairings: [UUID: Pairing] = [:]
+    /// Cuántas computadoras entraron, para saber cuál fue la primera de cada cuenta.
+    private var joined = 0
     struct StoredObject {
         var version: Int
         var seq: Int
@@ -129,12 +135,13 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             codes[email] = nil
             let account = accounts.values.first { $0.email == email } ?? Account(id: UUID(), email: email)
             accounts[account.id] = account
-            let device = Device(id: UUID(), accountId: account.id, createdAt: now)
+            joined += 1
+            let device = Device(id: UUID(), accountId: account.id, createdAt: now, order: joined)
             devices[device.id] = device
             let token = "\(device.id.uuidString)|\(UUID().uuidString)"
             tokens[token] = device.id
             return (201, ["token": token, "account_id": account.id.uuidString.lowercased(),
-                          "device_id": device.id.uuidString.lowercased(), "has_key": account.proofHash != nil])
+                          "device_id": device.id.uuidString.lowercased(), "has_key": account.recoveryWrap != nil])
         default:
             break
         }
@@ -143,31 +150,35 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
               let deviceId = tokens[token], var me = devices[deviceId], var account = accounts[me.accountId] else {
             return error(401, "unauthenticated")
         }
-        let approved = me.approved && account.proofHash != nil
+        let approved = me.approved && account.recoveryWrap != nil
 
         switch (method, path) {
         case ("GET", "account"):
-            return (200, ["id": account.id.uuidString.lowercased(), "email": account.email, "has_key": account.proofHash != nil,
+            return (200, ["id": account.id.uuidString.lowercased(), "email": account.email, "has_key": account.recoveryWrap != nil,
                           "approved": me.approved, "usage_bytes": 0, "quota_bytes": 10_737_418_240,
                           "deletion_due_at": account.deletionDueAt.map(iso) as Any? ?? NSNull(), "created_at": iso(now)])
         case ("POST", "account/setup"):
-            guard account.proofHash == nil else { return error(409, "already_set_up") }
-            account.proofHash = json["proof_hash"]
+            let first = devices.values.filter { $0.accountId == account.id }.min { $0.order < $1.order }
+            guard first?.id == me.id else { return error(403, "not_first_device") }
+            guard account.recoveryWrap == nil else { return error(409, "already_set_up") }
+            account.recoveryProofHash = json["recovery_proof_hash"]
             account.recoveryWrap = Data(base64Encoded: json["recovery_wrap"]!)
             accounts[account.id] = account
             me.approved = true
+            me.approvedVia = "setup"
             devices[me.id] = me
             return (200, ["approved": true])
-        case ("GET", "account/recovery"):
-            guard let wrap = account.recoveryWrap else { return error(404, "no_key") }
-            return (200, ["recovery_wrap": wrap.base64EncodedString()])
-        case ("POST", "devices/activate"):
+        case ("POST", "account/recover"):
+            guard let wrap = account.recoveryWrap else { return error(409, "no_key") }
             let proof = Vault.unhex(json["proof"] ?? "") ?? Data()
-            guard Vault.hex(Data(SHA256.hash(data: proof))) == account.proofHash else { return error(403, "wrong_proof") }
-            me.approved = true
-            devices[me.id] = me
-            pairings = pairings.filter { $0.value.deviceId != me.id }
-            return (200, ["approved": true])
+            guard Vault.hex(Data(SHA256.hash(data: proof))) == account.recoveryProofHash else { return error(403, "wrong_proof") }
+            if !me.approved {
+                me.approved = true
+                me.approvedVia = "kit"
+                devices[me.id] = me
+                pairings = pairings.filter { $0.value.deviceId != me.id }
+            }
+            return (200, ["recovery_wrap": wrap.base64EncodedString(), "approved": true])
         case ("DELETE", "devices/me"):
             remove(device: me.id)
             return (204, [:])
@@ -216,6 +227,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         switch (method, path) {
         case ("PUT", "account/recovery"):
             account.recoveryWrap = Data(base64Encoded: json["recovery_wrap"]!)
+            account.recoveryProofHash = json["recovery_proof_hash"]
             accounts[account.id] = account
             return (200, ["updated": true])
         case ("DELETE", "account/deletion"):
@@ -226,7 +238,8 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             let list = devices.values.filter { $0.accountId == account.id }.sorted { $0.createdAt < $1.createdAt }
             return (200, ["devices": list.map { device -> [String: Any] in
                 ["id": device.id.uuidString.lowercased(), "label": device.label?.base64EncodedString() as Any? ?? NSNull(),
-                 "approved": device.approved, "current": device.id == me.id, "created_at": iso(device.createdAt),
+                 "approved": device.approved, "approved_via": device.approvedVia as Any? ?? NSNull(),
+                 "current": device.id == me.id, "created_at": iso(device.createdAt),
                  "last_seen_at": device.approved ? iso(now) : NSNull()]
             }])
         case ("PUT", "devices/me"):
@@ -248,6 +261,12 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             guard pairing.approval == nil else { return error(409, "already_approved") }
             pairing.approval = ["encapsulated_key": json["encapsulated_key"]!, "ciphertext": json["ciphertext"]!, "tag": json["tag"]!]
             pairings[id] = pairing
+            // La que pidió queda aprobada acá mismo, como en `havebee-api`.
+            if var device = devices[pairing.deviceId], !device.approved {
+                device.approved = true
+                device.approvedVia = "pairing"
+                devices[device.id] = device
+            }
             return (200, ["approved": true])
         }
         if method == "DELETE", parts.first == "devices", parts.count == 2, let id = UUID(uuidString: parts.last!) {
