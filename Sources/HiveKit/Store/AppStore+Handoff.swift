@@ -81,6 +81,10 @@ extension AppStore {
     /// Las copias de lo que pisa una sesión que llega por la cuenta: aparte, para borrarlas al salir de ella.
     var accountInstallBackupsDir: URL { environment.paths.root.appendingPathComponent("handoff/account-backups", isDirectory: true) }
 
+    /// Se ofrece «Seguir en otro dispositivo» por la carpeta sincronizada: solo donde está disponible y sin la
+    /// cuenta, que sigue cada sesión con «Seguir acá» (D-S1).
+    public var offersHandoff: Bool { environment.handoff.isAvailable && !accountSyncActive }
+
     /// Dónde van los paquetes, como lo ves en Finder.
     public var handoffFolderLabel: String {
         if let custom = environment.handoff.customFolder() { return custom.lastPathComponent }
@@ -244,7 +248,7 @@ extension AppStore {
 
     /// Cada tanto (al volver a la app) se fija si llegaron sesiones. Solo después de usar la función una vez.
     public func checkIncomingHandoffs() {
-        guard !accountSyncActive, environment.handoff.isEnabled(), Date().timeIntervalSince(lastHandoffScan) > 20 else { return }
+        guard offersHandoff, environment.handoff.isEnabled(), Date().timeIntervalSince(lastHandoffScan) > 20 else { return }
         Task { await scanIncomingHandoffs() }
     }
 

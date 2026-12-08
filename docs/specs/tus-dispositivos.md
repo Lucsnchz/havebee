@@ -140,6 +140,6 @@ Los MCP de cada proyecto ya viajan con git (`.mcp.json`).
 | A2. App | Hecha: 6 tests del store (mandar, no se abre acá, se trae con `--resume` y sigue sola, vuelta sin stash, «Retomar acá igual», sin carpeta) |
 | A3. Interfaz | Hecha: hoja de pasar y traer, aviso de llegada, sesión «En tu otro dispositivo», menús (Archivo, sesión y Acciones). Revisada en claro y oscuro con capturas |
 | A4. Prueba real | Pendiente: necesita la app instalada en tus dos Macs |
-| A5. Publicación | Pendiente, con tu aprobación |
+| A5. Publicación | Sale escondida en la 0.1.3 (decidido el 7/12/2026): no aparece en los menús hasta pasar A4. Para la prueba, en cada Mac: `defaults write com.lucianosanchez.hive handoffAvailable -bool true` |
 
 La suite completa pasa (1023 tests). No hay nada commiteado ni publicado.

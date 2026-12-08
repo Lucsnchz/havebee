@@ -22,8 +22,7 @@ struct HiveCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Agregar proyecto…") { store.addProjectInteractive() }
                 .hiveShortcut(.addProject)
-            // Con la cuenta, cada sesión se sigue con «Seguir acá» (D-S1).
-            if !store.accountSyncActive {
+            if store.offersHandoff {
                 Divider()
                 Button("Seguir en otro dispositivo…") { store.openSendToOtherMac() }
                 Button("Traer de otro dispositivo…") { Task { await store.openReceiveFromOtherMac() } }

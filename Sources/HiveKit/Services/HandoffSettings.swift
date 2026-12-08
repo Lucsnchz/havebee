@@ -14,15 +14,19 @@ public struct HandoffEnvironment: @unchecked Sendable {
     /// porque leer iCloud Drive la primera vez puede pedirte permiso.
     public var isEnabled: () -> Bool
     public var enable: () -> Void
+    /// Se ofrece en los menús. En la app publicada queda escondida hasta probarla en dos Macs reales
+    /// (spec tus-dispositivos.md, A4); para probarla: `defaults write com.lucianosanchez.hive handoffAvailable -bool true`.
+    public var isAvailable: Bool
 
     public init(root: @escaping () -> URL?, customFolder: @escaping () -> URL? = { nil }, setCustomFolder: @escaping (URL?) -> Void = { _ in },
-                machine: HandoffMachine, isEnabled: @escaping () -> Bool, enable: @escaping () -> Void) {
+                machine: HandoffMachine, isEnabled: @escaping () -> Bool, enable: @escaping () -> Void, isAvailable: Bool = true) {
         self.root = root
         self.customFolder = customFolder
         self.setCustomFolder = setCustomFolder
         self.machine = machine
         self.isEnabled = isEnabled
         self.enable = enable
+        self.isAvailable = isAvailable
     }
 
     /// Sin carpeta: la función avisa que falta iCloud Drive.
@@ -32,6 +36,7 @@ public struct HandoffEnvironment: @unchecked Sendable {
     static let folderKey = "handoffFolder"
     static let machineKey = "handoffMachineId"
     static let enabledKey = "handoffEnabled"
+    static let availableKey = "handoffAvailable"
 
     public static func live(home: URL, defaults: UserDefaults = .standard) -> HandoffEnvironment {
         let id = defaults.string(forKey: machineKey).flatMap(UUID.init(uuidString:)) ?? {
@@ -47,6 +52,7 @@ public struct HandoffEnvironment: @unchecked Sendable {
             setCustomFolder: { defaults.set($0?.path, forKey: folderKey) },
             machine: HandoffMachine(id: id, name: name, home: home.path),
             isEnabled: { defaults.bool(forKey: enabledKey) },
-            enable: { defaults.set(true, forKey: enabledKey) })
+            enable: { defaults.set(true, forKey: enabledKey) },
+            isAvailable: defaults.bool(forKey: availableKey))
     }
 }

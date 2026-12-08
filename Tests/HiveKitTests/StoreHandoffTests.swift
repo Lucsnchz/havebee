@@ -181,6 +181,39 @@ struct StoreHandoffTests {
         d.officeStore.processExited(d.id, terminal: try #require(d.officeStore.runtimes[d.id]?.terminal), code: 0)
         #expect(d.officeStore.suggestedHandoff().isEmpty)
     }
+
+    @Test("Escondida hasta probarla en dos Macs: no se ofrece ni se buscan las que llegan, aunque ya la hayas usado")
+    func hiddenUntilAvailable() async throws {
+        let shared = TempDir("hive-hidden-handoff")
+        let root = shared.subdir("iCloud/Havebee/Sesiones en camino")
+        let hidden = TestWorld()
+        hidden.useHandoffFolder(root, name: "Mac de casa", available: false)
+        hidden.handoff.enable()
+        let store = hidden.makeStore()
+        #expect(!store.offersHandoff)
+        store.checkIncomingHandoffs()
+
+        let shown = TestWorld()
+        shown.useHandoffFolder(root, name: "Mac de la oficina")
+        shown.handoff.enable()
+        let other = shown.makeStore()
+        #expect(other.offersHandoff)
+        other.checkIncomingHandoffs()
+        #expect(await waitUntil { other.lastHandoffScan != .distantPast })
+        // La búsqueda de la escondida, si hubiera arrancado, ya habría corrido antes que la otra.
+        #expect(store.lastHandoffScan == .distantPast)
+    }
+
+    @Test("En la app publicada viene escondida; se muestra con «handoffAvailable»")
+    func availableFromDefaults() throws {
+        let suite = "hive-handoff-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let home = FileManager.default.temporaryDirectory
+        #expect(!HandoffEnvironment.live(home: home, defaults: defaults).isAvailable)
+        defaults.set(true, forKey: "handoffAvailable")
+        #expect(HandoffEnvironment.live(home: home, defaults: defaults).isAvailable)
+    }
 }
 
 /// Las pantallas de «Seguir en otro dispositivo», dibujadas en oscuro y en claro. Con

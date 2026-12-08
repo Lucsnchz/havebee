@@ -156,10 +156,10 @@ final class TestWorld {
     func makeStore() -> AppStore { AppStore(environment: environment) }
 
     /// Este mundo es un dispositivo que usa `root` como carpeta sincronizada.
-    func useHandoffFolder(_ root: URL, name: String) {
+    func useHandoffFolder(_ root: URL, name: String, available: Bool = true) {
         let enabled = HandoffFlag()
         handoff = HandoffEnvironment(root: { root }, machine: HandoffMachine(id: UUID(), name: name, home: home.path),
-                                     isEnabled: { enabled.value }, enable: { enabled.value = true })
+                                     isEnabled: { enabled.value }, enable: { enabled.value = true }, isAvailable: available)
     }
 
     /// Este mundo es una computadora de la cuenta en `server`, con su propio llavero.
