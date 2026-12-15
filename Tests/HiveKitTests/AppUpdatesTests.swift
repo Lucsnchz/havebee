@@ -73,4 +73,17 @@ struct AppUpdatesTests {
         #expect(Data(base64Encoded: key)?.count == 32, "clave pública EdDSA de 32 bytes")
         #expect(plist["SUEnableAutomaticChecks"] as? Bool == true)
     }
+
+    @Test("Micrófono: lo que corre en las terminales (la voz de Claude) lo puede pedir")
+    func microphone() throws {
+        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Resources").standardizedFileURL
+        let plist = try #require(NSDictionary(contentsOf: resources.appendingPathComponent("Info.plist")) as? [String: Any])
+        // Sin este texto, macOS niega el micrófono sin preguntar; sin el entitlement, el hardened runtime también.
+        let usage = try #require(plist["NSMicrophoneUsageDescription"] as? String)
+        #expect(usage.contains("Claude"))
+        let entitlements = try #require(NSDictionary(contentsOf: resources.appendingPathComponent("Havebee.entitlements")) as? [String: Any])
+        #expect(entitlements["com.apple.security.device.audio-input"] as? Bool == true)
+        #expect(entitlements.count == 1, "solo el micrófono: nada más que la app no use")
+    }
 }

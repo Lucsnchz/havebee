@@ -27,7 +27,8 @@ if [ -d "$FRAMEWORK" ]; then
   sign "$V/Updater.app"
   sign "$FRAMEWORK"
 fi
-sign "$APP"
+# La app lleva sus entitlements (el micrófono, para lo que corre en sus terminales); Sparkle, los suyos.
+sign --entitlements "$(dirname "$0")/../Resources/Havebee.entitlements" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # Todas las piezas con el mismo Team ID (o ninguna, si es ad hoc): si no, dyld no carga Sparkle.
