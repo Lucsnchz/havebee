@@ -1,8 +1,10 @@
-# Mejoras de Hive · octubre 2026
+# Registro de mejoras · octubre de 2026
 
-Qué se hizo en esta ronda, qué falta y cómo probarlo. Cubre todo lo que hay desde el commit `405d9ae` hasta la punta de la rama `ultra/integration`: más de 200 commits, sin push. Los tests pasaron de unos 200 a **862**, y la app compila con cero warnings.
+Qué se hizo en la ronda de octubre de 2026, qué quedaba pendiente y cómo se probó, tal como estaba al cerrarla (Havebee todavía se llamaba Hive). Lo que vino después está en el [plan de la 0.2](specs/mejoras-0.2.md).
 
-Para el uso diario está la [guía en español](README.es.md). Este archivo es el registro de la ronda.
+Cubre todo lo que hay desde el commit `405d9ae` hasta la punta de la rama `ultra/integration`: más de 200 commits, sin push. Los tests pasaron de unos 200 a **862**, y la app compila con cero warnings.
+
+Para el uso diario está la [guía en español](README.es.md). Este archivo no se actualiza con lo nuevo.
 
 ---
 
