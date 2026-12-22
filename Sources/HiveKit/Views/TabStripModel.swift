@@ -11,6 +11,7 @@ struct TabDrag: Equatable {
     let start: CGFloat
     /// Los anchos al empezar: mientras arrastrás no cambian, así nada tiembla debajo del puntero.
     let widths: [UUID: CGFloat]
+    let labels: [UUID: CGFloat]
     var pointer: CGFloat
     /// Su borde izquierdo, dentro de la tira entera.
     var x: CGFloat = 0
@@ -18,10 +19,10 @@ struct TabDrag: Equatable {
     var target = 0
 
     /// Las pestañas como quedarían si la soltaras ahora.
-    func order(_ ids: [UUID]) -> [UUID] {
-        guard ids.contains(id) else { return ids }
-        var order = ids.filter { $0 != id }
-        order.insert(id, at: min(target, order.count))
+    func order(_ tabs: [TabStrip.Tab]) -> [TabStrip.Tab] {
+        guard let mine = tabs.first(where: { $0.id == id }) else { return tabs }
+        var order = tabs.filter { $0.id != id }
+        order.insert(mine, at: min(target, order.count))
         return order
     }
 }
@@ -34,19 +35,23 @@ final class TabStripModel {
     private(set) var drag: TabDrag?
     /// Dónde está cada pestaña, dentro de la tira entera.
     @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    /// Cuánto mide la etiqueta de cada rama. Vacío si no se muestran.
+    @ObservationIgnored var labels: [UUID: CGFloat] = [:]
     /// Una vista del mismo tamaño que la tira, para llegar al desplazamiento de AppKit: el de SwiftUI no
     /// se puede mover de a poco en macOS 14.
     @ObservationIgnored weak var anchor: NSView?
-    @ObservationIgnored private var tabs: [UUID] = []
+    @ObservationIgnored private var tabs: [TabStrip.Tab] = []
     /// Cancelaste con Escape: lo que queda del gesto, hasta soltar el botón, no hace nada.
     @ObservationIgnored private var isCancelled = false
     @ObservationIgnored private var escapeMonitor: Any?
     @ObservationIgnored private var edgeScroll: Task<Void, Never>?
 
     /// Cambiaron las pestañas. Si se fue la que arrastrabas, no queda nada que mover.
-    func tabsChanged(_ ids: [UUID]) {
-        tabs = ids
+    func tabsChanged(_ tabs: [TabStrip.Tab]) {
+        self.tabs = tabs
+        let ids = Set(tabs.map(\.id)), branches = Set(tabs.map(\.branch))
         frames = frames.filter { ids.contains($0.key) }
+        labels = labels.filter { branches.contains($0.key) }
         if let drag, !ids.contains(drag.id) { cancelDrag() }
         follow()
     }
@@ -58,9 +63,9 @@ final class TabStripModel {
     func dragged(_ id: UUID, start: CGFloat, pointer: CGFloat) {
         guard !isCancelled else { return }
         if drag == nil {
-            guard let frame = frames[id], tabs.contains(id) else { return }
+            guard let frame = frames[id], tabs.contains(where: { $0.id == id }) else { return }
             drag = TabDrag(id: id, grab: visible.lowerBound + start - frame.minX, start: start,
-                           widths: frames.mapValues(\.width), pointer: pointer)
+                           widths: frames.mapValues(\.width), labels: labels, pointer: pointer)
             escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard event.keyCode == 53 else { return event }
                 MainActor.assumeIsolated { self?.cancelDrag() }
@@ -74,8 +79,8 @@ final class TabStripModel {
 
     /// Soltaste: el lugar donde queda entre las pestañas que hay ahora (pudo abrirse o cerrarse alguna
     /// mientras la arrastrabas), o nil si no hay nada que mover.
-    func drop(among ids: [UUID]) -> (id: UUID, index: Int)? {
-        tabsChanged(ids)
+    func drop(among tabs: [TabStrip.Tab]) -> (id: UUID, index: Int)? {
+        tabsChanged(tabs)
         defer { endGesture() }
         return drag.map { ($0.id, $0.target) }
     }
@@ -103,12 +108,13 @@ final class TabStripModel {
 
     /// Pone la pestaña debajo del puntero, sin salirse de lo que se ve, y busca dónde caería.
     private func follow() {
-        guard var next = drag else { return }
+        guard var next = drag, let mine = tabs.first(where: { $0.id == next.id }) else { return }
         let width = next.widths[next.id] ?? 0
-        let others = tabs.filter { $0 != next.id }.map { next.widths[$0] ?? frames[$0]?.width ?? 0 }
-        let end = min(TabStrip.layout(others + [width]).width, visible.upperBound)
+        let others = tabs.filter { $0.id != next.id }
+        let widths = others.map { next.widths[$0.id] ?? frames[$0.id]?.width ?? 0 }
+        let end = min(TabStrip.place(others + [mine], widths: widths + [width], labels: next.labels).width, visible.upperBound)
         next.x = max(0, visible.lowerBound, min(visible.lowerBound + next.pointer - next.grab, end - width))
-        next.target = TabStrip.target(x: next.x, width: width, others: others)
+        next.target = TabStrip.target(x: next.x, of: mine, width: width, others: others, widths: widths, labels: next.labels)
         if next != drag { drag = next }
     }
 

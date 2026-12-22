@@ -47,6 +47,8 @@ struct RailClickTests {
             sessions.append(id)
         }
         _ = NSApplication.shared
+        await SharedMouse.take()
+        defer { SharedMouse.release() }
         let size = CGSize(width: 900, height: 520)
         let host = NSHostingView(rootView: CompactLayout().environment(store).frame(width: size.width, height: size.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable],

@@ -24,23 +24,84 @@ public enum TabStrip {
         return widths
     }
 
-    /// Dónde empieza cada pestaña y cuánto mide la tira entera.
-    public static func layout(_ widths: [CGFloat]) -> (origins: [CGFloat], width: CGFloat) {
-        var x: CGFloat = 0
-        let origins = widths.map { width in
-            defer { x += width + spacing }
-            return x
+    /// Una pestaña de la tira y la rama de su sesión.
+    public struct Tab: Equatable, Sendable {
+        public let id: UUID
+        public let branch: UUID
+
+        public init(id: UUID, branch: UUID) {
+            self.id = id
+            self.branch = branch
         }
-        return (origins, max(0, x - spacing))
+    }
+
+    /// Un tramo de pestañas seguidas de la misma rama: lleva el nombre de la rama una sola vez, adelante.
+    public struct Run: Identifiable, Equatable, Sendable {
+        /// La rama y qué número de tramo suyo es: así la etiqueta se desliza cuando cambia el orden.
+        public struct ID: Hashable, Sendable {
+            public let branch: UUID
+            let index: Int
+        }
+
+        public let id: ID
+        /// Su primera pestaña.
+        public let first: UUID
+    }
+
+    public static func runs(_ tabs: [Tab]) -> [Run] {
+        var seen: [UUID: Int] = [:]
+        return starts(tabs).map { index in
+            let tab = tabs[index]
+            defer { seen[tab.branch, default: 0] += 1 }
+            return Run(id: Run.ID(branch: tab.branch, index: seen[tab.branch] ?? 0), first: tab.id)
+        }
+    }
+
+    /// Los lugares donde empieza un tramo.
+    private static func starts(_ tabs: [Tab]) -> [Int] {
+        tabs.indices.filter { $0 == 0 || tabs[$0].branch != tabs[$0 - 1].branch }
+    }
+
+    /// Lo que ocupan las etiquetas de rama. `labels`: cuánto mide la de cada rama; vacío si no se muestran.
+    public static func labelSpace(_ tabs: [Tab], labels: [UUID: CGFloat]) -> CGFloat {
+        starts(tabs).compactMap { labels[tabs[$0].branch] }.reduce(0) { $0 + $1 + spacing }
+    }
+
+    public struct Placement: Equatable, Sendable {
+        /// Dónde empieza cada pestaña.
+        public var tabs: [CGFloat] = []
+        /// Dónde empieza la etiqueta que va delante de una pestaña, si empieza un tramo.
+        public var labels: [UUID: CGFloat] = [:]
+        /// Cuánto mide la tira entera.
+        public var width: CGFloat = 0
+    }
+
+    /// Una al lado de la otra, cada tramo con su etiqueta adelante.
+    public static func place(_ tabs: [Tab], widths: [CGFloat], labels: [UUID: CGFloat]) -> Placement {
+        var placement = Placement()
+        var x: CGFloat = 0
+        let starts = Set(starts(tabs))
+        for (index, (tab, width)) in zip(tabs, widths).enumerated() {
+            if starts.contains(index), let label = labels[tab.branch] {
+                placement.labels[tab.id] = x
+                x += label + spacing
+            }
+            placement.tabs.append(x)
+            x += width + spacing
+        }
+        placement.width = max(0, x - spacing)
+        return placement
     }
 
     /// El lugar que le toca a una pestaña que se arrastra: de todos los que podría ocupar entre las
     /// demás, el que empieza más cerca de su borde izquierdo (`x`).
-    public static func target(x: CGFloat, width: CGFloat, others: [CGFloat]) -> Int {
+    public static func target(x: CGFloat, of tab: Tab, width: CGFloat, others: [Tab], widths: [CGFloat],
+                              labels: [UUID: CGFloat]) -> Int {
         let distances = (0...others.count).map { index in
-            var widths = others
-            widths.insert(width, at: index)
-            return abs(layout(widths).origins[index] - x)
+            var tabs = others, all = widths
+            tabs.insert(tab, at: index)
+            all.insert(width, at: index)
+            return abs(place(tabs, widths: all, labels: labels).tabs[index] - x)
         }
         return distances.indices.min { distances[$0] < distances[$1] } ?? 0
     }

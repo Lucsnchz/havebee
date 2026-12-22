@@ -9,8 +9,8 @@ import Testing
 private final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
@@ -54,6 +54,7 @@ final class TabBarBench {
     let host: NSView
 
     init(_ tabs: TabsWorld, width: CGFloat = 1300) async throws {
+        await SharedMouse.take()
         _ = NSApplication.shared
         self.tabs = tabs
         let size = CGSize(width: width, height: 40)
@@ -68,7 +69,12 @@ final class TabBarBench {
         try await pause()
     }
 
-    deinit { MainActor.assumeIsolated { window.close() } }
+    deinit {
+        MainActor.assumeIsolated {
+            window.close()
+            SharedMouse.release()
+        }
+    }
 
     var scroll: NSScrollView? { strip.anchor?.enclosingScrollView }
     var offset: CGFloat { scroll?.contentView.bounds.minX ?? 0 }
@@ -193,10 +199,34 @@ struct TabStripDragTests {
         #expect(await waitUntil { b.strip.frames[b.tabs.id("B")]?.minX == before[b.tabs.id("A")]?.minX })
         #expect(b.strip.frames[b.tabs.id("C")] == before[b.tabs.id("C")])
         #expect(b.tabs.tabs == "A B C X Y")
-        try await b.picture("pestanas-arrastre")
         try b.mouse(.leftMouseUp, b.point("B"))
         try await b.settle()
         #expect(b.tabs.tabs == "B A C X Y")
+    }
+
+    @Test("La rama va una vez por tramo, también mientras arrastrás; con una sola rama no se muestra")
+    func branchLabels() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let main = b.tabs.branch("main").id, checkout = b.tabs.branch("checkout").id
+        #expect(Set(b.strip.labels.keys) == [main, checkout])
+        let label = try #require(b.strip.labels[main])
+        // La primera de cada tramo va después de su etiqueta; las otras, pegadas a la anterior.
+        #expect(b.strip.frames[b.tabs.id("A")]?.minX == label + TabStrip.spacing)
+        func gap(_ a: String, _ c: String) -> CGFloat { b.strip.frames[b.tabs.id(c)]!.minX - b.strip.frames[b.tabs.id(a)]!.maxX }
+        #expect(gap("A", "B") == TabStrip.spacing && gap("C", "X") > 40)
+        try await b.picture("pestanas-ramas")
+
+        // X entre A y B: main queda en dos tramos.
+        try await b.press(b.point("X"), moveTo: b.point("B", along: 0.9))
+        #expect(await waitUntil { gap("A", "B") > 200 })
+        try await b.picture("pestanas-arrastre")
+        try b.mouse(.leftMouseUp, b.point("B"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "A X B C Y")
+
+        for name in ["X", "Y"] { b.tabs.store.archive(b.tabs.id(name)) }
+        try await b.settle()
+        #expect(b.strip.labels.isEmpty && b.strip.frames[b.tabs.id("A")]?.minX == 0)
     }
 
     @Test("Soltar fuera de la tira no pierde ni archiva nada: queda en el hueco que se veía")
@@ -233,7 +263,8 @@ struct TabStripDragTests {
     @Test("Si mientras arrastrás se abre o se cierra otra, cae donde se ve; si se va la que arrastrás, no pasa nada")
     func changesMeanwhile() async throws {
         let b = try await TabBarBench(TabsWorld())
-        try await b.press(b.point("Y"), moveTo: b.point("B", along: 0.05))
+        try await b.press(b.point("Y"), moveTo: b.point("B", along: 0.8))
+        #expect(b.strip.drag?.target == 1)
         b.tabs.store.archive(b.tabs.id("A"))
         try await b.pause()
         #expect(b.strip.drag?.target == 1) // sigue debajo del puntero, ahora después de B

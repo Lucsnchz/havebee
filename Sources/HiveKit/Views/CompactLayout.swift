@@ -317,7 +317,8 @@ struct ProjectTabBar: View {
 
     var body: some View {
         let (tabs, showBranch) = ProjectTabs.make(project)
-        let ids = tabs.map(\.id)
+        let places = Self.places(tabs)
+        let order = strip.drag?.order(places) ?? places
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 ProjectTile(project: project, size: 18)
@@ -339,14 +340,26 @@ struct ProjectTabBar: View {
             ScrollViewReader { proxy in
                 GeometryReader { geometry in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        SessionTabsLayout(availableWidth: max(0, geometry.size.width - 12), order: strip.drag?.order(ids) ?? ids,
-                                          drag: strip.drag) {
+                        SessionTabsLayout(availableWidth: max(0, geometry.size.width - 12), order: order, drag: strip.drag) {
+                            if showBranch {
+                                ForEach(TabStrip.runs(order)) { run in
+                                    if let branch = project.branches.first(where: { $0.id == run.id.branch }) {
+                                        BranchLabel(project: project, branch: branch)
+                                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                                strip.labels[branch.id] = $0
+                                            }
+                                            .animation(slide, value: strip.drag?.target)
+                                            .transition(.opacity)
+                                            .layoutValue(key: SessionTabsLayout.LabelRun.self, value: run)
+                                    }
+                                }
+                            }
                             ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                                 let dragged = strip.drag?.id == tab.id
-                                SessionTab(project: project, branch: tab.branch, session: tab.session, showBranch: showBranch,
+                                SessionTab(project: project, branch: tab.branch, session: tab.session,
                                            shortcut: HiveCommands.Shortcut.tab(index), namespace: underline)
                                     .modifier(DraggedTabStyle(dragged: dragged))
-                                    .animation(dragged || reduceMotion ? nil : .snappy(duration: 0.18), value: strip.drag?.target)
+                                    .animation(dragged ? nil : slide, value: strip.drag?.target)
                                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
                                         strip.frames[tab.id] = $0
                                     }
@@ -376,7 +389,8 @@ struct ProjectTabBar: View {
         }
         .frame(height: 40)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: ids, initial: true) { _, ids in strip.tabsChanged(ids) }
+        .onChange(of: places, initial: true) { _, places in strip.tabsChanged(places) }
+        .onChange(of: showBranch) { _, shown in if !shown { strip.labels = [:] } }
         // El sistema puede cortar un gesto sin avisar que terminó: la pestaña no queda en el aire.
         .onChange(of: isDragging) { _, dragging in
             if !dragging { withAnimation(slide) { strip.endGesture() } }
@@ -386,6 +400,10 @@ struct ProjectTabBar: View {
 
     private var slide: Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
 
+    private static func places(_ tabs: [ProjectTabs.Tab]) -> [TabStrip.Tab] {
+        tabs.map { TabStrip.Tab(id: $0.id, branch: $0.branch.id) }
+    }
+
     /// Arrastrar una pestaña a otro lugar. Empieza a los 5 puntos: menos que eso es un clic (elegir,
     /// renombrar, cerrar). Soltarla fuera de la tira la deja donde muestra el hueco.
     private func reorder(_ id: UUID) -> some Gesture {
@@ -393,11 +411,37 @@ struct ProjectTabBar: View {
             .updating($isDragging) { _, dragging, _ in dragging = true }
             .onChanged { strip.dragged(id, start: $0.startLocation.x, pointer: $0.location.x) }
             .onEnded { _ in
-                let ids = store.project(project.id).map { ProjectTabs.make($0).tabs.map(\.id) } ?? []
+                let places = store.project(project.id).map { Self.places(ProjectTabs.make($0).tabs) } ?? []
                 withAnimation(slide) {
-                    if let drop = strip.drop(among: ids) { store.moveTab(drop.id, to: drop.index) }
+                    if let drop = strip.drop(among: places) { store.moveTab(drop.id, to: drop.index) }
                 }
             }
+    }
+}
+
+/// La rama de las pestañas que siguen, una sola vez: los títulos se quedan con el lugar.
+private struct BranchLabel: View {
+    let project: Project
+    let branch: Branch
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle((branch.color ?? project.tint).color)
+            // Acortada por el medio: el principio y el final son lo que distingue a una rama.
+            Text(branch.name.middleTruncated(max: 24))
+                .foregroundStyle(.secondary)
+        }
+        .font(.system(size: 10.5, weight: .medium))
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.leading, 8)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .help("Rama \(branch.name): las pestañas que siguen")
+        // Cada pestaña ya dice su rama.
+        .accessibilityHidden(true)
     }
 }
 
@@ -418,41 +462,57 @@ private struct DraggedTabStyle: ViewModifier {
     }
 }
 
-/// Ubica las pestañas una al lado de la otra, con los anchos de `TabStrip`. Mientras se arrastra una, las
-/// demás ya ocupan el lugar en el que quedarían y ella va debajo del puntero.
+/// Ubica las pestañas una al lado de la otra, con los anchos de `TabStrip`, y la etiqueta de cada tramo
+/// delante de su primera pestaña. Mientras se arrastra una, las demás ya ocupan el lugar en el que quedarían y
+/// ella va debajo del puntero.
 private struct SessionTabsLayout: Layout {
     struct TabId: LayoutValueKey {
         static let defaultValue: UUID? = nil
     }
 
+    struct LabelRun: LayoutValueKey {
+        static let defaultValue: TabStrip.Run? = nil
+    }
+
     let availableWidth: CGFloat
-    let order: [UUID]
+    let order: [TabStrip.Tab]
     let drag: TabDrag?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: TabStrip.layout(widths(for: sorted(subviews))).width, height: height)
+        return CGSize(width: arrange(subviews).placement.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let tabs = sorted(subviews)
-        let widths = widths(for: tabs)
-        for (tab, (origin, width)) in zip(tabs, zip(TabStrip.layout(widths).origins, widths)) {
-            let x = drag.map { $0.id == tab[TabId.self] ? $0.x : origin } ?? origin
-            tab.place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading,
-                      proposal: ProposedViewSize(width: width, height: bounds.height))
+        let (widths, placement) = arrange(subviews)
+        let index = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element.id, $0.offset) })
+        for view in subviews {
+            var x: CGFloat = 0
+            var width: CGFloat?
+            if let id = view[TabId.self], let i = index[id] {
+                x = drag?.id == id ? drag?.x ?? 0 : placement.tabs[i]
+                width = widths[i]
+            } else if let run = view[LabelRun.self] {
+                x = placement.labels[run.first] ?? 0
+            }
+            view.place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading,
+                       proposal: ProposedViewSize(width: width, height: bounds.height))
         }
     }
 
-    private func sorted(_ subviews: Subviews) -> [LayoutSubview] {
-        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
-        return subviews.sorted { rank[$0[TabId.self] ?? UUID()] ?? .max < rank[$1[TabId.self] ?? UUID()] ?? .max }
-    }
-
-    private func widths(for tabs: [LayoutSubview]) -> [CGFloat] {
-        let widths = TabStrip.widths(natural: tabs.map { $0.sizeThatFits(.unspecified).width }, available: availableWidth)
-        guard let drag else { return widths }
-        return zip(tabs, widths).map { tab, width in tab[TabId.self].flatMap { drag.widths[$0] } ?? width }
+    private func arrange(_ subviews: Subviews) -> (widths: [CGFloat], placement: TabStrip.Placement) {
+        var natural: [UUID: CGFloat] = [:], labels: [UUID: CGFloat] = [:]
+        for view in subviews {
+            if let id = view[TabId.self] {
+                natural[id] = view.sizeThatFits(.unspecified).width
+            } else if let run = view[LabelRun.self] {
+                labels[run.id.branch] = view.sizeThatFits(.unspecified).width
+            }
+        }
+        var widths = TabStrip.widths(natural: order.map { natural[$0.id] ?? 0 },
+                                     available: availableWidth - TabStrip.labelSpace(order, labels: labels))
+        if let drag { widths = zip(order, widths).map { drag.widths[$0.id] ?? $1 } }
+        return (widths, TabStrip.place(order, widths: widths, labels: labels))
     }
 }
 
@@ -514,7 +574,6 @@ struct SessionTab: View {
     let project: Project
     let branch: Branch
     let session: Session
-    let showBranch: Bool
     /// ⌘N para ir a esta pestaña (las nueve primeras).
     var shortcut: HiveCommands.Shortcut?
     let namespace: Namespace.ID
@@ -533,23 +592,12 @@ struct SessionTab: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
-                // Si el agente se pasó a otra rama, se ve siempre: «main → mensajes».
-                if showBranch || drift != nil {
-                    HStack(spacing: 3) {
-                        Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle((branch.color ?? project.tint).color)
-                        // Acortada por el medio: el principio y el final son lo que distingue a una rama.
-                        Text(branch.name.middleTruncated(max: drift == nil ? 24 : 14))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .foregroundStyle(.secondary)
-                        if let drift { DriftedBranch(drift: drift) }
-                    }
-                    .font(.system(size: 10.5))
-                    // La misma prioridad que el nombre: con un nombre largo (el automático, del
-                    // primer pedido) los dos se acortan, y una rama corta como «main» se ve entera.
-                    .layoutPriority(1)
+                // Si el agente se pasó a otra rama, se ve siempre: «→ mensajes». La misma prioridad que el
+                // nombre: con uno largo (el automático, del primer pedido) los dos se acortan.
+                if let drift {
+                    DriftedBranch(drift: drift)
+                        .font(.system(size: 10.5))
+                        .layoutPriority(1)
                 }
                 Spacer(minLength: 0)
                 // Reserva el cierre aunque la sesión duerma: el título no salta al pasar el mouse.

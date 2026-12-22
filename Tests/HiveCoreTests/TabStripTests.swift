@@ -13,11 +13,31 @@ struct TabStripTests {
         #expect(TabStrip.widths(natural: [], available: 400).isEmpty)
     }
 
+    /// Una pestaña por letra: las mayúsculas son de una rama y las minúsculas de otra.
+    private static let main = UUID(), other = UUID()
+    private static let ids = Dictionary(uniqueKeysWithValues: "ABCDxyz".map { ($0, UUID()) })
+    private static func tabs(_ names: String) -> [TabStrip.Tab] {
+        names.map { TabStrip.Tab(id: ids[$0]!, branch: $0.isUppercase ? main : other) }
+    }
+
     @Test("Una al lado de la otra, con su separación")
-    func layout() {
-        let layout = TabStrip.layout([100, 50, 200])
-        #expect(layout.origins == [0, 104, 158] && layout.width == 358)
-        #expect(TabStrip.layout([]).width == 0)
+    func place() {
+        let placement = TabStrip.place(Self.tabs("ABC"), widths: [100, 50, 200], labels: [:])
+        #expect(placement.tabs == [0, 104, 158] && placement.labels.isEmpty && placement.width == 358)
+        #expect(TabStrip.place([], widths: [], labels: [:]).width == 0)
+    }
+
+    @Test("La rama va una vez por tramo, delante de su primera pestaña")
+    func runs() {
+        let tabs = Self.tabs("ABxyC")
+        let runs = TabStrip.runs(tabs)
+        #expect(runs.map(\.first) == ["A", "x", "C"].map { Self.ids[$0]! } && runs.map(\.id.branch) == [Self.main, Self.other, Self.main])
+        #expect(Set(runs.map(\.id)).count == 3)
+        let labels: [UUID: CGFloat] = [Self.main: 30, Self.other: 50]
+        let placement = TabStrip.place(tabs, widths: [100, 100, 100, 100, 100], labels: labels)
+        #expect(placement.tabs == [34, 138, 296, 400, 538] && placement.width == 638)
+        #expect(placement.labels == [Self.ids["A"]!: 0, Self.ids["x"]!: 242, Self.ids["C"]!: 504])
+        #expect(TabStrip.labelSpace(tabs, labels: labels) == 122 && TabStrip.labelSpace(tabs, labels: [:]) == 0)
     }
 
     @Test("Cae en el lugar más cercano: cambia al pasar la mitad de la vecina", arguments: [
@@ -25,7 +45,17 @@ struct TabStripTests {
     ])
     func target(x: CGFloat, index: Int) {
         // Arrastrando una de 80 entre una de 100 y otra de 200: sus lugares empiezan en 0, 104 y 308.
-        #expect(TabStrip.target(x: x, width: 80, others: [100, 200]) == index)
+        #expect(TabStrip.target(x: x, of: Self.tabs("C")[0], width: 80, others: Self.tabs("AB"), widths: [100, 200], labels: [:]) == index)
+    }
+
+    @Test("Con etiquetas cuenta la que aparecería: los lugares siguen de izquierda a derecha, sin ir y venir")
+    func targetWithLabels() {
+        let labels: [UUID: CGFloat] = [Self.main: 60, Self.other: 90]
+        let others = Self.tabs("AxByCz")
+        let targets = stride(from: CGFloat(-20), through: 1400, by: 1).map {
+            TabStrip.target(x: $0, of: Self.tabs("D")[0], width: 120, others: others, widths: [100, 80, 200, 90, 100, 96], labels: labels)
+        }
+        #expect(targets == targets.sorted() && Set(targets) == Set(0...6))
     }
 
     @Test("Cerca de un borde avanza, más rápido cuanto más te acercás; en el medio no")
