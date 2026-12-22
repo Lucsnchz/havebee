@@ -103,7 +103,7 @@ private struct ChangeRow: View {
                     (Text(change.fileName)
                         .strikethrough(badge == "D")
                      + Text(change.folder.isEmpty ? "" : "  \(change.folder)")
-                        .font(.system(size: 11.5))
+                        .font(HiveFont.secondary)
                         .foregroundColor(Theme.secondaryText))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -127,7 +127,7 @@ private struct ChangeRow: View {
                 .accessibilityLabel("Abrir \(change.fileName) en el editor")
             }
             Text(badge)
-                .font(.system(size: 12, weight: .semibold).monospaced())
+                .font(HiveFont.mono.weight(.semibold))
                 .foregroundStyle(ChangeColors.color(for: badge))
                 .frame(width: 14)
                 .accessibilityHidden(true)

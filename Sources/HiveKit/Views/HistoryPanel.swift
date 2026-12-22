@@ -100,7 +100,7 @@ struct HistoryPanel: View {
     @ViewBuilder private func headerContent(_ shown: [HistoryEntry]) -> some View {
         // El aviso («Copiado») va en el lugar del título: al lado de «Tus pedidos» no entraban los dos.
         Text(note ?? "Historial")
-            .font(.system(size: 13, weight: .semibold))
+            .font(HiveFont.heading)
             .fixedSize()
             .contentTransition(.opacity)
         Spacer(minLength: 0)
@@ -138,24 +138,24 @@ struct HistoryPanel: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
+                    .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)
                 TextField("Buscar en el historial", text: $query)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
+                    .font(HiveFont.body)
                     .focused($searchFocused)
                     .onSubmit { step(+1) }
                     .onExitCommand { query = "" }
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text(found.isEmpty ? "Sin resultados" : "\(min(matchIndex, found.count - 1) + 1) de \(found.count)")
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(HiveFont.meta.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .fixedSize()
-                    HistoryIconButton(symbol: "chevron.up", label: "Coincidencia anterior", size: 10) { step(-1) }
+                    HistoryIconButton(symbol: "chevron.up", label: "Coincidencia anterior") { step(-1) }
                         .disabled(found.isEmpty)
-                    HistoryIconButton(symbol: "chevron.down", label: "Coincidencia siguiente", size: 10) { step(+1) }
+                    HistoryIconButton(symbol: "chevron.down", label: "Coincidencia siguiente") { step(+1) }
                         .disabled(found.isEmpty)
-                    HistoryIconButton(symbol: "xmark.circle.fill", label: "Borrar la búsqueda", size: 11) { query = "" }
+                    HistoryIconButton(symbol: "xmark.circle.fill", label: "Borrar la búsqueda") { query = "" }
                 }
             }
             .padding(.horizontal, 8)
@@ -214,7 +214,7 @@ struct HistoryPanel: View {
                 ProgressView().controlSize(.small)
             } else {
                 Text(Self.emptyText(session.kind))
-                    .font(.callout)
+                    .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 if !reportsConversation {
@@ -385,7 +385,7 @@ struct HistoryNewMessagesButton: View {
                 Text(Self.text(count))
                     .monospacedDigit()
             }
-            .font(.system(size: 12, weight: .semibold))
+            .font(HiveFont.secondary.weight(.semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .hiveFloating()
@@ -431,7 +431,7 @@ private struct HistoryDaySeparator: View {
         HStack(spacing: 8) {
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(HiveFont.meta.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .fixedSize()
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
@@ -445,13 +445,12 @@ private struct HistoryDaySeparator: View {
 struct HistoryIconButton: View {
     let symbol: String
     let label: String
-    var size: CGFloat = 12
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .medium))
+                .font(HiveFont.secondary.weight(.medium))
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
         }
@@ -509,7 +508,7 @@ private struct HistoryRow: View {
             HStack(spacing: 8) {
                 rule
                 Text("\(label.title) · \(time)")
-                    .font(.caption.weight(.semibold))
+                    .font(HiveFont.meta.weight(.semibold))
                     .foregroundStyle(failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(.secondary))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -518,7 +517,7 @@ private struct HistoryRow: View {
             }
             if let code = label.code {
                 Text(code)
-                    .font(.caption2.monospaced())
+                    .font(HiveFont.monoMeta)
                     .foregroundStyle(Theme.secondaryText)
                     .accessibilityLabel("Código del error: \(code)")
             }
@@ -532,18 +531,18 @@ private struct HistoryRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 10))
+                    .font(HiveFont.meta)
                 Text("Aviso automático")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(HiveFont.meta.weight(.semibold))
                 Text(time)
-                    .font(.system(size: 11))
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 HistoryCopyButton(text: entry.text, revealed: hovering)
             }
             .foregroundStyle(.secondary)
             Text(highlighted(HistoryRow.withoutTags(entry.text)))
-                .font(.system(size: 11.5))
+                .font(HiveFont.secondary)
                 .foregroundStyle(.secondary)
                 .lineLimit(4)
                 .textSelection(.enabled)
@@ -557,16 +556,16 @@ private struct HistoryRow: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text("Vos")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(HiveFont.meta.weight(.semibold))
                 Text(time)
-                    .font(.system(size: 11))
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 HistoryCopyButton(text: entry.text, revealed: hovering)
             }
             .foregroundStyle(.secondary)
             Text(highlighted(entry.text))
-                .font(.system(size: 12.5))
+                .font(HiveFont.body)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -581,10 +580,10 @@ private struct HistoryRow: View {
             HStack(spacing: 6) {
                 AgentLogo(kind: agent, size: 14)
                 Text(agent.label)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(HiveFont.meta.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(time)
-                    .font(.system(size: 11))
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 HistoryCopyButton(text: entry.text, revealed: hovering)
@@ -593,7 +592,7 @@ private struct HistoryRow: View {
                 switch block {
                 case .prose(let text):
                     Text(HistoryMarkdown.attributed(text, highlight: query))
-                        .font(.system(size: 12.5))
+                        .font(HiveFont.body)
                         .lineSpacing(2)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -637,7 +636,7 @@ private struct HistoryCopyButton: View {
             }
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 11))
+                .font(HiveFont.meta)
                 .frame(width: 16, height: 16)
                 .contentShape(Rectangle())
         }
@@ -658,7 +657,7 @@ struct HistoryCodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(language ?? "código")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(HiveFont.meta.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
                 HistoryCopyButton(text: code, label: "Copiar el código")
@@ -667,7 +666,7 @@ struct HistoryCodeBlock: View {
             .padding(.top, 5)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(code)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(HiveFont.mono)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 10)
@@ -690,7 +689,7 @@ enum HistoryMarkdown {
             var piece: AttributedString
             if let heading = heading(trimmed) {
                 piece = inline(heading)
-                piece.font = .system(size: 13, weight: .semibold)
+                piece.font = HiveFont.heading
             } else if let item = bullet(line) {
                 piece = AttributedString(item.indent + "•  ") + inline(item.text)
             } else if trimmed.allSatisfy({ $0 == "-" || $0 == "*" || $0 == "_" }) && trimmed.count >= 3 {

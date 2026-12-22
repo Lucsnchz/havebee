@@ -75,11 +75,11 @@ struct QuickSwitcher: View {
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .font(.title3)
+                    .font(HiveIcon.button)
                     .foregroundStyle(.secondary)
                 TextField("Buscar proyecto, rama, sesión o comando", text: $query)
                     .textFieldStyle(.plain)
-                    .font(.title3)
+                    .font(HiveFont.lead)
                     .focused($focused)
                     .onSubmit { open(results) }
                     .onKeyPress(.downArrow) {
@@ -99,7 +99,7 @@ struct QuickSwitcher: View {
                 } else if let historyText, historyText.count >= 2, !results.isEmpty {
                     Text(historyHits.count >= Self.historyLimit ? "\(Self.historyLimit)+ resultados"
                          : results.count == 1 ? "1 resultado" : "\(results.count) resultados")
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(HiveFont.meta.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 }
@@ -115,7 +115,7 @@ struct QuickSwitcher: View {
                             ForEach(groups, id: \.kind) { group in
                                 if showHeaders {
                                     Text(group.kind.header)
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .font(HiveFont.meta.weight(.semibold))
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 10)
                                         .padding(.top, group.kind == groups.first?.kind ? 2 : 10)
@@ -162,7 +162,7 @@ struct QuickSwitcher: View {
                 if historyText.count < 2 {
                     Text(Self.historyPrompt)
                     Text("Escribí al menos dos letras después de «?». También busca en las sesiones archivadas.")
-                        .font(.callout)
+                        .font(HiveFont.secondary)
                         .foregroundStyle(Theme.secondaryText)
                 } else if searchingHistory {
                     Text("Buscando en el historial…")
@@ -172,7 +172,7 @@ struct QuickSwitcher: View {
             } else {
                 Text("Sin resultados para «\(query)»")
                 Text("Escribí «>» para ver acciones, como «>nueva claude», o «?» para buscar en el historial.")
-                    .font(.callout)
+                    .font(HiveFont.secondary)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -211,7 +211,7 @@ struct QuickSwitcher: View {
             hint(">", "acciones")
             hint("?", "historial")
         }
-        .font(.caption)
+        .font(HiveFont.meta)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -312,11 +312,11 @@ struct SwitcherRow: View {
             icon.frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(highlighted(item.title))
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(HiveFont.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(item.subtitle)
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -328,17 +328,17 @@ struct SwitcherRow: View {
                     status
                         .accessibilityHidden(true)
                     Text(status.style.text)
-                        .font(.caption)
+                        .font(HiveFont.meta)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 .fixedSize()
             } else if item.kind == .archived {
                 Text("Ver historial")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
             } else if item.kind == .history {
                 Image(systemName: "text.bubble")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -359,7 +359,7 @@ struct SwitcherRow: View {
         for range in SwitcherIndex.highlights(query, in: title) where range.upperBound <= characters.count {
             let start = characters.index(characters.startIndex, offsetBy: range.lowerBound)
             let end = characters.index(characters.startIndex, offsetBy: range.upperBound)
-            text[start..<end].font = .system(size: 13.5, weight: .bold)
+            text[start..<end].font = HiveFont.body.bold()
             text[start..<end].backgroundColor = Theme.accentFill.opacity(0.35)
         }
         return text
@@ -437,10 +437,10 @@ private struct ArchivedSessionView: View {
                 AgentLogo(kind: session.kind, size: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.name)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(HiveFont.heading)
                         .lineLimit(1)
                     Text("Archivada · \(project.isScratch ? project.name : "\(project.name) › \(branch.name)")")
-                        .font(.caption)
+                        .font(HiveFont.meta)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -505,7 +505,8 @@ private struct Keycap: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+            .font(HiveFont.meta.weight(.semibold))
+            .fontDesign(.rounded)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 17)

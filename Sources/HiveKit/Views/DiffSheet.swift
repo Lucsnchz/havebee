@@ -106,11 +106,11 @@ struct DiffSheet: View {
                             FileIcon(path: file.change.path, size: 15)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(file.change.fileName)
-                                    .font(.system(size: 12.5))
+                                    .font(HiveFont.body)
                                     .lineLimit(1)
                                 if !file.change.folder.isEmpty {
                                     Text(file.change.folder)
-                                        .font(.system(size: 10.5))
+                                        .font(HiveFont.meta)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.head)
@@ -125,7 +125,7 @@ struct DiffSheet: View {
                                     .accessibilityLabel(comments == 1 ? "Un comentario sin mandar" : "\(comments) comentarios sin mandar")
                             }
                             Text(badge)
-                                .font(.system(size: 11.5, weight: .semibold).monospaced())
+                                .font(HiveFont.mono.weight(.semibold))
                                 .foregroundStyle(ChangeColors.color(for: badge))
                         }
                         .padding(.horizontal, 12)
@@ -160,12 +160,12 @@ struct DiffSheet: View {
                         Text(file.change.path)
                     }
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(HiveFont.heading)
                 .lineLimit(1)
                 .truncationMode(.head)
                 .textSelection(.enabled)
                 Text(badge)
-                    .font(.system(size: 12, weight: .semibold).monospaced())
+                    .font(HiveFont.mono.weight(.semibold))
                     .foregroundStyle(ChangeColors.color(for: badge))
                 if file.staged { Chip(text: "Preparado") }
                 Spacer()
@@ -179,7 +179,7 @@ struct DiffSheet: View {
                 Button("Abrir en el editor") { openInEditor(file) }
                 Button("Cerrar") { close() }
             }
-            .font(.system(size: 12.5))
+            .font(HiveFont.body)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             if file.change.isConflict {
@@ -200,7 +200,7 @@ struct DiffSheet: View {
                 .foregroundStyle(done == nil ? Theme.danger : ChangeColors.color(for: "A"))
             if let prompt, let choice = pendingChoice {
                 Text(prompt.message)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(HiveFont.secondary.weight(.medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(prompt.message)
@@ -214,11 +214,11 @@ struct DiffSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(done ?? "Archivo en conflicto" + (operation.map { " · \($0.label)" } ?? ""))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(HiveFont.secondary.weight(.medium))
                         .lineLimit(1)
                     if done == nil, let resolveError {
                         Text(resolveError)
-                            .font(.system(size: 11))
+                            .font(HiveFont.meta)
                             .foregroundStyle(Theme.danger)
                             .lineLimit(2)
                             .textSelection(.enabled)
@@ -237,7 +237,7 @@ struct DiffSheet: View {
                 }
             }
         }
-        .font(.system(size: 12))
+        .font(HiveFont.secondary)
         .disabled(resolving)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
@@ -319,7 +319,7 @@ struct DiffSheet: View {
                             }
                             if diff.truncated {
                                 Text("El diff es muy largo: se muestran las primeras \(GitParsing.maxDiffLines) líneas.")
-                                    .font(.caption)
+                                    .font(HiveFont.meta)
                                     .foregroundStyle(.secondary)
                                     .padding(12)
                             }
@@ -483,7 +483,7 @@ private struct DiffLineRow: View {
     var body: some View {
         if line.kind == .hunk {
             Text(line.text)
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(HiveFont.mono)
                 .foregroundStyle(Self.hunkColor)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
@@ -504,7 +504,7 @@ private struct DiffLineRow: View {
                     .fontWeight(line.kind == .conflictMarker ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 12, design: .monospaced))
+            .font(HiveFont.mono)
             .padding(.vertical, 1)
             .background(background)
             .background(isPicked ? Theme.accentFill.opacity(0.2) : .clear)
