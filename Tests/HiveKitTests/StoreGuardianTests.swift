@@ -120,9 +120,73 @@ struct StoreGuardianTests {
         try w.bench.touch("fin")
         #expect(await waitUntil { w.bench.running.isEmpty })
         w.reopen()
+        w.store.start()
+        defer { w.store.shutdown() }
         #expect(await waitUntil { w.store.runtimes[id]?.status == .exited(0) })
         #expect(w.text(id).contains("listo\nchau"))
         #expect(await waitUntil { w.bench.sessions.isEmpty })
+    }
+
+    @Test("Si terminó la tarea y después se cerró mal, la tarea no queda como a medias y la respuesta está en el historial")
+    func finishedThenCrashed() async throws {
+        let w = try ReopenWorld()
+        let id = try w.open("echo listo; while [ ! -e $D/fin ]; do sleep 0.02; done; exit 9")
+        #expect(await w.shows("listo", id))
+        let launch = try w.rt(id).launchId
+        w.store.handle([HiveEvent(sessionId: id, source: "claude", name: "UserPromptSubmit", payload: ["prompt": "Hacé el deploy"], launchId: launch)])
+        w.store.shutdown(leaving: .everything)
+        try w.hook("Stop", id, launch: launch, payload: #"{"last_assistant_message":"Quedó publicado"}"#)
+        try w.bench.touch("fin")
+        #expect(await waitUntil { w.bench.running.isEmpty })
+        w.reopen()
+        // La terminal puede contar que terminó antes de que se lean los avisos.
+        #expect(await waitUntil { w.store.heldExits?.isEmpty == false })
+        w.store.start()
+        defer { w.store.shutdown() }
+        #expect(await waitUntil { w.store.runtimes[id]?.isRunning == false && w.store.heldExits == nil })
+        #expect(w.store.sessionContext(id)?.session.pendingWork == nil)
+        #expect(await waitUntil { w.store.history.load(id).contains { $0.text.contains("Quedó publicado") } })
+    }
+
+    @Test("Un Codex que pasó a pedirte permiso mientras no estaba te avisa al volver")
+    func blockedMeanwhile() async throws {
+        let w = try ReopenWorld()
+        let signal = { (state: String) in "printf '\\033]7501;app=codex:state=\(state)\\033\\\\'" }
+        let id = try w.open("echo listo; \(signal("working")); while [ ! -e $D/ya ]; do sleep 0.02; done; \(signal("blocked:kind=permission")); touch $D/pidio; read x", .codex)
+        #expect(await waitUntil { w.store.runtimes[id]?.turnSignal == .working })
+        #expect(try w.rt(id).status == .working)
+        w.store.shutdown(leaving: .everything)
+        try w.bench.touch("ya")
+        #expect(await waitUntil { FileManager.default.fileExists(atPath: w.bench.dir.appendingPathComponent("pidio").path) })
+        w.reopen()
+        #expect(await waitUntil { w.store.runtimes[id]?.status == .attention })
+        #expect(try w.rt(id).unseen && w.world.notifier.posts.count == 1)
+        // Si se cierra y se abre de nuevo, ya lo sabe: no avisa otra vez.
+        w.reopen()
+        #expect(await waitUntil { w.store.runtimes[id]?.terminal?.isReturning == false })
+        #expect(try w.rt(id).status == .attention && w.world.notifier.posts.count == 1)
+    }
+
+    @Test("Un guardián que tarda en contestar no hace que la misma conversación arranque dos veces")
+    func slowGuardian() async throws {
+        let w = try ReopenWorld()
+        let id = try w.open("echo listo; read x")
+        #expect(await w.shows("listo", id))
+        let launch = try w.rt(id).launchId
+        w.store.shutdown(leaving: .everything)
+        try w.hook("Stop", id, launch: launch, payload: #"{"last_assistant_message":"Quedó"}"#)
+        w.bench.silence.isOn = true
+        w.reopen()
+        w.store.start()
+        defer { w.store.shutdown() }
+        w.store.activate(id)
+        #expect(try w.rt(id).isLaunching && w.processes.launches == 1)
+        w.bench.silence.isOn = false
+        #expect(await w.shows("listo", id))
+        #expect(await waitUntil { w.store.runtimes[id]?.isLaunching == false && w.store.awaitingGuardian.isEmpty })
+        #expect(try w.rt(id).isRunning && w.rt(id).launchId == launch && w.processes.launches == 1)
+        // Lo que avisó mientras no se sabía de quién era no se tiró.
+        #expect(await waitUntil { w.store.runtimes[id]?.status == .waiting })
     }
 
     @Test("Un pedido de permiso, lo que no viste y lo que estabas escribiendo siguen igual")
@@ -165,6 +229,8 @@ struct StoreGuardianTests {
         #expect(try w.rt(id).status == .idle)
         try w.rt(id).terminal?.sendInput(Array("eco\n".utf8)[...])
         #expect(await waitUntil { w.text(id).components(separatedBy: "eco").count >= 3 })
+        w.store.start()
+        defer { w.store.shutdown() }
         // Detenerla la cierra, aunque el shell ignore el primer aviso.
         w.store.stop(id)
         #expect(await waitUntil { w.store.runtimes[id]?.status.isExited == true && w.bench.running.isEmpty })
@@ -188,17 +254,37 @@ struct StoreGuardianTests {
         #expect(run.exitCode == 3 && run.terminal?.fullText().contains("escucho\ncierro") == true)
     }
 
+    @Test("Un script que volvió se puede repetir con las mismas variables")
+    func scriptKeepsItsVariables() async throws {
+        let w = try ReopenWorld()
+        let project = try #require(w.store.scratchProject), branch = try w.scratch
+        let id = try #require(w.store.runScript(name: "Preparar", command: "echo \"raíz=$HIVE_ROOT_PATH.\"; while [ ! -e \(w.bench.dir.path)/fin ]; do sleep 0.02; done; exit 1", projectId: project.id,
+                                                branchId: branch.id, environment: ["HIVE_ROOT_PATH": "/mi/proyecto"]))
+        #expect(await waitUntil { w.store.commandRuns.first { $0.id == id }?.terminal?.fullText().contains("raíz=/mi/proyecto.") == true })
+        w.reopen()
+        let run = try #require(w.store.commandRuns.first)
+        try w.bench.touch("fin")
+        #expect(await waitUntil { !run.running })
+        w.store.restartRun(run.id)
+        #expect(await waitUntil { !run.running && run.terminal?.fullText().contains("raíz=/mi/proyecto.") == true })
+    }
+
     @Test("Cortar todo al salir no deja nada corriendo")
     func quitCutsEverything() async throws {
         let w = try ReopenWorld()
-        let id = try w.open("trap 'echo guardé > $D/guardado; exit 0' TERM; echo listo; while :; do sleep 0.02; done")
+        let id = try w.open("trap 'sleep 0.6; echo guardé > $D/guardado; exit 0' TERM; echo listo; while :; do sleep 0.02; done")
         #expect(await w.shows("listo", id))
         let pid = try #require(w.bench.running.first?.pid)
         w.reopen(leaving: .nothing)
-        // Al volver no la encuentra a medio cerrar.
+        // Abrirla enseguida espera a que la de antes termine de guardar: dos con la misma conversación se pisan.
         #expect(try w.rt(id).status == .dormant)
-        #expect(await waitUntil { kill(pid, 0) != 0 && w.bench.running.isEmpty })
-        #expect(FileManager.default.fileExists(atPath: w.bench.dir.appendingPathComponent("guardado").path))
+        w.store.activate(id)
+        #expect(try w.rt(id).isLaunching && w.processes.launches == 1 && kill(pid, 0) == 0)
+        #expect(await waitUntil { w.processes.launches == 2 })
+        #expect(kill(pid, 0) != 0 && FileManager.default.fileExists(atPath: w.bench.dir.appendingPathComponent("guardado").path))
+        #expect(await w.shows("listo", id))
+        w.store.shutdown()
+        #expect(await waitUntil { w.bench.sessions.isEmpty })
     }
 
     /// Una sesión que trabaja y otra que espera, las dos a cargo del guardián.
@@ -251,6 +337,15 @@ struct StoreGuardianTests {
         })
         #expect(!left && detail == "Si los dejás, siguen sin Havebee: quedan a la vista en la barra de menú y siguen gastando tu límite de uso.")
         #expect(asked == ["Hay una sesión trabajando"] && w.bench.running.count == 2)
+        // Lo que le estabas escribiendo a la que trabaja se pierde solo si la cortás.
+        try w.rt(ids.busy).draft.type(Array("hola che".utf8)[...])
+        _ = quit(w, leave: { _, summary in
+            detail = QuitWarning.leavingDetail(summary)
+            return nil
+        })
+        let busyName = try #require(w.store.sessionContext(ids.busy)?.session.name)
+        #expect(detail.hasSuffix("\n\nSi cortás todo, se pierde además lo que escribiste sin mandar en «\(busyName)».") && !detail.contains("Se pierde lo que"), "\(detail)")
+        try w.rt(ids.busy).draft = PromptDraft()
         let launch = try w.rt(ids.busy).launchId, name = try #require(w.store.sessionContext(ids.busy)?.session.name)
         #expect(quit(w, leave: { _, _ in .leave }))
         #expect(await waitUntil { w.bench.running.count == 1 })
@@ -258,7 +353,7 @@ struct StoreGuardianTests {
         let watch = GuardedWatch(trust: w.bench.access.trust, running: w.bench.access.running, events: w.world.paths.eventsDir)
         #expect(watch.works() == [GuardedWork(id: launch, name: name, state: .working)])
         try w.hook("PermissionRequest", ids.busy, launch: launch, payload: #"{"tool_name":"Bash","tool_input":{"command":"ls"}}"#)
-        #expect(watch.works().first?.state == .waiting)
+        #expect(watch.works()?.first?.state == .waiting)
         w.reopen()
         #expect(try w.rt(ids.busy).status == .working && w.rt(ids.idle).status == .dormant)
         #expect(quit(w, leave: { _, _ in .cut }))
@@ -279,6 +374,12 @@ struct StoreGuardianTests {
         #expect(await waitUntil { w.bench.running.count == 1 })
         w.world.quitChoice = .cut
         w.reopen()
+        // Que se corte lo que trabaja ya lo elegiste, pero no perder lo que le estabas escribiendo.
+        try w.rt(ids.busy).draft.type(Array("hola che".utf8)[...])
+        asked = []
+        let cut = quit(w, confirm: { asked.append($0); return false })
+        #expect(!cut && asked == ["Hay una sesión trabajando y un texto sin mandar"] && w.bench.running.count == 1)
+        try w.rt(ids.busy).draft = PromptDraft()
         #expect(quit(w))
         #expect(await waitUntil { w.bench.running.isEmpty })
     }

@@ -29,8 +29,8 @@ private final class Client {
     var text: String { String(decoding: output, as: UTF8.self) }
     var hasLine: Bool { output.last == 0x0A }
 
-    init(trust: GuardianTrust = GuardianTrust(requirement: nil)) {
-        connection = GuardianConnection(trust: trust) { [weak self] event in
+    init(trust: GuardianTrust = GuardianTrust(requirement: nil), patience: TimeInterval = 20) {
+        connection = GuardianConnection(trust: trust, patience: patience) { [weak self] event in
             if let self { return receive(event) }
             if case .opened(_, let terminal?) = event { close(terminal) }
         }
@@ -266,7 +266,7 @@ struct GuardianTests {
         defer { close(socket) }
         let program = GuardianRequest.Program(executable: "/bin/sh", arguments: ["-c", "i=0; while :; do i=$((i+1)); echo $i > \"$CUENTA\"; printf '%01000d\\n' 0; done"],
                                               environment: ["PATH=/usr/bin:/bin", "CUENTA=\(bench.dir.url.path)/cuenta"], directory: "/")
-        try GuardianSocket.sendAll(GuardianMessage.request.framed(json: GuardianRequest(.start, id: id, program: program)), to: socket)
+        try GuardianSocket.sendAll(try Self.proof(on: socket) + GuardianMessage.request.framed(json: GuardianRequest(.start, id: id, program: program)), to: socket)
         func written() -> Int { Int((try? String(contentsOf: bench.dir.url.appendingPathComponent("cuenta"), encoding: .utf8))?.trimmingCharacters(in: .newlines) ?? "") ?? 0 }
         var before = -1
         var still = 0
@@ -307,16 +307,18 @@ struct GuardianTests {
         #expect(await shell.eventually(2.5) { $0.ending != nil })
     }
 
-    @Test("Lo que se corta al salir no está más en la lista, aunque tarde en cerrarse")
+    @Test("Lo que se corta al salir figura cerrándose hasta que termina, y no se puede volver")
     func forgetsWhatWasCut() async throws {
         let bench = try Bench()
         let slow = bench.run("trap 'sleep 0.4; exit 0' TERM; echo listo; while :; do sleep 0.02; done")
         #expect(await slow.eventually { !$0.output.isEmpty })
         let pid = try #require(try bench.sessions.first?.pid)
         slow.connection.finish(GuardianFinish(grace: 3, letsItSave: true, forgets: true))
-        #expect(await slow.eventually { _ in (try? bench.sessions.isEmpty) == true })
+        #expect(await slow.eventually { _ in (try? bench.sessions.first?.isClosing) == true })
         #expect(kill(pid, 0) == 0)
-        #expect(await slow.eventually { _ in kill(pid, 0) != 0 })
+        let late = bench.attach(try #require(slow.session?.id))
+        #expect(await late.eventually { $0.lost == .ESRCH })
+        #expect(await slow.eventually { _ in (try? bench.sessions.isEmpty) == true && kill(pid, 0) != 0 })
         // Havebee de antes no lo manda.
         let old = try JSONDecoder().decode(GuardianFinish.self, from: Data(#"{"grace":1,"letsItSave":true}"#.utf8))
         #expect(old == GuardianFinish(grace: 1, letsItSave: true) || old.forgets == nil)
@@ -425,7 +427,7 @@ struct GuardianTests {
         #expect(await clients[3].eventually { $0.ending != nil })
         shells[1].type("cat\n")
         let watch = GuardedWatch(trust: GuardianTrust(requirement: nil), running: { [connect = bench.connect] in [connect] }, events: events)
-        func states() -> [String: GuardedWork.State] { Dictionary(uniqueKeysWithValues: watch.works().map { ($0.name, $0.state) }) }
+        func states() -> [String: GuardedWork.State] { Dictionary(uniqueKeysWithValues: (watch.works() ?? []).map { ($0.name, $0.state) }) }
         let start: [String: GuardedWork.State] = ["Deploy": .working, "Arreglo": .working, "Servidor": .working, "Quieta": .waiting, "Tests": .working]
         #expect(await clients[0].eventually { _ in states() == start }, "\(states())")
 
@@ -441,7 +443,8 @@ struct GuardianTests {
         try hook("claude", "Stop", claude, "{}")
         try hook("codex", "notify", codex, #"{"type":"agent-turn-complete","thread-id":"t","last-assistant-message":"listo"}"#)
         try hook("claude", "Stop", UUID(), "{}")
-        let works = watch.works()
+        let works = try #require(watch.works())
+        #expect(works.filter(\.isAgent).map(\.name) == ["Arreglo", "Deploy"])
         #expect(works.map(\.name) == ["Arreglo", "Deploy", "Quieta", "Servidor", "Tests"] && works.map(\.state) == [.waiting, .waiting, .waiting, .working, .working])
         #expect(GuardedWork.summary(works) == "2 trabajando · 3 te esperan")
         #expect(GuardedWork.summary([works[0]]) == "1 te espera" && GuardedWork.summary([works[4]]) == "1 trabajando")
@@ -459,13 +462,124 @@ struct GuardianTests {
         let trust = GuardianTrust(requirement: nil)
         var first = GuardianPlace(directory: bench.dir.url, trust: trust)
         #expect(first != nil && GuardianPlace(directory: bench.dir.url, trust: trust) == nil)
+        #expect(GuardianPlace.isWatched(bench.dir.url))
         var works: [GuardedWork] = []
-        first?.read { works = $0 }
+        first?.read { works = $0 ?? [] }
         #expect(await client.eventually { _ in !works.isEmpty })
         first?.finish(works)
         #expect(await client.eventually { _ in (try? bench.sessions.isEmpty) == true && kill(pid, 0) != 0 })
         first = nil
         #expect(await client.eventually { _ in GuardianPlace(directory: bench.dir.url, trust: trust) != nil })
+        #expect(await client.eventually { _ in !GuardianPlace.isWatched(bench.dir.url) })
+    }
+
+    @Test("Al cortar una Terminal se corta también lo que dejó corriendo de fondo")
+    func cutsBackgroundJobs() async throws {
+        let bench = try Bench()
+        let shell = bench.run("", shell: ["/bin/zsh", "-f", "-i", "-s"])
+        #expect(await shell.eventually { !$0.output.isEmpty })
+        shell.type("sleep 97 &\necho pid=$!=\n")
+        #expect(await shell.eventually { $0.text.contains(/pid=\d+=/) })
+        let job = try #require(shell.text.firstMatch(of: /pid=(\d+)=/).flatMap { Int32($0.1) })
+        shell.connection.close()
+        GuardianConnection.discard(try #require(shell.session?.id), letsItSave: false, trust: GuardianTrust(requirement: nil), connect: bench.connect)
+        #expect(await shell.eventually { _ in (try? bench.sessions.isEmpty) == true })
+        #expect(await shell.eventually { _ in kill(job, 0) != 0 })
+        kill(job, SIGKILL)
+    }
+
+    @Test("Si el ícono ya no está, se vuelve a avisar mientras algo siga solo")
+    func remindsAlone() async throws {
+        let bench = try Bench { $0.alone = 0.05; $0.reminder = 0.05 }
+        let client = bench.run("echo listo; read x")
+        #expect(await client.eventually { $0.hasLine })
+        let id = try #require(client.session?.id)
+        client.connection.close()
+        #expect(await client.eventually { _ in bench.alone.count >= 3 })
+        let back = bench.attach(id)
+        #expect(await back.eventually { $0.liveAt != nil })
+        let count = bench.alone.count
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(bench.alone.count == count)
+    }
+
+    /// Lo que hay que contestarle al saludo del guardián.
+    private static func proof(on socket: Int32) throws -> Data {
+        var hello = [UInt8](repeating: 0, count: 64)
+        let count = read(socket, &hello, hello.count)
+        try #require(count == GuardianMessage.headerLength + 16 && hello[0] == GuardianMessage.challenge.rawValue)
+        return GuardianMessage.proof.framed(hello[GuardianMessage.headerLength..<count])
+    }
+
+    /// Un pedido escrito a mano, de abrir un programa que deja una marca.
+    private func forged(_ bench: Bench, on socket: Int32) throws -> (proof: Data, request: Data, mark: String) {
+        let proof = try Self.proof(on: socket)
+        let mark = bench.dir.url.appendingPathComponent(UUID().uuidString).path
+        let program = GuardianRequest.Program(executable: "/usr/bin/touch", arguments: [mark], environment: [], directory: "/")
+        return (proof, GuardianMessage.request.framed(json: GuardianRequest(.start, id: UUID(), program: program)), mark)
+    }
+
+    @Test("Un pedido vale solo si es de quien se conectó y sigue ahí")
+    func forgedRequests() async throws {
+        let bench = try Bench()
+        /// Si el guardián cortó la conexión sin contestar nada más.
+        func isCut(_ socket: Int32) -> Bool {
+            GuardianSocket.limit(socket, reading: 10)
+            var byte: UInt8 = 0
+            return read(socket, &byte, 1) == 0
+        }
+        // Lo escribió antes de saber con quién hablaba: así llega el de un programa que después se hace pasar por otro.
+        for early in [true, false] {
+            let socket = try bench.connect()
+            defer { close(socket) }
+            let (proof, request, mark) = try forged(bench, on: socket)
+            try GuardianSocket.sendAll(early ? request + proof : proof + request + request, to: socket)
+            #expect(isCut(socket) && !FileManager.default.fileExists(atPath: mark))
+        }
+        // Lo escribe otro proceso, con el mismo socket.
+        let socket = try bench.connect()
+        defer { close(socket) }
+        let (proof, request, mark) = try forged(bench, on: socket)
+        let input = Pipe(), other = Process()
+        other.executableURL = URL(fileURLWithPath: "/bin/cat")
+        other.standardInput = input
+        other.standardOutput = FileHandle(fileDescriptor: dup(socket), closeOnDealloc: true)
+        try other.run()
+        input.fileHandleForWriting.write(proof + request)
+        #expect(isCut(socket) && !FileManager.default.fileExists(atPath: mark))
+        try input.fileHandleForWriting.close()
+        other.waitUntilExit()
+        #expect(try bench.sessions.isEmpty)
+        // El de siempre, sí.
+        let mine = try bench.connect()
+        defer { close(mine) }
+        let good = try forged(bench, on: mine)
+        try GuardianSocket.sendAll(good.proof + good.request, to: mine)
+        let probe = Client()
+        #expect(await probe.eventually { _ in FileManager.default.fileExists(atPath: good.mark) })
+    }
+
+    @Test("Con el guardián colgado no se espera para siempre, y lo que no se llegó a pedir no se abre después")
+    func hung() async throws {
+        let dir = ShortDir()
+        let address = dir.url.appendingPathComponent("a.sock").path
+        let listener = try GuardianSocket.listen(at: address)
+        let connect: @Sendable () throws -> Int32 = { try GuardianSocket.connect(to: address) }
+        let trust = GuardianTrust(requirement: nil)
+        #expect(throws: POSIXError(.ETIMEDOUT)) { try GuardianConnection.sessions(of: connect, trust: trust, timeout: 0.1) }
+        #expect(GuardedWatch(trust: trust, running: { [connect] }, events: dir.url).works() == nil)
+        let client = Client(patience: 0.2)
+        let start = Date()
+        client.connection.open(GuardianRequest(.start, id: UUID(), program: .init(executable: "/bin/cat", arguments: [], environment: [], directory: "/")), connect: connect)
+        client.connection.finish(GuardianFinish())
+        #expect(await client.eventually { $0.lost == .ETIMEDOUT })
+        client.connection.flush(patience: 0.2)
+        #expect(Date().timeIntervalSince(start) < 10)
+        // Se despierta: atiende lo que tenía esperando, y no abre nada.
+        let server = GuardianServer(listener: listener, trust: trust) {}
+        server.start()
+        defer { server.stop() }
+        #expect(try GuardianConnection.sessions(of: connect, trust: trust, timeout: 10).isEmpty)
     }
 
     @Test("No le hace caso a quien no es Havebee, ni a lo que no entiende")
@@ -484,7 +598,7 @@ struct GuardianTests {
         #expect(await unknown.eventually { $0.lost == .ESRCH })
         let garbled = try bench.connect()
         defer { close(garbled) }
-        try GuardianSocket.sendAll(Data(repeating: 0xFF, count: 64), to: garbled)
+        try GuardianSocket.sendAll(try Self.proof(on: garbled) + Data(repeating: 0xFF, count: 64), to: garbled)
         var byte: UInt8 = 0
         #expect(read(garbled, &byte, 1) <= 0)
         // Lo que alcanzó a abrir el otro no queda.

@@ -15,6 +15,8 @@ private final class Guarded {
     var answers: [UInt8] = []
     private(set) var copied: [String] = []
     private(set) var signals: [AgentSignal] = []
+    /// Lo último que se le había escuchado al cerrar.
+    private(set) var known: AgentSignal.State?
 
     init(_ script: String, agent: Bool = false, size: NSSize = NSSize(width: 700, height: 300), restoring history: [HistoryEntry] = [],
          change: (inout GuardianServer.Limits) -> Void = { _ in }) throws {
@@ -43,12 +45,13 @@ private final class Guarded {
         view.processDelegate = nil
         view.onProcessInput = nil
         view.copy = { _ in }
+        known = signals.last?.state ?? known
         (answers, copied, signals) = ([], [], [])
         let session = try #require(bench.sessions.first)
         view = HiveTerminalView(frame: NSRect(origin: .zero, size: size), scrollback: 10_000)
         listen(agent)
         let access = bench.access
-        view.returnTo(session, screen: screen, keeper: .init(access: access, id: id, note: nil), connect: access.connect)
+        view.returnTo(session, screen: screen, signal: known, keeper: .init(access: access, id: id, note: nil), connect: access.connect)
     }
 
     var text: String { view.fullText() }
@@ -150,6 +153,22 @@ struct GuardedTerminalTests {
         try g.bench.touch("ya")
         #expect(await g.shows("dos"))
         #expect(await waitUntil { String(decoding: g.answers, as: UTF8.self).hasSuffix("R") })
+    }
+
+    @Test("Si mientras no estaba pasó a pedirte algo, al volver lo dice una vez")
+    func tellsTheLastSignal() async throws {
+        let g = try Guarded("printf 'uno\\033]7501;state=working\\033\\\\'; while [ ! -e $D/ya ]; do sleep 0.02; done; printf 'dos\\033]7501;state=done\\033\\\\\\033]7501;state=blocked:kind=permission\\033\\\\'; touch $D/listo; read x")
+        #expect(await g.shows("uno"))
+        #expect(await waitUntil { g.signals.map(\.state) == [.working] })
+        g.view.leaveRunning()
+        try g.bench.touch("ya")
+        #expect(await waitUntil { FileManager.default.fileExists(atPath: g.bench.dir.appendingPathComponent("listo").path) })
+        try g.reopen()
+        #expect(await g.shows("dos"))
+        #expect(g.signals.map(\.state) == [.blocked])
+        try g.reopen()
+        #expect(await g.shows("dos"))
+        #expect(g.signals.isEmpty)
     }
 
     @Test("La charla de antes entra una sola vez y vuelve con la terminal")

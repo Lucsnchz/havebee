@@ -7,6 +7,27 @@ final class GuardianBench {
     let dir: URL
     let server: GuardianServer
     private let address: String
+    /// Mientras esté así, quien se conecta no recibe respuesta: uno colgado, o una Mac sin aire.
+    let silence = Silence()
+
+    final class Silence: @unchecked Sendable {
+        private let lock = NSLock()
+        private var others: [Int32] = []
+        private var value = false
+        var isOn: Bool {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+
+        func socket() -> Int32 {
+            var ends: [Int32] = [0, 0]
+            socketpair(AF_UNIX, SOCK_STREAM, 0, &ends)
+            lock.withLock { others.append(ends[1]) }
+            return ends[0]
+        }
+
+        deinit { others.forEach { close($0) } }
+    }
 
     init(_ change: (inout GuardianServer.Limits) -> Void = { _ in }) throws {
         // La dirección de un socket tiene que ser corta.
@@ -30,12 +51,12 @@ final class GuardianBench {
     }
 
     var access: GuardianAccess {
-        let connect: @Sendable () throws -> Int32 = { [address] in try GuardianSocket.connect(to: address) }
+        let connect: @Sendable () throws -> Int32 = { [address, silence] in silence.isOn ? silence.socket() : try GuardianSocket.connect(to: address) }
         return GuardianAccess(trust: GuardianTrust(requirement: nil), connect: connect, running: { [connect] })
     }
 
     var sessions: [GuardianSession] { (try? GuardianConnection.sessions(of: access.connect, trust: access.trust)) ?? [] }
-    var running: [GuardianSession] { sessions.filter { $0.ending == nil } }
+    var running: [GuardianSession] { sessions.filter { $0.ending == nil && $0.isClosing != true } }
 
     /// Un programa de mentira, en `sh`.
     func script(_ name: String, _ body: String) throws -> String {
