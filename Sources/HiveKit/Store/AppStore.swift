@@ -275,13 +275,13 @@ public final class AppStore {
 
     /// Revisa que exista la carpeta donde se va a lanzar algo. Si no está, avisa una sola vez por
     /// sesión o comando (`warnKey`), no cada vez que se vuelve a mirar.
-    func folderExists(_ dir: String, project: Project, branch: Branch, warnKey: UUID) -> Bool {
+    func folderExists(_ dir: String, project: Project, branch: Branch, warnKey: UUID, warns: Bool = true) -> Bool {
         guard !FileManager.default.fileExists(atPath: dir) else {
             warnedMissing.remove(warnKey)
             return true
         }
         if branch.mode == .worktree { missingWorktrees.insert(dir) }
-        if warnedMissing.insert(warnKey).inserted {
+        if warns, warnedMissing.insert(warnKey).inserted {
             // Un worktree es de su rama; la carpeta principal es la del proyecto entero.
             alert = branch.mode == .worktree
                 ? AppAlert(title: "No encuentro la carpeta de «\(branch.name)»",

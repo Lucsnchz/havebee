@@ -14,7 +14,8 @@ private final class PreparationWorld {
     let writing: UUID
     let branchId: UUID
 
-    init(firstSession: SessionKind? = .claude) async throws {
+    init(firstSession: SessionKind? = .claude, launchesInBackground: Bool = false) async throws {
+        world.launchesInBackground = launchesInBackground
         store = world.makeStore()
         await store.addProject(at: repo.path)
         project = try #require(store.repoProjects.first)
@@ -77,6 +78,84 @@ struct StorePreparationTests {
         w.store.openFromNotification(session.id)
         #expect(w.store.selection == .session(session.id) && !rt.unseen && w.world.badge == nil)
         #expect(w.world.processes.launches.count == launches + 1)
+    }
+
+    @Test("Si el agente no está instalado, no dice que ya la podés usar: queda cerrada, con cómo instalarlo")
+    func missingAgent() async throws {
+        let w = try await PreparationWorld(firstSession: .codex)
+        w.store.select(.session(w.writing))
+        w.world.processes.installed = ["claude"]
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        #expect(!rt.isRunning && rt.status == .exited(nil) && rt.unseen)
+        #expect(w.store.selection == .session(w.writing) && w.store.alert == nil)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1 && post.sessionId == session.id && post.subtitle == "Codex 1 · No se abrió")
+        #expect(post.body == "La rama está lista, pero no encontré Codex en esta computadora. En la sesión está cómo instalarlo.")
+        #expect(rt.terminal?.fullText().contains("No encontré `codex` en tu PATH") == true)
+    }
+
+    @Test("Si la carpeta ya no está, lo dice en el aviso y no con una alerta en el medio; al abrirla sí")
+    func missingFolder() async throws {
+        let w = try await PreparationWorld()
+        w.store.select(.session(w.writing))
+        try FileManager.default.removeItem(atPath: try #require(try w.branch.worktreePath))
+        let launches = w.world.processes.launches.count
+        try w.finish(code: 0)
+        #expect(w.store.alert == nil && w.store.selection == .session(w.writing))
+        #expect(w.world.processes.launches.count == launches)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1 && post.subtitle == "Claude 1 · No se abrió")
+        #expect(post.body.hasPrefix("Terminó la preparación, pero no encuentro la carpeta de la rama"))
+        #expect(w.store.isMissing(try w.branch))
+        // Ahora la abrís vos: ahí corresponde la alerta.
+        w.store.openFromNotification(post.sessionId)
+        w.store.activate(post.sessionId)
+        #expect(w.store.alert?.title == "No encuentro la carpeta de «nueva»")
+    }
+
+    @Test("Si el agente se cierra con un error antes de que lo veas, avisa; si terminó bien, no")
+    func diesUnseen() async throws {
+        for code: Int32 in [1, 0] {
+            let w = try await PreparationWorld()
+            w.store.select(.session(w.writing))
+            try w.finish(code: 0)
+            let session = try #require(try w.branch.sessions.first)
+            let rt = try #require(w.store.runtimes[session.id])
+            w.store.processExited(session.id, terminal: try #require(rt.terminal), code: code)
+            #expect(rt.status == (code == 0 ? .exited(0) : .crashed(1)) && rt.unseen)
+            #expect(w.world.notifier.posts.count == (code == 0 ? 1 : 2))
+        }
+    }
+
+    @Test("Si la abrís mientras todavía está arrancando, no hace falta avisar")
+    func openedWhileLaunching() async throws {
+        let w = try await PreparationWorld(launchesInBackground: true)
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        #expect(rt.isLaunching && w.world.notifier.posts.isEmpty)
+        w.store.select(.session(session.id))
+        #expect(await waitUntil { rt.isRunning })
+        #expect(!rt.unseen && w.world.notifier.posts.isEmpty)
+    }
+
+    @Test("Codex lanzado de fondo que pregunta algo antes de empezar: el aviso dice que te necesita")
+    func asksBeforeStarting() async throws {
+        let w = try await PreparationWorld(firstSession: .codex)
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        rt.terminal?.receiveSignal("state=blocked:app=codex:kind=question:id=startup/update")
+        #expect(await waitUntil { rt.status == .attention })
+        let post = try #require(w.world.notifier.posts.last)
+        // Reemplaza al anterior: es el aviso de la misma sesión.
+        #expect(post.sessionId == session.id && w.world.notifier.posts.first?.sessionId == session.id)
+        #expect(post.subtitle == "Codex 1 · Necesita permiso" && post.body == "Te pregunta algo antes de empezar")
+        #expect(w.world.badge == "1" && w.store.selection == .session(w.writing))
     }
 
     @Test("Con Havebee detrás de otra app también avisa, aunque hayas dejado esa rama abierta")

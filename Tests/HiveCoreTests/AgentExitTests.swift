@@ -17,6 +17,10 @@ struct AgentExitTests {
         for status in [SessionStatus.idle, .dormant, .exited(1), .exited(nil)] {
             #expect(!AgentExit.closedByItself(status: status, code: 1, requested: false), "\(status)")
         }
+        // La que se lanzó de fondo y todavía no viste también te espera.
+        #expect(AgentExit.closedByItself(status: .idle, code: 1, requested: false, unseen: true))
+        #expect(!AgentExit.closedByItself(status: .idle, code: 0, requested: false, unseen: true))
+        #expect(!AgentExit.closedByItself(status: .exited(1), code: 1, requested: false, unseen: true))
     }
 
     @Test("El texto dice si quedó a mitad de algo y con qué código")

@@ -227,7 +227,8 @@ extension AppStore {
 
     /// Aviso del sistema, con el estado en el subtítulo. Tu turno y un corte se pueden responder desde el
     /// aviso; lo demás solo se abre (un agente recién lanzado puede estar preguntando si confiás en la carpeta).
-    func postNotification(_ id: UUID, body: String, status: SessionStatus) {
+    /// `label`: para decir en el subtítulo algo que el estado no cuenta.
+    func postNotification(_ id: UUID, body: String, status: SessionStatus, label: String? = nil) {
         guard let ctx = sessionContext(id) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
@@ -236,7 +237,7 @@ extension AppStore {
         }
         environment.notifier.post(sessionId: id,
                                   title: ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)",
-                                  subtitle: "\(ctx.session.name) · \(status.label(for: ctx.session.kind))",
+                                  subtitle: "\(ctx.session.name) · \(label ?? status.label(for: ctx.session.kind))",
                                   body: body, kind: kind)
     }
 

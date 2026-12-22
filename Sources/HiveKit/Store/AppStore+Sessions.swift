@@ -27,14 +27,29 @@ extension AppStore {
         requestTerminalFocus(session.id)
     }
 
-    /// Crea y lanza una sesión sin sacarte de donde estás: queda sin ver y avisa. (Las demás se lanzan al
-    /// aparecer en pantalla.)
+    /// Cómo terminó un lanzamiento.
+    enum LaunchResult { case started, missingAgent, missingFolder }
+
+    /// Crea y lanza la primera sesión de una rama recién preparada sin sacarte de donde estás: queda sin
+    /// ver y avisa si arrancó o por qué no. (Las demás se lanzan al aparecer en pantalla.)
     func openInBackground(_ kind: SessionKind, in branch: Branch) {
-        guard let session = addSession(to: branch, kind: kind), let rt = runtimes[session.id] else { return }
-        launch(session.id)
-        rt.unseen = true
-        updateBadge()
-        postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
+        guard let session = addSession(to: branch, kind: kind) else { return }
+        launch(session.id) { [weak self] result in
+            // Mientras arrancaba la pudiste abrir: ya la estás viendo.
+            guard let self, let rt = runtimes[session.id], !isFocused(session.id) else { return }
+            rt.unseen = true
+            updateBadge()
+            switch result {
+            case .started:
+                postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
+            case .missingAgent:
+                postNotification(session.id, body: "La rama está lista, pero no encontré \(kind.label) en esta computadora. En la sesión está cómo instalarlo.",
+                                 status: rt.status, label: "No se abrió")
+            case .missingFolder:
+                postNotification(session.id, body: "Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee.",
+                                 status: rt.status, label: "No se abrió")
+            }
+        }
     }
 
     private func addSession(to branch: Branch, kind: SessionKind) -> Session? {
@@ -55,15 +70,19 @@ extension AppStore {
     /// Lanza el proceso de una sesión (agente o shell) en su terminal. Las búsquedas en disco
     /// (historial, MCP, conversaciones anteriores) corren fuera del hilo principal; la terminal se
     /// crea al volver, si la sesión sigue ahí y nadie la lanzó mientras tanto.
-    func launch(_ id: UUID) {
+    /// `completion`: para lanzarla de fondo; ahí cómo terminó lo cuenta quien la pidió, sin alertas.
+    func launch(_ id: UUID, completion: ((LaunchResult) -> Void)? = nil) {
         guard !isShuttingDown, let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id], !rt.isRunning, !rt.isLaunching, !rt.isSwitchingAgent,
               !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil,
               ctx.session.sentAway == nil, ctx.session.elsewhere == nil, !sendingAway.contains(id) else { return }
         let dir = ctx.project.directory(for: ctx.branch)
-        guard folderExists(dir, project: ctx.project, branch: ctx.branch, warnKey: id) else { return }
+        guard folderExists(dir, project: ctx.project, branch: ctx.branch, warnKey: id, warns: completion == nil) else {
+            completion?(.missingFolder)
+            return
+        }
         let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir)
         guard environment.launchesInBackground else {
-            startSession(id, plan: LaunchPlanner.plan(builder.build()), directory: dir)
+            if let result = startSession(id, plan: LaunchPlanner.plan(builder.build()), directory: dir) { completion?(result) }
             return
         }
         rt.isLaunching = true
@@ -75,7 +94,7 @@ extension AppStore {
             // Mientras tanto se pudo borrar, archivar o lanzar por otro lado.
             guard let self, self.runtimes[id] === rt, !rt.isRunning,
                   let current = self.sessionContext(id), !current.session.isArchived else { return }
-            self.startSession(id, plan: LaunchPlanner.plan(context), directory: dir)
+            if let result = self.startSession(id, plan: LaunchPlanner.plan(context), directory: dir) { completion?(result) }
         }
     }
 
@@ -89,19 +108,19 @@ extension AppStore {
             claimedAgentIds: projects.claimedAgentIds(session.kind, except: session.id), now: environment.now())
     }
 
-    /// Crea la terminal y arranca el proceso según el plan.
-    private func startSession(_ id: UUID, plan: LaunchPlan, directory dir: String) {
+    /// Crea la terminal y arranca el proceso según el plan. Nil si ya no había que lanzarla.
+    private func startSession(_ id: UUID, plan: LaunchPlan, directory dir: String) -> LaunchResult? {
         guard !isShuttingDown, let ctx = sessionContext(id), let rt = runtimes[id], ctx.branch.setupCommand == nil,
-              !removingBranches.contains(ctx.branch.id) else { return }
+              !removingBranches.contains(ctx.branch.id) else { return nil }
         if plan.continuesInterruptedWork {
             // También cubre ⌘R antes de la primera revisión de git y un checkout mientras se
             // armaba el plan: nunca mandar a trabajar al agente en otra rama por un HEAD guardado.
             guard headConfirmed(ctx.branch, in: ctx.project) else {
                 rt.status = .dormant
                 awaitingHead.insert(id)
-                return
+                return nil
             }
-            guard isActive(ctx.branch, in: ctx.project) else { return }
+            guard isActive(ctx.branch, in: ctx.project) else { return nil }
         }
         rt.launchId = UUID()
         rt.isStopping = false
@@ -168,6 +187,7 @@ extension AppStore {
             historyVersions[id, default: 0] += 1
             showNotice("Retomando la tarea interrumpida")
         }
+        return started ? .started : .missingAgent
     }
 
     var currentPATH: String {
@@ -276,7 +296,8 @@ extension AppStore {
         if !isShuttingDown && code == 0 { clearPendingWork(id) }
         let closedByYou = rt.isStopping || rt.isSwitchingAgent
         if rt.kind.isAgent, !isShuttingDown, !closedByYou,
-           AgentExit.closedByItself(status: rt.status, code: code, requested: rt.closeRequest.explainsExit(at: environment.now())) {
+           AgentExit.closedByItself(status: rt.status, code: code, requested: rt.closeRequest.explainsExit(at: environment.now()),
+                                    unseen: rt.unseen) {
             closedByItself(rt, code: code)
             return
         }

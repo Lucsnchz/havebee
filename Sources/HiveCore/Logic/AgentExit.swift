@@ -3,10 +3,10 @@ import Foundation
 /// Cuándo un agente se cerró solo (un error interno, falta de memoria, alguien lo mató) y qué se dice.
 public enum AgentExit {
     /// Solo si estaba en algo o te esperaba, y no terminó bien ni se lo pediste vos. `code` es nil si lo
-    /// cortó una señal.
-    public static func closedByItself(status: SessionStatus, code: Int32?, requested: Bool) -> Bool {
+    /// cortó una señal. `unseen`: una que se lanzó de fondo también te espera, aunque no hayas hablado.
+    public static func closedByItself(status: SessionStatus, code: Int32?, requested: Bool, unseen: Bool = false) -> Bool {
         guard code != 0, !requested else { return false }
-        return status == .working || status == .paused || status.needsYou
+        return status == .working || status == .paused || status.needsYou || (status == .idle && unseen)
     }
 
     /// «Claude dejó de correr a mitad de la tarea (código 1): reabrila para seguir.»
