@@ -13,7 +13,7 @@ public enum GitHead: Equatable, Sendable {
 }
 
 /// Por qué git no pudo contestar.
-public struct GitProblem: Error, Equatable, Sendable {
+public struct GitProblem: Error, Hashable, Sendable {
     /// Lo que dijo git (o macOS, si ni siquiera lo dejó arrancar).
     public let message: String
     /// El comando que lo arregla, cuando se sabe.

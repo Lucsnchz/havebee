@@ -72,6 +72,38 @@ struct StoreGitProblemTests {
         #expect(store.gitProblem == nil)
     }
 
+    @Test("Cerrar la franja de un proyecto no tapa el problema de otro, ni la hace volver")
+    func hidingOneOfTwo() async throws {
+        let world = TestWorld()
+        let store = world.makeStore()
+        let first = GitRepo(name: "tienda"), second = GitRepo(name: "panel")
+        await store.addProject(at: first.path)
+        await store.addProject(at: second.path)
+        #expect(await waitUntil { store.refreshTask == nil })
+        let config = first.path + "/.git/config", good = try String(contentsOfFile: config, encoding: .utf8)
+        first.write(".git/config", "esto no es git")
+        await store.refreshGitNow()
+        let broken = try #require(store.gitProblem)
+        store.hideGitProblem()
+        #expect(store.gitProblem == nil)
+
+        // Después falla otra cosa, en el otro proyecto.
+        second.write(".git/config", "[core]\n\trepositoryformatversion = 99\n")
+        await store.refreshGitNow()
+        let other = try #require(store.gitProblem)
+        #expect(other != broken)
+        store.hideGitProblem()
+        await store.refreshGitNow()
+        #expect(store.gitProblem == nil, "ninguna de las dos vuelve")
+
+        // La primera se arregla y se vuelve a romper: es otra vez.
+        first.write(".git/config", good)
+        await store.refreshGitNow()
+        first.write(".git/config", "esto no es git")
+        await store.refreshGitNow()
+        #expect(store.gitProblem == broken)
+    }
+
     @Test("HEAD suelto no es un error: la rama deja de estar activa, como siempre")
     func detached() async throws {
         let world = TestWorld()

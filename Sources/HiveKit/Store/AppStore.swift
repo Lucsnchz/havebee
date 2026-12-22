@@ -39,8 +39,8 @@ public final class AppStore {
     var keptHeads: [UUID: KeptHead] = [:]
     /// Proyectos cuya rama git no pudo decir en la última lectura (ver `gitProblem`).
     var gitProblems: [UUID: GitProblem] = [:]
-    /// El problema que cerraste en la franja: no vuelve a aparecer hasta que se arregle o cambie.
-    var hiddenGitProblem: GitProblem?
+    /// Los problemas que cerraste en la franja: no vuelven a aparecer hasta que se arreglen o cambien.
+    var hiddenGitProblems: Set<GitProblem> = []
     /// Carpetas de worktrees que ya no existen (se borraron o movieron por fuera de Hive).
     public internal(set) var missingWorktrees: Set<String> = []
     /// Ramas cuyo worktree se está borrando: mientras tanto sus sesiones no se vuelven a lanzar (lo

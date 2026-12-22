@@ -406,13 +406,14 @@ extension AppStore {
         for id in waiting where selection == .session(id) { activate(id) }
     }
 
-    /// Lo que muestra la franja «git no responde»: un solo problema, aunque falle en varios proyectos.
+    /// Lo que muestra la franja «git no responde»: un problema por vez, aunque falle en varios proyectos.
     public var gitProblem: GitProblem? {
-        guard let problem = repoProjects.lazy.compactMap({ self.gitProblems[$0.id] }).first, problem != hiddenGitProblem else { return nil }
-        return problem
+        repoProjects.lazy.compactMap { self.gitProblems[$0.id] }.first { !self.hiddenGitProblems.contains($0) }
     }
 
-    public func hideGitProblem() { hiddenGitProblem = gitProblem }
+    public func hideGitProblem() {
+        if let gitProblem { hiddenGitProblems.insert(gitProblem) }
+    }
 
     private func noteGitProblems(_ heads: [UUID: GitHead]) {
         var problems = gitProblems
@@ -422,7 +423,8 @@ extension AppStore {
         }
         problems = problems.filter { project($0.key) != nil }
         if gitProblems != problems { gitProblems = problems }
-        if problems.isEmpty && hiddenGitProblem != nil { hiddenGitProblem = nil }
+        let hidden = hiddenGitProblems.intersection(problems.values)
+        if hiddenGitProblems != hidden { hiddenGitProblems = hidden }
     }
 
     /// A qué rama se fue la carpeta principal ("" si a ninguna) mientras esta sesión corría ahí: ahora ve
