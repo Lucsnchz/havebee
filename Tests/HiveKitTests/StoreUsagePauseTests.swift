@@ -239,6 +239,32 @@ struct StoreUsagePauseTests {
         #expect(w.world.notifier.posts.map(\.body) == ["El límite ya se liberó: escribile para seguir."])
     }
 
+    @Test("Si con más de un día por delante elegiste en Claude que espere, al liberarse le da un rato antes de avisar")
+    func waitChosenInMenu() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, week: (100, 30))
+        w.hitLimit(session)
+        w.wait(seconds: 20)
+        #expect(w.world.notifier.posts.count == 1) // que no sigue solo
+        w.store.userInput(session.id, [13][...])
+        w.world.advance(30 * 3600)
+        w.wait(seconds: 60)
+        #expect(rt.status == .paused && w.world.notifier.posts.count == 1)
+        // Claude sigue solo: no hay nada más que avisar.
+        w.event(session, "UserPromptSubmit", ["prompt": "Continue", "source": "system"])
+        #expect(rt.status == .working && w.world.notifier.posts.count == 1)
+
+        // Si lo que elegiste era otra cosa y no siguió, lo dice igual, un rato después.
+        try w.reportUsage(session, week: (100, 30))
+        w.hitLimit(session)
+        w.store.userInput(session.id, [13][...])
+        w.world.advance(30 * 3600)
+        w.wait(seconds: AppStore.resumeGrace + 5)
+        #expect(rt.status == .waiting && rt.notice == "El límite ya se liberó: escribile para seguir.")
+    }
+
     @Test("Esc con el aviso de que se liberó: ya no hay nada que explicar ni pendiente")
     func dismissReleased() throws {
         let w = AgentNoticeWorld()

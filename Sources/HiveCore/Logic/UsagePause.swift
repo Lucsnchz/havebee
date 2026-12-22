@@ -25,6 +25,8 @@ public struct UsagePause: Equatable, Sendable {
     /// Cuándo se libera; nil si no se sabe (no se inventa: en la terminal lo dice Claude).
     public private(set) var releasesAt: Date?
     private var autoContinues: Bool
+    /// Elegiste algo en el menú que abre Claude al llegar al límite.
+    private var menuAnswered = false
 
     /// Desde acá un límite cuenta como el que frenó el turno: lo último que informó Claude puede ser de
     /// un instante antes de llegar al 100 %.
@@ -53,7 +55,13 @@ public struct UsagePause: Equatable, Sendable {
     public static func canStop(_ limit: UsageLimit) -> Bool { limit.usedPercent >= exhaustedPercent }
 
     /// Claude dejó de esperar: no va a seguir solo.
-    public mutating func stopWaiting() { autoContinues = false }
+    public mutating func stopWaiting() {
+        autoContinues = false
+        menuAnswered = false
+    }
+
+    /// Apretaste Enter en la terminal: quizás elegiste en el menú de Claude que espere y siga solo.
+    public mutating func answerMenu() { menuAnswered = true }
 
     /// Sigue solo cuando se libera (lo decide Claude al llegar al límite, no al ir acercándose la hora).
     public var resumesAlone: Bool {
@@ -61,12 +69,16 @@ public struct UsagePause: Equatable, Sendable {
         return releasesAt.timeIntervalSince(since) <= Self.longestWait
     }
 
+    /// Puede que siga solo, aunque no se lo pueda prometer: hay que darle un rato antes de decir que no siguió.
+    public var mayResumeAlone: Bool { resumesAlone || menuAnswered }
+
     /// «Llegaste al límite de uso. Se libera hoy 15:45 y Claude sigue solo.»
     public func text(now: Date, calendar: Calendar = .current) -> String {
         guard let releasesAt else {
             return "Llegaste al límite de uso. En la terminal dice cuándo se libera" + (autoContinues ? "." : ": ahí escribile para seguir.")
         }
         let when = UsageReader.dayAndTime(releasesAt, now: now, calendar: calendar)
-        return "Llegaste al límite de uso. Se libera \(when)" + (resumesAlone ? " y Claude sigue solo." : ": ahí escribile para seguir.")
+        let next = resumesAlone ? " y Claude sigue solo." : (menuAnswered ? ". Si Claude no sigue solo, escribile." : ": ahí escribile para seguir.")
+        return "Llegaste al límite de uso. Se libera \(when)" + next
     }
 }

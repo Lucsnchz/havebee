@@ -52,6 +52,18 @@ struct UsagePauseTests {
         #expect(!pause(usage(week: (100, 24.1))).resumesAlone)
     }
 
+    @Test("Si elegiste algo en el menú de Claude, puede que siga solo: no se promete, pero se le da tiempo")
+    func menuAnswered() {
+        var week = pause(usage(week: (100, 30)))
+        #expect(!week.mayResumeAlone)
+        week.answerMenu()
+        #expect(week.mayResumeAlone && !week.resumesAlone)
+        #expect(week.text(now: now, calendar: calendar) == "Llegaste al límite de uso. Se libera mañana 17:13. Si Claude no sigue solo, escribile.")
+        week.stopWaiting()
+        #expect(!week.mayResumeAlone)
+        #expect(pause(usage(fiveHours: (100, 2))).mayResumeAlone)
+    }
+
     @Test("Sin datos no inventa una hora", arguments: [
         nil,
         UsageSnapshot(agent: .claude, contextPercent: 40, limits: [], updatedAt: .reference),

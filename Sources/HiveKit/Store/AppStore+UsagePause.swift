@@ -28,12 +28,12 @@ extension AppStore {
             pause.update(claudeUsage(now: now))
             showPause(pause, of: rt, now: now)
         }
-        // Se liberó y Claude no siguió: con la espera apagada no va a seguir nunca, y si iba a seguir
+        // Se liberó y Claude no siguió: con la espera apagada no va a seguir nunca, y si podía seguir
         // solo y no lo hizo, tampoco lo dice. No alcanza con mirar la hora: al despertar la Mac hay que
         // darle un rato.
         guard let release = pause.releasesAt, now >= release else { return }
         rt.releasedTicks += 1
-        guard rt.releasedTicks >= (pause.resumesAlone ? Self.resumeGrace : Self.pauseRefresh) else { return }
+        guard rt.releasedTicks >= (pause.mayResumeAlone ? Self.resumeGrace : Self.pauseRefresh) else { return }
         endPause(rt, "El límite ya se liberó: escribile para seguir.")
     }
 

@@ -50,7 +50,10 @@ extension AppStore {
         scheduleSave()
         // En pausa, Enter puede ser del menú que abre Claude al llegar al límite. Si le escribiste algo,
         // lo confirma su hook.
-        guard rt.status != .paused else { return }
+        guard rt.status != .paused else {
+            rt.pause?.answerMenu()
+            return
+        }
         // Aprobaste un pedido de Codex, pero puede haber otro esperando en el mismo lugar: ahí sigue frenado y
         // no repite la señal. Si de verdad siguió, lo dice.
         guard rt.turnSignal != .blocked else { return }
