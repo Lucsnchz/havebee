@@ -126,9 +126,12 @@ public enum LaunchPlanner {
 
         case .claude:
             let agentId = ctx.session.agentSessionId ?? ctx.newAgentId
+            // Claude guarda el nombre en la conversación, que puede viajar por la carpeta sincronizada: uno que
+            // salió de un borrador no se le pasa.
+            let name = ctx.session.isNamedAfterDraft ? [] : ["--name", ctx.session.name]
             var args = ctx.claudeConversationExists
                 ? ["--resume", agentId] + (start?.resumeOptions(for: .claude) ?? [])
-                : ["--session-id", agentId, "--name", ctx.session.name] + (start?.options(for: .claude) ?? [])
+                : ["--session-id", agentId] + name + (start?.options(for: .claude) ?? [])
             let settings = start?.secondOpinionOf == nil
                 ? (ctx.claudeUsage ? ctx.paths.claudeSettingsWithUsage : ctx.paths.claudeSettings)
                 : (ctx.claudeUsage ? ctx.paths.claudeReadOnlySettingsWithUsage : ctx.paths.claudeReadOnlySettings)

@@ -42,13 +42,16 @@ public struct HistoryStore: Sendable {
         directory.appendingPathComponent("\(sessionId.uuidString).md")
     }
 
+    /// La primera línea del Markdown.
+    static func heading(_ session: Session, place: String) -> String { "# Historial de «\(session.name)» (\(place))" }
+
     /// Crea el Markdown con su encabezado si todavía no existe (la IA lo busca al arrancar).
     public func ensureMarkdown(session: Session, place: String) {
         let url = markdownURL(session.id)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let header = """
-        # Historial de «\(session.name)» (\(place))
+        \(Self.heading(session, place: place))
 
         Generado por Hive. Tiene todas las conversaciones de esta sesión, incluidas las anteriores a cada /clear.
 
@@ -263,7 +266,7 @@ public struct HistoryStore: Sendable {
         var log = Data()
         for entry in cleaned { log.append(try Self.encoder.encode(entry)); log.append(10) }
         let timeline = fullTimeline(session.id, agent: session.kind)
-        let markdown = "# Historial de «\(session.name)» (\(place))\n\n"
+        let markdown = Self.heading(session, place: place) + "\n\n"
             + "Generado por Hive. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
             + timeline.map { Self.markdown($0, agentName: session.kind.label) }.joined()
         try Self.tombstones.withLock { deleted in

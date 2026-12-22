@@ -90,7 +90,7 @@ extension HistoryStore {
         var log = Data()
         for entry in entries { log.append(try encoder.encode(entry)); log.append(0x0A) }
         let timeline = HistoryExport.timeline(log: entries, full: loadArchive(session.id))
-        let text = "# Historial de «\(session.name)» (\(place))\n\n"
+        let text = Self.heading(session, place: place) + "\n\n"
             + "Generado por Hive. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
             + timeline.map { Self.markdown($0, agentName: session.kind.label) }.joined()
         try commitHandoff(session.id, log: log, markdown: text)

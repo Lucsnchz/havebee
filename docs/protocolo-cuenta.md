@@ -214,7 +214,7 @@ Siempre se reemplaza entero, con la versión del servidor que se tenía. Si otra
 - **Contenido:** los archivos de la carpeta del paquete, uno detrás del otro, ordenados por ruta.
 - **Meta `files`:** la lista JSON `[{"path": …, "size": …}]` para separarlos. Va en la parte cifrada del head, así que el servidor no ve ni nombres ni tamaños.
 - **Al armarlo de nuevo** se rechazan las rutas absolutas, las que tienen `.` o `..`, y una lista cuyos tamaños no suman el contenido.
-- **Borradores** (`recoveredDraft` de la sesión): lo que escribiste y el agente no confirmó va en este paquete, que está cifrado. En los de la carpeta de iCloud, que no lo están, no va ningún borrador, ni el nombre de la sesión si salió de ahí. El pedido que todavía no salió no va en ninguno de los dos.
+- **Borradores** (`recoveredDraft` de la sesión): lo que escribiste y el agente no confirmó va en este paquete, que está cifrado. En los de la carpeta de iCloud, que no lo están, no va ningún borrador, ni el nombre de la sesión si salió de ahí, tampoco como título del historial. El pedido que todavía no salió no va en ninguno de los dos.
 - **Cómo arranca el agente** (`start` de la sesión, en el manifiesto) no lo elige el paquete. La que lo arma manda solo lo que restringe, y la que lo instala toma solo lo que restringe (`permissions` en `readOnly` o `ask`, y que haya un `secondOpinionOf`, sin creerle cuál) e ignora lo demás.
 - **Se borra del servidor** (`DELETE`) al instalarse. Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
 

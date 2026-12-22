@@ -157,6 +157,12 @@ extension Session {
         return [.codex, .claude].filter { $0 != kind }
     }
 
+    /// Si su nombre salió de un pedido que el agente no recibió: es el comienzo de ese texto.
+    var isNamedAfterDraft: Bool {
+        [recoveredDraft, start?.prompt].compactMap(\.self).flatMap { $0.split(whereSeparator: \.isNewline) }
+            .contains { SessionTitle.from(prompt: String($0)) == name }
+    }
+
     /// El agente ya tiene el pedido con el que arrancó: no hace falta guardarlo.
     public mutating func promptArrived() {
         guard start?.promptSent == true else { return }

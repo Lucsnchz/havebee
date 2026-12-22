@@ -87,15 +87,20 @@ public struct HandoffExporter: Sendable {
             remotes = remoteURLs(in: directory)
             code = try captureCode(in: directory, key: source.session.id.uuidString, into: folder)
         }
-        var files = try conversationFiles(source.session, into: folder)
-        files += try historyFiles(source.session.id, into: folder)
         var session = source.session
         session.sentAway = nil
         if !carriesDrafts {
-            // Tampoco el nombre, si salió de ahí: es el comienzo del texto.
-            if isNamedAfterDraft(session) { session.name = source.branch.nextSessionName(for: session.kind) }
+            // Tampoco el nombre, si salió de ahí: es el comienzo del texto. Va como automático: al volver, la
+            // sesión recupera el que tiene acá.
+            if session.isNamedAfterDraft {
+                session.name = source.branch.nextSessionName(for: session.kind)
+                session.autoNamed = nil
+            }
             session.recoveredDraft = nil
         }
+        var files = try conversationFiles(session, into: folder)
+        files += try historyFiles(session, place: source.project.isScratch ? source.project.name
+            : "\(source.project.name) › \(source.branch.name)", into: folder)
         // Un pedido sin mandar no sale de esta computadora. Que va en solo lectura, sí.
         session.start = .restricting(nil, with: session.start)
         let icon: ProjectIcon? = if case .image = source.project.icon { nil } else { source.project.icon }
@@ -106,12 +111,6 @@ public struct HandoffExporter: Sendable {
             branch: HandoffBranch(id: source.branch.id, name: source.branch.name, mode: source.branch.mode,
                                   worktreePath: source.branch.worktreePath, color: source.branch.color),
             session: session, directory: directory, code: code, files: files)
-    }
-
-    private func isNamedAfterDraft(_ session: Session) -> Bool {
-        guard session.autoNamed != false else { return false }
-        return [session.recoveredDraft, session.start?.prompt].compactMap(\.self).flatMap { $0.split(whereSeparator: \.isNewline) }
-            .contains { SessionTitle.from(prompt: String($0)) == session.name }
     }
 
     /// Las URLs de los remotos, `origin` primero.
@@ -198,11 +197,19 @@ public struct HandoffExporter: Sendable {
         return found
     }
 
-    func historyFiles(_ sessionId: UUID, into folder: URL) throws -> [HandoffFile] {
+    func historyFiles(_ session: Session, place: String, into folder: URL) throws -> [HandoffFile] {
         let store = HistoryStore(directory: historyDir)
-        let urls = [store.jsonlURL(sessionId), store.markdownURL(sessionId), store.fullURL(sessionId), store.segmentsURL(sessionId)]
-        return try urls.filter { FileManager.default.fileExists(atPath: $0.path) }
-            .map { try pack($0, place: .history, path: $0.lastPathComponent, into: folder) }
+        let markdown = store.markdownURL(session.id)
+        return try [store.jsonlURL(session.id), markdown, store.fullURL(session.id), store.segmentsURL(session.id)]
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .map { url in
+                guard url == markdown, !carriesDrafts else { return try pack(url, place: .history, path: url.lastPathComponent, into: folder) }
+                // El título quedó escrito con el nombre de ese momento, que pudo salir de un borrador: va con el que viaja.
+                let copy = folder.appendingPathComponent(url.lastPathComponent)
+                defer { try? FileManager.default.removeItem(at: copy) }
+                try (Data(HistoryStore.heading(session, place: place).utf8) + Data(contentsOf: url).drop { $0 != 0x0A }).write(to: copy)
+                return try pack(copy, place: .history, path: url.lastPathComponent, into: folder)
+            }
     }
 
     private func pack(_ url: URL, place: HandoffFile.Place, path: String, into folder: URL) throws -> HandoffFile {

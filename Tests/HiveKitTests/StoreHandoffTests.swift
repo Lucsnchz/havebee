@@ -214,8 +214,9 @@ struct StoreHandoffTests {
         #expect(args.contains("--resume") && !args.contains { $0.contains("tablas") })
     }
 
-    @Test("Por la carpeta no viaja ningún borrador, tampoco en el nombre; al volver la sesión, sigue acá")
-    func draftsStay() async throws {
+    @Test("Por la carpeta no viaja ningún borrador, tampoco en el nombre ni después de cambiar de IA; al volver la sesión, sigue acá",
+          arguments: [false, true])
+    func draftsStay(switched: Bool) async throws {
         let d = try await TwoDevices()
         // La otra sesión de la carpeta, frenada: si no, la que vuelve no se puede instalar.
         d.officeStore.stop(d.id)
@@ -229,6 +230,16 @@ struct StoreHandoffTests {
         d.officeStore.processExited(id, terminal: try #require(d.officeStore.runtimes[id]?.terminal), code: 0)
         let before = try #require(d.officeStore.sessionContext(id)?.session)
         #expect(before.recoveredDraft == prompt && before.name == prompt)
+        if switched {
+            // El nombre queda fijo y se escribe como título del historial; al volver a Claude, no se lo pasa.
+            for kind in [SessionKind.codex, .claude] {
+                d.officeStore.requestSwitchAgent(id, to: kind)
+                try #require(await waitUntil { d.officeStore.sessionContext(id)?.session.kind == kind && d.officeStore.runtimes[id]?.terminal != nil })
+            }
+            #expect(d.office.processes.launches.last?.args.contains { $0.contains("SECRETO") } == false)
+            #expect(d.officeStore.sessionContext(id)?.session.autoNamed == false)
+            #expect(try String(contentsOf: d.officeStore.history.markdownURL(id), encoding: .utf8).contains(prompt))
+        }
         d.officeStore.history.append(HistoryEntry(date: .reference, role: .assistant, text: "Hola", agent: .claude),
                                      sessionId: id, agentName: before.kind.label)
 
@@ -247,6 +258,8 @@ struct StoreHandoffTests {
         try await d.receive(on: d.houseStore)
         let there = try #require(d.houseStore.sessionContext(id)?.session)
         #expect(there.recoveredDraft == nil && SessionTitle.canRename(there))
+        let markdown = try String(contentsOf: d.houseStore.history.markdownURL(id), encoding: .utf8)
+        #expect(markdown.hasPrefix("# Historial de «\(there.name)» (tienda › main)\n\nGenerado por Hive.") && markdown.contains("Hola"))
         await d.send(from: d.houseStore, [id])
         try await d.receive(on: d.officeStore)
         let back = try #require(d.officeStore.sessionContext(id)?.session)
