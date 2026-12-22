@@ -60,6 +60,10 @@ final class HistoryScroll {
         guard let scroll else { return }
         scroll.contentView.postsBoundsChangedNotifications = true
         observe(NSView.boundsDidChangeNotification, scroll.contentView) { $0.moved() }
+        if let document = scroll.documentView {
+            document.postsFrameChangedNotifications = true
+            observe(NSView.frameDidChangeNotification, document) { $0.resized() }
+        }
         observe(NSScrollView.willStartLiveScrollNotification, scroll) { $0.isScrollingByHand = true }
         // La rueda de un mouse avisa solo esto, sin principio ni fin.
         observe(NSScrollView.didLiveScrollNotification, scroll) { $0.moved(byHand: true) }
@@ -83,6 +87,12 @@ final class HistoryScroll {
         let top = view.contentView.bounds.minY
         position.moved(top: top, distanceToEnd: end - top, byHand: byHand || isScrollingByHand)
         if position.isAtEnd { markRead() }
+    }
+
+    /// Con la Mac cargada las filas pueden terminar de medirse bastante después de haber ido al final.
+    private func resized() {
+        guard position.followsEnd, !isScrollingByHand, view.map({ end - $0.contentView.bounds.minY > 0.5 }) == true else { return }
+        goToEnd()
     }
 
     private func scrollToEnd() {

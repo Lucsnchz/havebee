@@ -49,7 +49,9 @@ struct HistoryReadingTests {
         /// Llegan mensajes y el panel los relee.
         func receive(_ count: Int) async throws {
             for _ in 0..<count { append() }
+            let before = documentHeight
             store.historyVersions[session.id, default: 0] += 1
+            #expect(await waitUntil { self.documentHeight != before }, "no llegó a la lista")
             try await settle()
         }
 
@@ -109,7 +111,7 @@ struct HistoryReadingTests {
         #expect(await waitUntil { panel.documentHeight > 0 && panel.distanceToEnd < 2 })
         for _ in 0..<3 {
             try await panel.receive(1)
-            #expect(panel.distanceToEnd < 2, "quedó a \(panel.distanceToEnd)")
+            #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
         }
     }
 
@@ -135,7 +137,7 @@ struct HistoryReadingTests {
         #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
         panel.snapshot("historial-al-final-\(dark ? "oscuro" : "claro")")
         try await panel.receive(1)
-        #expect(panel.distanceToEnd < 2)
+        #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
     }
 
     @Test("Volver al final a mano también vuelve a acompañar")
@@ -150,6 +152,6 @@ struct HistoryReadingTests {
         // El alto es una estimación hasta que se dibuja cada fila: puede hacer falta más de un empujón.
         for _ in 0..<5 where panel.distanceToEnd >= 1 { try await panel.scrollTo(panel.documentHeight) }
         try await panel.receive(2)
-        #expect(panel.distanceToEnd < 2, "quedó a \(panel.distanceToEnd)")
+        #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
     }
 }
