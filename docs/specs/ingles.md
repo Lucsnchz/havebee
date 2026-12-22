@@ -1,6 +1,6 @@
 # Spec: Havebee en inglés y en español
 
-Estado: **aprobado** (22/12/2026), con I1 e I2 como se recomendaba.
+Estado: **hecho** (22/12/2026), sale con la 0.3.0; aprobado el mismo día, con I1 e I2 como se recomendaba.
 
 ## 1. Objetivo
 
