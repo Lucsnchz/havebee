@@ -197,8 +197,8 @@ struct DiffCommentBar: View {
     let open: (DiffComment) -> (() -> Void)?
     let dismiss: () -> Void
     @State private var isSending = false
-    /// Lo que salió mal en el último intento.
-    @State private var failure: (session: UUID, delivery: ReplySender.Delivery)?
+    /// La sesión que en el último intento todavía no leía lo que se le pega.
+    @State private var notReady: UUID?
     @State private var showsAll = false
     @State private var copied = false
 
@@ -308,32 +308,43 @@ struct DiffCommentBar: View {
 
     private struct Warning {
         var text: String
-        var action: (title: String, run: () -> Void)?
+        var action: (title: String, help: String, run: () -> Void)?
     }
 
     private func warning(_ session: Session) -> Warning? {
         let name = "«\(session.name)»"
-        let goThere = ("Ir a la sesión", { saveAndDismiss(); HiveNavigator.reveal(store, session: session.id) })
-        switch ReplySender.obstacle(to: session.id, store: store) {
+        let goThere = ("Ir a la sesión", "Guardar los comentarios, cerrar el diff y abrir la sesión", { saveAndDismiss(); HiveNavigator.reveal(store, session: session.id) })
+        let obstacle = ReplySender.obstacle(to: session.id, store: store)
+        let hasDraft = store.runtimes[session.id]?.draft.hasText == true
+        // Primero esto: con un permiso pendiente, «después mandá los comentarios» haría que lleguen dos veces.
+        if let written = review.written, written.session == session.id, obstacle != .closed {
+            return Warning(text: Self.writtenText(in: name, obstacle: obstacle, isThere: hasDraft),
+                           action: hasDraft ? goThere : ("Borrarlos", "Sacar esos comentarios de acá", { review.remove(written.comments) }))
+        }
+        switch obstacle {
         case .permission: return Warning(text: "\(name) está pidiendo permiso. Contestale primero y después mandá los comentarios.", action: goThere)
         case .limit: return Warning(text: "\(name) está en pausa por el límite de uso. Mandalos cuando se libere.", action: goThere)
         case .closed, .missing:
             if store.runtimes[session.id]?.status.isStopping == true { return Warning(text: "\(name) se está cerrando.") }
-            return Warning(text: "\(name) está cerrada.", action: ("Abrirla", { launch(session.id) }))
+            return Warning(text: "\(name) está cerrada.", action: ("Abrirla", "Abrir la sesión de fondo, sin salir del diff", { launch(session.id) }))
         case .starting, nil: break
         }
-        if let failure, failure.session == session.id {
-            switch failure.delivery {
-            case .unsubmitted:
-                return Warning(text: "Los comentarios quedaron escritos en \(name), sin mandar. Fijate ahí antes de volver a intentarlo.", action: goThere)
-            case .blocked: return Warning(text: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.")
-            case .sent: break
-            }
-        }
-        if store.runtimes[session.id]?.draft.hasText == true {
+        if notReady == session.id { return Warning(text: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.") }
+        if hasDraft {
             return Warning(text: "\(name) tiene algo escrito sin mandar: va a ir junto con los comentarios.", action: goThere)
         }
         return nil
+    }
+
+    /// `isThere`: el texto sigue en la sesión. Si no, lo mandaste o lo borraste desde ahí.
+    static func writtenText(in name: String, obstacle: ReplySender.Obstacle?, isThere: Bool) -> String {
+        let written = "Los comentarios ya quedaron escritos en \(name)"
+        guard isThere else { return "\(written) la vez anterior. Si los mandaste desde ahí, borralos." }
+        return switch obstacle {
+        case .permission: "\(written), sin mandar, y ahora pide permiso. Contestale y mandalos desde ahí."
+        case .limit: "\(written), sin mandar, y está en pausa por el límite de uso. Mandalos desde ahí cuando se libere."
+        default: "\(written), sin mandar. Mandalos desde ahí: si los mandás de nuevo, llegan dos veces."
+        }
     }
 
     private var chosenName: String {
@@ -345,10 +356,7 @@ struct DiffCommentBar: View {
             Label(warning.text, systemImage: "exclamationmark.circle")
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if let action = warning.action {
-                Button(action.title, action: action.run)
-                    .help(action.title == "Abrirla" ? "Abrir la sesión de fondo, sin salir del diff" : "Guardar los comentarios, cerrar el diff y abrir la sesión")
-            }
+            if let action = warning.action { Button(action.title, action: action.run).help(action.help) }
         }
     }
 
@@ -361,17 +369,19 @@ struct DiffCommentBar: View {
         review.saveDraft()
         let comments = review.comments
         isSending = true
-        failure = nil
+        notReady = nil
         Task {
             let delivery = await ReplySender.deliver(DiffCommentMessage.text(comments), to: session.id, store: store)
             isSending = false
-            guard delivery == .sent else {
-                failure = (session.id, delivery)
-                return
+            switch delivery {
+            case .sent:
+                review.remove(Set(comments.map(\.id)))
+                store.showNotice("Le mandé \(comments.count == 1 ? "el comentario" : "\(comments.count) comentarios") a «\(session.name)»")
+                dismiss()
+            case .unsubmitted(.permission), .unsubmitted(.limit): review.markWritten(in: session.id)
+            case .blocked(.starting): notReady = session.id
+            case .blocked, .unsubmitted: break // Ya lo dice el aviso de la sesión.
             }
-            review.remove(Set(comments.map(\.id)))
-            store.showNotice("Le mandé \(comments.count == 1 ? "el comentario" : "\(comments.count) comentarios") a «\(session.name)»")
-            dismiss()
         }
     }
 

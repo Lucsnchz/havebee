@@ -215,6 +215,35 @@ struct DiffCommentSheetTests {
         #expect(await waitUntil { sent().last == 13 && f.review.comments.isEmpty })
     }
 
+    @Test("Si pide permiso justo antes del Enter, dice que ya quedaron escritos ahí, también al volver a abrir la hoja")
+    func writtenButNotSent() async throws {
+        let f = try await Fixture()
+        let sent = try await f.run(f.claude)
+        try f.comment("app/Order.php", 5, 5, "Sacalo de la configuración")
+        do {
+            let mouse = await open(f)
+            #expect(try await mouse.press("\r", code: 0x24, .command))
+            #expect(await waitUntil { !sent().isEmpty })
+            f.store.runtimes[f.claude]?.status = .attention
+            #expect(await waitUntil { f.review.written != nil })
+            #expect(!sent().contains(13) && f.review.comments.count == 1)
+            try await Task.sleep(for: .milliseconds(150))
+            mouse.capture("comentar-12-escritos")
+        }
+        // Le contestás el permiso y volvés: sigue escrito, y mandarlo de nuevo lo haría llegar dos veces.
+        f.store.runtimes[f.claude]?.status = .waiting
+        let mouse = await open(f)
+        #expect(f.review.written?.session == f.claude && f.store.runtimes[f.claude]?.draft.hasText == true)
+        mouse.capture("comentar-13-escritos-al-volver")
+        // Lo mandaste desde la sesión: queda sacarlo de acá.
+        f.store.runtimes[f.claude]?.terminal?.sendInput([13])
+        #expect(f.store.runtimes[f.claude]?.draft.hasText == false && f.review.comments.count == 1)
+        try await Task.sleep(for: .milliseconds(150))
+        mouse.capture("comentar-14-ya-mandados")
+        try await mouse.click(CGPoint(x: 1000, y: 625))
+        #expect(f.review.comments.isEmpty && f.review.written == nil)
+    }
+
     @Test("Va a la sesión que se ve elegida, aunque otra pase a ser la primera de la lista")
     func keepsRecipient() async throws {
         let f = try await Fixture()

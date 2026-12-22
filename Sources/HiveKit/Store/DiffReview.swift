@@ -22,6 +22,9 @@ final class DiffReview {
     var note = ""
     /// La sesión elegida en «Para». Queda fija mientras la hoja está abierta, aunque se vaya a otra carpeta.
     var recipient: UUID?
+    /// Los que quedaron escritos en una sesión sin el Enter, porque pidió permiso o se pausó justo antes: mandarlos
+    /// de nuevo ahí los haría llegar dos veces. Lo tiene que saber también la hoja que abras después de contestarle.
+    private(set) var written: (session: UUID, comments: Set<UUID>)?
 
     private var draftComment: DiffComment? {
         guard let draft, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -68,8 +71,12 @@ final class DiffReview {
         note = ""
     }
 
+    func markWritten(in session: UUID) { written = (session, Set(comments.map(\.id))) }
+
     func remove(_ ids: Set<UUID>) {
         comments.removeAll { ids.contains($0.id) }
+        written?.comments.subtract(ids)
+        if written?.comments.isEmpty == true { written = nil }
         if let draft, ids.contains(draft.id) { cancelDraft() }
     }
 }

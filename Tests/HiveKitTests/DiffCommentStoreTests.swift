@@ -115,6 +115,27 @@ struct DiffCommentStoreTests {
         #expect(review.comments.map(\.note) == ["dos"] && review.draft == nil)
     }
 
+    @Test("Los que quedaron escritos en una sesión se recuerdan hasta sacarlos de acá, y el aviso dice qué hacer")
+    func written() {
+        let review = DiffReview(), session = UUID()
+        for note in ["uno", "dos"] {
+            review.start(path: "a.php", staged: false, lines: lines)
+            review.note = note
+            review.saveDraft()
+        }
+        review.markWritten(in: session)
+        #expect(review.written?.session == session && review.written?.comments.count == 2)
+        review.remove([review.comments[0].id])
+        #expect(review.written?.comments == Set(review.comments.map(\.id)))
+        review.remove([review.comments[0].id])
+        #expect(review.written == nil)
+
+        func text(_ obstacle: ReplySender.Obstacle?, isThere: Bool = true) -> String { DiffCommentBar.writtenText(in: "«A»", obstacle: obstacle, isThere: isThere) }
+        #expect(text(.permission) == "Los comentarios ya quedaron escritos en «A», sin mandar, y ahora pide permiso. Contestale y mandalos desde ahí.")
+        #expect(text(.limit).contains("cuando se libere") && text(nil).contains("llegan dos veces"))
+        #expect(text(nil, isThere: false).contains("borralos") && text(.permission, isThere: false) == text(nil, isThere: false))
+    }
+
     // MARK: - A quién
 
     @Test("Se ofrecen las IA que trabajan en esa carpeta: la abierta primero, y nunca una terminal ni Gemini, que no avisa si pide permiso")
