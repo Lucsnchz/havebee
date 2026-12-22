@@ -43,6 +43,27 @@ extension AgentNoticeWorld {
 @MainActor
 @Suite("Store: Claude en pausa por el límite de uso")
 struct StoreUsagePauseTests {
+    @Test("Varias en pausa a la vez: la hora que informa una más tarde les llega a todas")
+    func severalPaused() throws {
+        let w = AgentNoticeWorld()
+        let sessions = try (0..<3).map { _ in try w.open(.claude) }
+        w.hitLimit(sessions[0].0)
+        w.hitLimit(sessions[1].0)
+        w.wait(seconds: 4)
+        w.hitLimit(sessions[2].0)
+        let unknown = sessions[0].1.notice
+        #expect(sessions.allSatisfy { $0.1.status == .paused && $0.1.notice == unknown })
+        try w.reportUsage(sessions[1].0, fiveHours: (100, 2), week: (30, 100))
+        w.wait(seconds: 5)
+        #expect(sessions.allSatisfy { $0.1.notice == unknown })
+        w.wait(seconds: 1)
+        // Las dos que se pausaron juntas, en el mismo segundo; la otra, cuando le toca.
+        #expect(sessions.map { $0.1.notice != unknown } == [true, true, false])
+        #expect(sessions[0].1.notice?.contains("Se libera") == true && sessions[0].1.notice == sessions[1].1.notice)
+        w.wait(seconds: 4)
+        #expect(sessions[2].1.notice == sessions[0].1.notice)
+    }
+
     @Test("Si sigue solo: «En pausa» con la hora, sin aviso, globito, ⌘J ni permiso pendiente")
     func calmPause() throws {
         let w = AgentNoticeWorld()

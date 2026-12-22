@@ -327,7 +327,7 @@ extension AppStore {
         syncPermissionDesk()
         for rt in runtimes.values where !rt.permissionOffers.isEmpty { withdrawPermissions(rt, .expired) { $0.expires <= now } }
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
-        for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
+        tickPauses(now: now)
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         for rt in runtimes.values where rt.isRunning && rt.heldTurn?.isOverdue(at: now) == true { finishHeldTurn(rt) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {

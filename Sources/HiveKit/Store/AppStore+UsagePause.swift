@@ -20,12 +20,18 @@ extension AppStore {
         rt.pauseTold = false
     }
 
-    /// Un segundo más en pausa, con la Mac despierta.
-    func tickPause(_ rt: SessionRuntime, now: Date) {
+    /// Un segundo más en pausa, con la Mac despierta. El límite es de la cuenta, así que suelen pausarse juntas: el
+    /// uso, que está en un archivo por sesión, se lee una sola vez para todas.
+    func tickPauses(now: Date) {
+        lazy var usage = claudeUsage(now: now)
+        for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) { usage } }
+    }
+
+    private func tickPause(_ rt: SessionRuntime, now: Date, usage: () -> UsageSnapshot?) {
         guard var pause = rt.pause else { return }
         rt.pauseTicks += 1
         if rt.pauseTicks.isMultiple(of: Self.pauseRefresh) {
-            pause.update(claudeUsage(now: now))
+            pause.update(usage())
             showPause(pause, of: rt, now: now)
         }
         // Se liberó y Claude no siguió: con la espera apagada no va a seguir nunca, y si podía seguir
