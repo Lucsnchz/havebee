@@ -62,6 +62,7 @@ final class HomeWorld {
         // Con su proceso, como cualquier sesión en uno de esos estados.
         if !status.isExited && status != .dormant && rt.terminal == nil { rt.terminal = HiveTerminalView(frame: .zero) }
         rt.hooksSeen = true
+        if rt.kind == .codex { rt.turnSignal = status == .working ? .working : status == .attention ? .blocked : .done }
         rt.status = status
         rt.unseen = unseen
         rt.statusNotice = notice

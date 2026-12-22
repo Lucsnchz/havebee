@@ -54,8 +54,10 @@ extension AppStore {
     /// Si a esta sesión se le puede contestar desde el Inicio.
     func replyGate(_ id: UUID) -> ReplyGate {
         guard let rt = runtimes[id], !rt.isStopping, !rt.isSwitchingAgent else { return .closed }
-        return ReplyGate(status: rt.status, running: rt.kind.isAgent && rt.isRunning,
-                         tellsPermission: rt.kind.reportsConversation && (rt.hooksSeen || rt.turnSignal != nil),
+        // El aviso de Codex solo cuenta los turnos terminados: que pide permiso lo dice con la señal de la
+        // terminal, y una versión que no la mande se vería en «Tu turno».
+        let tellsPermission = rt.kind == .codex ? rt.turnSignal != nil : rt.kind.reportsConversation && rt.hooksSeen
+        return ReplyGate(status: rt.status, running: rt.kind.isAgent && rt.isRunning, tellsPermission: tellsPermission,
                          hasUnsentText: rt.draft.hasAnyLetter)
     }
 

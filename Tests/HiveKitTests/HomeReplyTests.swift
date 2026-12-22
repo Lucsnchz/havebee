@@ -280,6 +280,24 @@ struct HomeReplyTests {
         #expect(w.store.selection == nil && w.store.alert == nil)
     }
 
+    @Test("Un Codex que solo avisa que terminó no recibe nada: podría estar pidiendo permiso sin que se sepa")
+    func codexWithoutSignal() throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "a", session: "codex", kind: .codex)])
+        w.set("codex", .working)
+        w.runtime("codex").turnSignal = nil
+        let id = w.id("codex")
+        let sent = w.record("codex")
+        w.store.handle([HiveEvent(sessionId: id, source: "codex", name: "notify",
+                                  payload: ["type": "agent-turn-complete", "thread-id": "c-0", "last-assistant-message": "Listo"])])
+        #expect(w.runtime("codex").status == .waiting && w.runtime("codex").hooksSeen)
+        #expect(w.store.replyGate(id) == .unsure)
+        #expect(w.store.reply("dale", to: [id]).isEmpty && sent().isEmpty)
+        #expect(ReplyToManySheet.preselected(w.store.replyCandidates).isEmpty)
+        // Uno que sí manda la señal.
+        w.runtime("codex").turnSignal = .done
+        #expect(w.store.replyGate(id) == .open)
+    }
+
     @Test("El botón de la tarjeta: responder si se puede, seguir si dejaste algo, leer si está cerrada, nada si trabaja o pide permiso")
     func actions() {
         #expect(HomeCardAction.of(gate: .open, hasReply: false, hasDraft: false) == .reply)

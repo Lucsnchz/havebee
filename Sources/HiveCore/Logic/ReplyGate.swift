@@ -11,7 +11,7 @@ public enum ReplyGate: Equatable, Sendable {
     case starting
     /// Lo que le dejaste escrito en la terminal se mandaría pegado a la respuesta.
     case unsent
-    /// Este agente no avisa cuando pide permiso (Gemini, o sin sus hooks): «Tu turno» puede ser eso.
+    /// Este agente no avisa cuando pide permiso (Gemini, un Codex viejo, o sin sus hooks): «Tu turno» puede ser eso.
     case unsure
 
     /// `running`: hay un agente corriendo. `tellsPermission`: ya avisó algo por su cuenta en esta ejecución.
