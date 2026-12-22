@@ -597,7 +597,7 @@ enum HiveNavigator {
         store.projects.flatMap(\.activeSessions).compactMap { session in
             guard let rt = store.runtimes[session.id] else { return nil }
             return WaitingCandidate(sessionId: session.id, needsPermission: rt.status == .attention,
-                                    unseen: rt.unseen, lastActivityAt: session.lastActivityAt)
+                                    unseen: rt.unseen, lastActivityAt: rt.news?.date ?? session.lastActivityAt)
         }
     }
 

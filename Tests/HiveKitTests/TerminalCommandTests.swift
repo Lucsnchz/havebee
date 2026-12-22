@@ -291,6 +291,25 @@ struct TerminalFinishedTests {
         #expect(SessionCard.summary(session: session, branchName: "main", runtime: rt).text == "Terminal en main.")
     }
 
+    @Test("En «Tu turno» va primera, porque recién terminó, y ⌘J la deja para el final")
+    func order() throws {
+        let t = try Terminals([Session(name: "Vieja", kind: .claude), Session(name: "Terminal 1", kind: .shell), Session(name: "Menos vieja", kind: .claude)])
+        let store = t.store, (old, terminal, recent) = (t.ids[0], t.ids[1], t.ids[2])
+        for id in [old, recent] {
+            store.handle([HiveEvent(sessionId: id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Listo."])])
+            t.world.advance(30 * 60)
+        }
+        try t.finish("npm run dev", after: 43, in: 1)
+        let groups = HomeSessionGroups.build(projects: store.projects, columns: 5, places: store.homePlaces)
+        #expect(groups.map(\.glyph) == [.pending] && groups.first?.items.map(\.id) == [terminal, recent, old])
+        var visited: [UUID] = []
+        while HiveNavigator.goToNextWaiting(store), let id = HiveNavigator.selectedSession(store)?.session.id {
+            visited.append(id)
+            store.activate(id)
+        }
+        #expect(visited == [old, recent, terminal])
+    }
+
     @Test("La tarjeta de una Terminal que falló, en el Inicio y en la rama")
     func cards() async throws {
         let sessions = [Session(name: "Terminal 1", kind: .shell), Session(name: "Terminal 2", kind: .shell),

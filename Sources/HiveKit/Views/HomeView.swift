@@ -68,8 +68,8 @@ struct HomeSessionGroups {
         fileprivate let order: [UUID: Int]
         let sections: [UUID: Section]
 
-        init(_ projects: [Project], status: (UUID) -> SessionStatus?, unseen: (UUID) -> Bool) {
-            let items = HomeSessionGroups.items(projects)
+        init(_ projects: [Project], status: (UUID) -> SessionStatus?, unseen: (UUID) -> Bool, news: (UUID) -> Date? = { _ in nil }) {
+            let items = HomeSessionGroups.items(projects, news: news)
             order = Dictionary(uniqueKeysWithValues: zip(items.map(\.id), 0...))
             sections = Dictionary(uniqueKeysWithValues: items.map { ($0.id, Section($0.session, status: status($0.id), unseen: unseen($0.id))) })
         }
@@ -77,14 +77,15 @@ struct HomeSessionGroups {
         func count(_ sections: Section...) -> Int { self.sections.values.filter(sections.contains).count }
     }
 
-    /// Todas las sesiones sin archivar, primero lo más reciente.
-    static func items(_ projects: [Project]) -> [Item] {
+    /// Todas las sesiones sin archivar, primero lo más reciente. `news`: la hora de lo que pasó sin que la miraras,
+    /// que es la que dice la tarjeta (una Terminal no anota cuándo se usó).
+    static func items(_ projects: [Project], news: (UUID) -> Date? = { _ in nil }) -> [Item] {
         projects.flatMap { project in
             project.branches.flatMap { branch in
                 branch.activeSessions.map { Item(project: project, branch: branch, session: $0) }
             }
         }
-        .sorted { $0.session.recency > $1.session.recency }
+        .sorted { (news($0.id) ?? $0.session.recency) > (news($1.id) ?? $1.session.recency) }
     }
 
     /// Cuántas recientes: dos filas, y seis como mínimo.
