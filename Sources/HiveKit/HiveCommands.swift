@@ -120,10 +120,18 @@ struct HiveCommands: Commands {
         Button("Archivar") { HiveNavigator.archiveOrClose(store) }
             .hiveShortcut(.archive)
         Divider()
+        // Las pestañas son de la vista compacta: en el árbol no se vería qué cambió.
+        let position = layout == .compact ? selected.flatMap { store.tabPosition(of: $0.session.id) } : nil
+        Button("Mover pestaña a la izquierda") { HiveNavigator.moveTab(store, by: -1) }
+            .hiveShortcut(.moveTabLeft)
+            .disabled((position?.index ?? 0) == 0)
+        Button("Mover pestaña a la derecha") { HiveNavigator.moveTab(store, by: 1) }
+            .hiveShortcut(.moveTabRight)
+            .disabled(position.map { $0.index >= $0.count - 1 } ?? true)
         Button("Volver al orden por rama") {
             if let project { store.resetTabOrder(project.id) }
         }
-        .disabled(project.map(store.canResetTabOrder) != true)
+        .disabled(layout != .compact || project.map(store.canResetTabOrder) != true)
         Divider()
         Toggle("Historial", isOn: panel("history"))
             .hiveShortcut(.history)
@@ -256,6 +264,8 @@ extension HiveCommands {
         static let nextWaiting = Shortcut("Siguiente que te espera", "j")
         static let nextSession = Shortcut("Sesión siguiente", "]", [.command, .shift])
         static let previousSession = Shortcut("Sesión anterior", "[", [.command, .shift])
+        static let moveTabLeft = Shortcut("Mover pestaña a la izquierda", .leftArrow, [.command, .option, .shift])
+        static let moveTabRight = Shortcut("Mover pestaña a la derecha", .rightArrow, [.command, .option, .shift])
         static let nextProject = Shortcut("Proyecto siguiente", .downArrow, [.command, .option])
         static let previousProject = Shortcut("Proyecto anterior", .upArrow, [.command, .option])
         static let find = Shortcut("Buscar en la terminal", "f")
@@ -283,7 +293,7 @@ extension HiveCommands {
         /// Todos los atajos de Hive.
         static let all: [Shortcut] = [
             addProject, closeWindow, newSession, newBranch, restart, stop, archive, history, changes,
-            home, search, nextWaiting, nextSession, previousSession, nextProject, previousProject,
+            home, search, nextWaiting, nextSession, previousSession, moveTabLeft, moveTabRight, nextProject, previousProject,
             find, findNext, findPrevious, useSelection, clearTerminal, zoomIn, zoomInAlternate, zoomOut, actualSize,
         ] + tabs + projects
 
@@ -524,6 +534,12 @@ enum HiveNavigator {
         guard let id = store.currentProjectId, let project = store.project(id),
               let next = SessionNavigation.adjacentSession(of: selectedSession(store)?.session.id, delta: delta, in: project) else { return }
         reveal(store, session: next)
+    }
+
+    /// Mueve la pestaña de la sesión abierta un lugar.
+    static func moveTab(_ store: AppStore, by delta: Int) {
+        guard let id = selectedSession(store)?.session.id else { return }
+        store.moveTab(id, by: delta)
     }
 
     /// Los botones laterales del mouse: el de atrás va a la sesión anterior y el de adelante a la siguiente. Solo

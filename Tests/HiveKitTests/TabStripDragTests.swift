@@ -245,6 +245,30 @@ struct TabStripOverflowTests {
         }
     }
 
+    @Test("Al mover con el teclado la pestaña abierta, la tira va con ella")
+    func followsMoves() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Self.names)]), width: 900)
+        let id = b.tabs.id(Self.names[0])
+        b.tabs.store.select(.session(id))
+        try await b.settle()
+        for _ in 1...6 {
+            HiveNavigator.moveTab(b.tabs.store, by: 1)
+            try await b.settle()
+            #expect(await waitUntil {
+                let frame = b.strip.frames[id]!
+                return frame.minX >= b.visible.lowerBound && frame.maxX <= b.visible.upperBound - TabStrip.fade
+            })
+        }
+        #expect(b.tabs.store.tabPosition(of: id)!.index == 6)
+
+        // Si se mueve otra mientras mirás otra parte, la tira se queda donde está.
+        for _ in 1...20 { _ = b.scroll(-50, at: NSPoint(x: 500, y: 20)) }
+        let offset = b.offset
+        b.tabs.store.moveTab(b.tabs.id(Self.names[1]), to: 11)
+        try await b.settle()
+        #expect(b.tabs.store.tabPosition(of: id)!.index == 5 && b.offset == offset)
+    }
+
     @Test("Al abrir un proyecto con la última elegida, se ve")
     func revealsAtOpening() async throws {
         let world = try TabsWorld([("main", Self.names)])

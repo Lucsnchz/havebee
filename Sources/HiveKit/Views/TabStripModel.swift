@@ -73,8 +73,8 @@ final class TabStripModel {
 
     // MARK: Lo que se ve
 
-    /// Se desplazó o cambió de tamaño. `strip`: la tira entera, desde lo que se ve (nil: no cambió). `viewport`: el ancho de
-    /// lo que se ve. `full`: el ancho que habría sin el botón de la lista (con margen, como `strip`).
+    /// Se desplazó o cambió de tamaño. `strip`: la tira entera, desde lo que se ve (nil: no cambió).
+    /// `viewport`: el ancho de lo que se ve. `full`: el que habría para las pestañas sin el botón de la lista.
     func measured(strip: CGRect? = nil, viewport: CGFloat, full: CGFloat) {
         let strip = strip ?? self.strip
         self.strip = strip
@@ -103,7 +103,7 @@ final class TabStripModel {
             var last = start
             while !Task.isCancelled, last - start < .milliseconds(500), let self {
                 let now = ContinuousClock.now
-                if let frame = self.frames[id] {
+                if self.drag == nil, let frame = self.frames[id] {
                     let delta = TabStrip.reveal(frame, visible: self.visible)
                     // En cada paso, una parte de lo que falta: frena al llegar.
                     let part = animated && abs(delta) > 1 ? 1 - exp(-((now - last) / .milliseconds(45))) : 1

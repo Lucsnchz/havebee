@@ -577,6 +577,19 @@ public final class AppStore {
         scheduleSave()
     }
 
+    /// Un lugar a la izquierda (-1) o a la derecha (+1).
+    public func moveTab(_ id: UUID, by delta: Int) {
+        guard let position = tabPosition(of: id), (0..<position.count).contains(position.index + delta) else { return }
+        moveTab(id, to: position.index + delta)
+    }
+
+    /// El lugar de una pestaña entre todas las de su proyecto.
+    public func tabPosition(of id: UUID) -> (index: Int, count: Int)? {
+        guard let project = sessionContext(id)?.project else { return nil }
+        let tabs = ProjectTabs.make(project).tabs
+        return tabs.firstIndex { $0.id == id }.map { ($0, tabs.count) }
+    }
+
     /// Si hay un orden a mano que deshacer: con una sola rama, las pestañas ya van por rama.
     public func canResetTabOrder(_ project: Project) -> Bool {
         ProjectTabs.hasManualOrder(project) && ProjectTabs.make(project).showBranch

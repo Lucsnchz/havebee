@@ -446,9 +446,13 @@ struct SessionMenu: View {
         } else if rt?.status.isExited == true {
             Button("Reanudar") { store.relaunch(session.id) }
         }
-        MoveItems(item: .session(session.id))
-        if isTab, store.canResetTabOrder(project) {
-            Button("Volver al orden por rama") { store.resetTabOrder(project.id) }
+        if isTab {
+            TabMoveItems(id: session.id)
+            if store.canResetTabOrder(project) {
+                Button("Volver al orden por rama") { store.resetTabOrder(project.id) }
+            }
+        } else {
+            MoveItems(item: .session(session.id))
         }
         Divider()
         HandoffItems(session: session)
@@ -499,6 +503,23 @@ struct MoveItems: View {
             .disabled((position?.index ?? 0) == 0)
         Button("Bajar") { store.move(item, by: 1) }
             .disabled(position.map { $0.index >= $0.count - 1 } ?? true)
+    }
+}
+
+/// Lo mismo para una pestaña: va de costado, y también entre las de otra rama.
+struct TabMoveItems: View {
+    @Environment(AppStore.self) private var store
+    let id: UUID
+
+    var body: some View {
+        let position = store.tabPosition(of: id)
+        let isFirst = (position?.index ?? 0) == 0
+        Button("Mover a la izquierda") { store.moveTab(id, by: -1) }
+            .disabled(isFirst)
+        Button("Mover a la derecha") { store.moveTab(id, by: 1) }
+            .disabled(position.map { $0.index >= $0.count - 1 } ?? true)
+        Button("Poner primera") { store.moveTab(id, to: 0) }
+            .disabled(isFirst)
     }
 }
 

@@ -38,6 +38,7 @@ struct HiveCommandsTests {
         #expect(Shortcut.projects.map(\.description) == (1...9).map { "⌃⌘\($0)" })
         #expect(Shortcut.home.description == "⇧⌘H")
         #expect(Shortcut.actualSize.description == "⌘0")
+        #expect(Shortcut.moveTabLeft.description == "⌥⇧⌘←" && Shortcut.moveTabRight.description == "⌥⇧⌘→")
     }
 
     @Test("El riel de la vista compacta dice cuántas sesiones te esperan")
@@ -77,6 +78,24 @@ struct HiveCommandsTests {
         #expect(HiveNavigator.closeDecision(selection: .session(id), keyWindowIsMain: true, sheetOpen: true) == .closeWindow)
         #expect(HiveNavigator.closeDecision(selection: .project(id), keyWindowIsMain: true, sheetOpen: false) == .closeWindow)
         #expect(HiveNavigator.closeDecision(selection: nil, keyWindowIsMain: true, sheetOpen: false) == .closeWindow)
+    }
+
+    @Test("⌥⇧⌘← y ⌥⇧⌘→ mueven la pestaña abierta un lugar, también entre las de otra rama, y no dan la vuelta")
+    func moveTab() throws {
+        let w = try TabsWorld()
+        HiveNavigator.moveTab(w.store, by: -1) // sin una sesión abierta no hay qué mover
+        #expect(w.tabs == "A B C X Y")
+        w.store.select(.session(w.id("X")))
+        HiveNavigator.moveTab(w.store, by: -1)
+        #expect(w.tabs == "A B X C Y")
+        for _ in 1...5 { HiveNavigator.moveTab(w.store, by: -1) }
+        #expect(w.tabs == "X A B C Y" && w.store.tabPosition(of: w.id("X"))! == (0, 5))
+        for _ in 1...9 { HiveNavigator.moveTab(w.store, by: 1) }
+        #expect(w.tabs == "A B C Y X" && w.store.selection == .session(w.id("X")))
+        w.store.moveTab(w.id("C"), to: 0) // «Poner primera»
+        #expect(w.tabs == "C A B Y X" && w.tree == ["C A B", "Y X"])
+        w.store.archive(w.id("X"))
+        #expect(w.store.tabPosition(of: w.id("X")) == nil)
     }
 
     @Test("Los botones laterales pasan de sesión solo en la ventana principal, sin hojas")

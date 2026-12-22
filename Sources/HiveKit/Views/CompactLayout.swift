@@ -351,7 +351,14 @@ struct ProjectTabBar: View {
         }
         .frame(height: 40)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: places, initial: true) { _, places in strip.tabsChanged(places) }
+        .onChange(of: places, initial: true) { before, places in
+            strip.tabsChanged(places)
+            // Al mover con el teclado la pestaña abierta, la tira va con ella (y no si se movió otra).
+            if case .session(let id)? = store.selection, before != places, places.contains(where: { $0.id == id }),
+               before.filter({ $0.id != id }) == places.filter({ $0.id != id }) {
+                strip.reveal(id, animated: !reduceMotion)
+            }
+        }
         .onChange(of: showBranch) { _, shown in if !shown { strip.labels = [:] } }
         // El sistema puede cortar un gesto sin avisar que terminó: la pestaña no queda en el aire.
         .onChange(of: isDragging) { _, dragging in
@@ -382,8 +389,8 @@ struct ProjectTabBar: View {
                     }
                     ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                         let dragged = strip.drag?.id == tab.id
-                        SessionTab(project: project, branch: tab.branch, session: tab.session,
-                                   shortcut: HiveCommands.Shortcut.tab(index), namespace: underline)
+                        SessionTab(project: project, branch: tab.branch, session: tab.session, index: index, count: tabs.count,
+                                   namespace: underline)
                             .modifier(DraggedTabStyle(dragged: dragged))
                             .animation(dragged ? nil : slide, value: strip.drag?.target)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
@@ -662,8 +669,9 @@ struct SessionTab: View {
     let project: Project
     let branch: Branch
     let session: Session
-    /// ⌘N para ir a esta pestaña (las nueve primeras).
-    var shortcut: HiveCommands.Shortcut?
+    /// Su lugar en la tira.
+    let index: Int
+    let count: Int
     let namespace: Namespace.ID
     @State private var hovering = false
 
@@ -714,6 +722,16 @@ struct SessionTab: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Archivar") { store.requestArchive(session.id) }
         .accessibilityAction(named: "Renombrar") { store.beginRename(.session(session.id)) }
+        // Lo que se hace arrastrando, sin el mouse.
+        .accessibilityActions {
+            if index > 0 {
+                Button("Mover a la izquierda") { store.moveTab(session.id, by: -1) }
+                Button("Poner primera") { store.moveTab(session.id, to: 0) }
+            }
+            if index < count - 1 {
+                Button("Mover a la derecha") { store.moveTab(session.id, by: 1) }
+            }
+        }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session, isTab: true) }
     }
 
@@ -740,7 +758,8 @@ struct SessionTab: View {
     private func helpText(drift: AgentDrift?) -> String {
         var place = project.isScratch ? session.name : "\(session.name) · \(branch.name)"
         if let drift { place += " · " + DriftedBranch.description(drift, from: branch) }
-        return shortcut.map { "\(place) (\($0)) · doble clic para renombrar" } ?? "\(place) · doble clic para renombrar"
+        // ⌘N, en las nueve primeras.
+        return HiveCommands.Shortcut.tab(index).map { "\(place) (\($0)) · doble clic para renombrar" } ?? "\(place) · doble clic para renombrar"
     }
 
     /// «Claude 1, rama main, Tu turno».
