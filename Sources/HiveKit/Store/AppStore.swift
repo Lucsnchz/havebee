@@ -129,8 +129,9 @@ public final class AppStore {
     @ObservationIgnored var sendingAway: Set<UUID> = []
     /// Lo que estás contestando desde el Inicio.
     let homeReplies: HomeReplies
-    /// Una sesión con pedido que espera que confirmes el checkout: si no se hace, la hoja vuelve con lo escrito.
-    @ObservationIgnored var heldSession: NewSessionTarget?
+    /// Las sesiones con pedido que esperan un checkout, una por rama (y por charla, si es una segunda opinión). Si
+    /// no se hace, la hoja vuelve con lo escrito.
+    @ObservationIgnored var heldSessions: [NewSessionTarget] = []
     /// Lo que aparece escrito en ⌘K al abrirlo («?validación» desde el panel de historial). Vuelve a
     /// quedar vacío al cerrarlo.
     public var switcherQuery = ""

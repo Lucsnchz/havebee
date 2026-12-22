@@ -10,7 +10,10 @@ extension AppStore {
     public func requestNewSession(branchId: UUID, kind: SessionKind, start: SessionStart? = nil) {
         guard let ctx = branchContext(branchId), !removingBranches.contains(branchId), !isPreparing(ctx.branch) else { return }
         if !isActive(ctx.branch, in: ctx.project) {
-            if let start { heldSession = NewSessionTarget(branchId: branchId, kind: kind, start: start) }
+            if let start {
+                heldSessions.removeAll { $0.branchId == branchId && $0.start.secondOpinionOf == start.secondOpinionOf }
+                heldSessions.append(NewSessionTarget(branchId: branchId, kind: kind, start: start))
+            }
             requestCheckout(branchId: branchId, then: .createSession(kind, start))
             return
         }
@@ -20,8 +23,14 @@ extension AppStore {
     /// Abre la hoja para crear una sesión con un pedido y opciones.
     public func openNewSession(branchId: UUID, kind: SessionKind) {
         guard let ctx = branchContext(branchId), !removingBranches.contains(branchId), !isPreparing(ctx.branch) else { return }
-        let held = heldSession.flatMap { $0.branchId == branchId && $0.start.secondOpinionOf == nil ? $0 : nil }
+        let held = heldSessions.first { $0.branchId == branchId && $0.start.secondOpinionOf == nil }
         newSessionTarget = held ?? NewSessionTarget(branchId: branchId, kind: kind.takesPrompt ? kind : .claude)
+    }
+
+    /// Crea la sesión de la hoja. Si la hoja volvió con un pedido guardado, vale lo que dice ahora.
+    func createSession(from target: NewSessionTarget, kind: SessionKind, start: SessionStart?) {
+        heldSessions.removeAll { $0.id == target.id }
+        requestNewSession(branchId: target.branchId, kind: kind, start: start)
     }
 
     /// Abre la hoja, con el pedido ya escrito, para que `kind` opine sobre la sesión `id` en otra aparte y en
@@ -31,7 +40,7 @@ extension AppStore {
         // Si el agente se pasó a otra rama del proyecto, lo que hizo está ahí.
         let branch = agentDrift(id).flatMap { drift in ctx.project.branches.first { $0.name == drift.branchName } } ?? ctx.branch
         guard !removingBranches.contains(branch.id), !isPreparing(branch) else { return }
-        let held = heldSession.flatMap { $0.branchId == branch.id && $0.kind == kind && $0.start.secondOpinionOf == id ? $0 : nil }
+        let held = heldSessions.first { $0.branchId == branch.id && $0.kind == kind && $0.start.secondOpinionOf == id }
         newSessionTarget = held ?? NewSessionTarget(branchId: branch.id, kind: kind, start: SessionStart(
             prompt: AgentHandoff.secondOpinionPrompt, permissions: .readOnly, secondOpinionOf: id))
     }
@@ -46,7 +55,7 @@ extension AppStore {
 
     func createSession(branchId: UUID, kind: SessionKind, start: SessionStart? = nil) {
         guard let ctx = branchContext(branchId), let session = addSession(to: branchId, kind: kind, start: start) else { return }
-        heldSession = nil
+        heldSessions.removeAll { $0.branchId == branchId && $0.start == start }
         expanded.formUnion([ctx.project.id, branchId])
         select(.session(session.id))
         requestTerminalFocus(session.id)

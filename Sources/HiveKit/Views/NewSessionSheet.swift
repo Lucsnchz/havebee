@@ -103,8 +103,8 @@ struct NewSessionSheet: View {
 
     private func submit() {
         guard canSubmit else { return }
-        let (branchId, kind, start) = (target.branchId, kind, start.cleaned)
-        afterDismiss = { [store] in store.requestNewSession(branchId: branchId, kind: kind, start: start) }
+        let (kind, start) = (kind, start.cleaned)
+        afterDismiss = { [store, target] in store.createSession(from: target, kind: kind, start: start) }
         dismiss()
     }
 }

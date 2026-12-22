@@ -159,7 +159,7 @@ private struct StoreDialogs: ViewModifier {
                                 isPresented: presence(\.pendingCheckout), titleVisibility: .visible,
                                 presenting: store.pendingCheckout) { pending in
                 Button("Hacer checkout") { store.confirmCheckout(pending) }
-                Button("Cancelar", role: .cancel) {}
+                Button("Cancelar", role: .cancel) { store.cancelCheckout(pending) }
             } message: { pending in
                 Text(pending.message)
             }

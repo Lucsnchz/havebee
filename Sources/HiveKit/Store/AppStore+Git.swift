@@ -216,6 +216,12 @@ extension AppStore {
         Task { await performCheckout(pending) }
     }
 
+    /// Decidiste no hacerlo: si era para una sesión con un pedido, avisa dónde quedó.
+    func cancelCheckout(_ pending: PendingCheckout) {
+        pendingCheckout = nil
+        if let note = pending.heldPromptNote { showNotice(note) }
+    }
+
     /// Hace el checkout y lo que se pidió después. Devuelve si salió bien.
     @discardableResult
     func performCheckout(_ pending: PendingCheckout) async -> Bool {
@@ -230,7 +236,8 @@ extension AppStore {
         // Otra vez: una revisión que empezó durante el checkout pudo leer la rama de antes.
         gitGeneration += 1
         guard r.ok else {
-            alert = AppAlert(title: "No pude hacer checkout de «\(name)»", message: r.errorMessage)
+            alert = AppAlert(title: "No pude hacer checkout de «\(name)»",
+                             message: r.errorMessage + (pending.heldPromptNote.map { "\n\n\($0)." } ?? ""))
             // La revisión que corría mientras tanto se descartó: que venga otra.
             refreshGit()
             return false

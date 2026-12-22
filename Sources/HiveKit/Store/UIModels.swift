@@ -65,6 +65,13 @@ public struct PendingCheckout: Identifiable {
     /// Hay cambios sin commitear en la carpeta principal.
     public let dirty: Bool
 
+    /// Dónde quedó el pedido de la sesión que se iba a crear, si el checkout no se hace.
+    var heldPromptNote: String? {
+        guard case .createSession(_, let start?) = after, start.prompt != nil else { return nil }
+        return start.secondOpinionOf == nil ? "Guardé tu pedido: está en «Nueva sesión con un pedido…» de «\(branchName)»"
+            : "Guardé tu pedido: vuelve cuando pidas otra vez la segunda opinión"
+    }
+
     /// Texto del diálogo de confirmación.
     public var message: String {
         let head = currentHead.isEmpty ? "un commit suelto (HEAD desacoplado)" : "«\(currentHead)»"

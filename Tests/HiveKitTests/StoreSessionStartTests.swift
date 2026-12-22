@@ -203,6 +203,58 @@ struct StoreSessionStartTests {
         #expect(store.newSessionTarget?.start == SessionStart() && store.newSessionTarget?.kind == .claude)
     }
 
+    @Test("El pedido de un checkout cancelado avisa que quedó guardado y espera, aunque crees otras sesiones o canceles otro")
+    func heldPrompts() async throws {
+        let world = TestWorld(), repo = GitRepo()
+        let store = world.makeStore()
+        await store.addProject(at: repo.path)
+        let project = try #require(store.repoProjects.first)
+        let start = SessionStart(prompt: "Un pedido largo")
+        // Desde «Nueva rama», en la carpeta principal: hay que confirmar el checkout.
+        for name in ["fix", "envios"] {
+            #expect(await store.createBranch(NewBranchRequest(projectId: project.id, name: name, isNew: true, mode: .main, firstSession: .claude,
+                                                              firstStart: start)) == nil)
+            store.cancelCheckout(try #require(store.pendingCheckout))
+            #expect(store.pendingCheckout == nil)
+            #expect(store.undoAction?.message == "Guardé tu pedido: está en «Nueva sesión con un pedido…» de «\(name)»")
+        }
+        func branch(_ name: String) throws -> UUID { try #require(store.project(project.id)?.branches.first { $0.name == name }?.id) }
+        store.requestNewSession(branchId: project.branches[0].id, kind: .codex)
+        store.requestNewSession(branchId: project.branches[0].id, kind: .claude, start: SessionStart(prompt: "Otra cosa"))
+        for name in ["fix", "envios"] {
+            store.openNewSession(branchId: try branch(name), kind: .codex)
+            #expect(store.newSessionTarget?.start == start && store.newSessionTarget?.kind == .claude)
+        }
+
+        // Al crearla desde la hoja vale lo que dice la hoja, aunque lo hayas cambiado.
+        #expect(repo.sh("git switch -q envios").ok)
+        await store.refreshGitNow()
+        store.createSession(from: try #require(store.newSessionTarget), kind: .codex, start: SessionStart(prompt: "Mejor así"))
+        #expect(store.branchContext(try branch("envios"))?.branch.sessions.map(\.start) == [SessionStart(prompt: "Mejor así")])
+        store.openNewSession(branchId: try branch("envios"), kind: .codex)
+        #expect(store.newSessionTarget?.start == SessionStart())
+        store.openNewSession(branchId: try branch("fix"), kind: .codex)
+        #expect(store.newSessionTarget?.start == start)
+    }
+
+    @Test("Si git no puede hacer el checkout, el aviso dice dónde quedó el pedido")
+    func failedCheckout() async throws {
+        let world = TestWorld(), repo = GitRepo()
+        let store = world.makeStore()
+        await store.addProject(at: repo.path)
+        let project = try #require(store.repoProjects.first)
+        #expect(await store.createBranch(NewBranchRequest(projectId: project.id, name: "fix", isNew: true, mode: .main)) == nil)
+        let fix = try #require(store.project(project.id)?.branches.first { $0.name == "fix" }?.id)
+        #expect(repo.sh("git branch -D fix").ok)
+        store.requestNewSession(branchId: fix, kind: .claude, start: SessionStart(prompt: "Un pedido largo"))
+        #expect(await store.performCheckout(try #require(store.pendingCheckout)) == false)
+        #expect(store.alert?.message.hasSuffix("Guardé tu pedido: está en «Nueva sesión con un pedido…» de «fix».") == true)
+        store.alert = nil
+        store.requestCheckout(branchId: fix)
+        #expect(await store.performCheckout(try #require(store.pendingCheckout)) == false)
+        #expect(store.alert?.message.contains("Guardé") == false)
+    }
+
     @Test("En una rama que se está preparando la hoja no se abre: avisa, como el +")
     func preparing() async throws {
         let world = TestWorld()
