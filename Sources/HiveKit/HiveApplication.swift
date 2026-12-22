@@ -60,6 +60,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             let store = AppStore.shared
             store.start()
+            UsageStats.shared.connectIfReal()
+            UsageStats.shared.used()
             if let notifier = store.environment.notifier as? SystemNotifier {
                 notifier.onReply = { [weak store] id, text in
                     guard let store else { return }
@@ -67,7 +69,11 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                let handled = MainActor.assumeIsolated { HiveCommands.handleKeyDown(event) }
+                let handled = MainActor.assumeIsolated {
+                    // Con Havebee siempre al frente no hay otro momento del día en que avise.
+                    UsageStats.shared.used()
+                    return HiveCommands.handleKeyDown(event)
+                }
                 return handled ? nil : event
             }
             mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
@@ -83,6 +89,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         MainActor.assumeIsolated {
             AppStore.shared.appBecameActive()
+            UsageStats.shared.used()
             // Quizás instalaste un agente en la terminal: que el menú «Sesión» no lo siga dando por faltante.
             AgentAvailability.shared(for: AppStore.shared).refreshIfStale()
         }

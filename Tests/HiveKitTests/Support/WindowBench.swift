@@ -82,7 +82,7 @@ final class WindowBench: MouseBench {
 
     init(_ daily: DailyWorld, layout: HiveLayout = .compact, appearance: NSAppearance.Name = .darkAqua,
          size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "", theme: TerminalPreferences.Theme = .system,
-         material: FloatingMaterial = .translucent, active: Bool = false) async throws {
+         material: FloatingMaterial = .translucent, active: Bool = false, stats: UsageStats = .shared) async throws {
         _ = NSApplication.shared
         self.daily = daily
         preferences.defaults.set(layout.rawValue, forKey: "layout")
@@ -90,7 +90,7 @@ final class WindowBench: MouseBench {
         preferences.defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
         // Cada terminal lee sus ajustes por su cuenta: sin esto quedaba con el tema de la app.
         for terminal in daily.store.runtimes.values.compactMap(\.terminal) { TerminalTheme.apply(to: terminal, defaults: preferences.defaults) }
-        let view = ContentView().environment(daily.store).environment(\.hiveNow, daily.world.now)
+        let view = ContentView(stats: stats).environment(daily.store).environment(\.hiveNow, daily.world.now)
             .environment(\.floatingMaterial, material).defaultAppStorage(preferences.defaults)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Como la que arma SwiftUI, el contenido sigue debajo de la barra (con el árbol, así no se dibuja la lista).

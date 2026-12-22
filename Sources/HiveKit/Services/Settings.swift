@@ -67,7 +67,7 @@ public struct SettingsView: View {
 
     public var body: some View {
         TabView(selection: $tab) {
-            SettingsGeneralPane(dataFolder: dataFolder, agents: agents)
+            SettingsGeneralPane(agents: agents)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             SettingsTerminalPane()
@@ -76,6 +76,9 @@ public struct SettingsView: View {
             SettingsNotificationsPane()
                 .tabItem { Label("Avisos", systemImage: "bell.badge") }
                 .tag(SettingsTab.notifications)
+            SettingsPrivacyPane(dataFolder: dataFolder)
+                .tabItem { Label("Privacidad", systemImage: "hand.raised") }
+                .tag(SettingsTab.privacy)
             if let account, account.environment.isAvailable {
                 SettingsAccountPane(account: account)
                     .tabItem { Label("Cuenta", systemImage: "person.crop.circle") }
@@ -88,18 +91,17 @@ public struct SettingsView: View {
 
 /// La pestaña de Ajustes que está a la vista (un aviso puede pedir abrir Cuenta).
 enum SettingsTab: String {
-    case general, terminal, notifications, account
+    case general, terminal, notifications, privacy, account
     static let key = "settingsTab"
 }
 
-/// Historial, agentes y datos.
+/// Apariencia, historial, agentes y actualizaciones.
 struct SettingsGeneralPane: View {
     @AppStorage(AppAppearance.key) private var appearance: AppAppearance = .system
     @AppStorage(AppSettings.claudeInlineKey) private var claudeInline = true
     @AppStorage(AppSettings.historyHintKey) private var historyHint = true
     @AppStorage(AppSettings.showClaudeUsageKey) private var showClaudeUsage = true
     private let updates = AppUpdates.shared
-    let dataFolder: URL
     var agents: AgentStorage?
     /// El aviso de que el notify de Codex no se pudo leer (nil si está bien o no hay).
     @State private var codexNotifyWarning: String?
@@ -172,9 +174,6 @@ struct SettingsGeneralPane: View {
                         SettingsFooter("Versión instalada: \(version).")
                     }
                 }
-            }
-            Section {
-                Button("Mostrar los datos de Havebee en Finder") { NSWorkspace.shared.open(dataFolder) }
             }
         }
         .formStyle(.grouped)
@@ -398,6 +397,36 @@ struct SettingsNotificationsPane: View {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
             NSWorkspace.shared.open(url)
         }
+    }
+}
+
+/// Qué manda Havebee y dónde están tus cosas.
+struct SettingsPrivacyPane: View {
+    let dataFolder: URL
+    var stats: UsageStats = .shared
+
+    var body: some View {
+        Form {
+            if stats.isAvailable {
+                Section("Estadísticas") {
+                    Toggle(isOn: Binding(get: { stats.isEnabled }, set: { stats.setEnabled($0) })) {
+                        Text("Enviar estadísticas anónimas de uso")
+                        Text("\(UsageStatsNotice.detail) Si lo apagás, no se manda nada más y se borra ese número.")
+                    }
+                }
+            }
+            Section("Tus datos") {
+                LabeledContent {
+                    Button("Mostrar en Finder") { NSWorkspace.shared.open(dataFolder) }
+                        .help("Abre la carpeta donde Havebee guarda sus datos")
+                } label: {
+                    Text("Proyectos, sesiones e historial")
+                    Text("Havebee los guarda en una carpeta de esta Mac.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

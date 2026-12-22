@@ -144,7 +144,7 @@ struct IntegracionViewTests {
         dir.write("codex/config.toml", "notify = '/usr/local/bin/aviso'\n")
         let warning = try #require(SettingsGeneralPane.codexNotifyWarning(agents))
         #expect(warning.contains("config.toml"))
-        await check(SettingsGeneralPane(dataFolder: dir.url, agents: agents), size: CGSize(width: 540, height: 520),
+        await check(SettingsGeneralPane(agents: agents), size: CGSize(width: 540, height: 520),
                     name: "28-ajustes-notify-codex")
     }
 }

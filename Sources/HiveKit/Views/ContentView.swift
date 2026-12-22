@@ -15,6 +15,7 @@ enum HiveLayout: String {
 struct ContentView: View {
     @Environment(AppStore.self) private var store
     @AppStorage("layout") private var layout: HiveLayout = .tree
+    var stats: UsageStats = .shared
 
     var body: some View {
         Group {
@@ -45,10 +46,14 @@ struct ContentView: View {
                 .padding(.top, 10)
         }
         .overlay(alignment: .top) {
-            // Debajo de las pestañas y del aviso de llegada: puede quedar un rato y no los tapa.
-            GitProblemBanner()
-                .background(FloatingZone())
-                .padding(.top, 52)
+            // Debajo de las pestañas y del aviso de llegada: pueden quedar un rato y no los tapan.
+            VStack(spacing: 8) {
+                GitProblemBanner()
+                    .background(FloatingZone())
+                UsageStatsNotice(stats: stats)
+                    .background(FloatingZone())
+            }
+            .padding(.top, 52)
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
