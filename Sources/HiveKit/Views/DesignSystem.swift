@@ -127,7 +127,7 @@ enum HiveContrast {
 // MARK: - Tipografía
 
 /// La escala de letra de Hive. Todo texto sale de acá y ninguno baja de 11 puntos: en un monitor sin Retina, más chica
-/// se ve borrosa. Los estilos del sistema no sirven para eso (`.caption` mide 10).
+/// se ve borrosa. Los estilos del sistema no sirven para eso (`.caption` mide 10). TypographyTests lo cuida.
 enum HiveFont {
     /// Los puntos, para lo que mide o dibuja AppKit.
     enum Size {

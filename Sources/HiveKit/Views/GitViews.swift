@@ -339,7 +339,7 @@ struct RecentCommits: View {
                 if index > 0 { Divider().padding(.leading, 14) }
                 HStack(spacing: 10) {
                     Text(commit.hash)
-                        .font(HiveFont.meta.monospaced())
+                        .font(HiveFont.monoMeta)
                         .foregroundStyle(Theme.secondaryText)
                         .frame(width: 62, alignment: .leading)
                     Text(commit.subject)

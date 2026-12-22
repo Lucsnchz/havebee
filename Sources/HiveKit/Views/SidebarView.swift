@@ -186,7 +186,7 @@ private struct HomeRow: View {
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
                 Text("Inicio")
-                    .font(HiveFont.body.weight(.semibold))
+                    .font(HiveFont.heading)
                 Spacer(minLength: 4)
                 ActivityBadge(activity: activity)
                     .help(ActivityBadge.accessibilityText(activity) ?? "")
