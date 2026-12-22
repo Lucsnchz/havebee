@@ -63,6 +63,7 @@ Merge branch '
 Merge remote-tracking branch '
 
 HiveCore/Git/GitClient.swift
+merge-base
 ssh -o BatchMode=yes
 -o BatchMode=yes
 
@@ -82,6 +83,9 @@ HiveCore/Handoff/HandoffExporter.swift
 Havebee
 Havebee: cambios sin commitear
 
+HiveCore/Handoff/HandoffImporter.swift
+merge-base
+
 HiveCore/Infrastructure/EventBridge.swift
 Notification
 Stop
@@ -94,6 +98,9 @@ Nueva conversación
 HiveCore/Infrastructure/HivePaths.swift
 Hive
 
+HiveCore/Infrastructure/MCP.swift
+Package.swift
+
 HiveCore/Logic/AgentHandoff.swift
 Cambio de IA:
 
@@ -102,9 +109,11 @@ es
 en
 
 HiveCore/Logic/CommandLabel.swift
+clave
 contraseña
 
 HiveCore/Logic/Discovery.swift
+Assets.xcassets/AppIcon.appiconset
 Vite
 Tests
 Logs
@@ -118,10 +127,26 @@ HiveCore/Logic/HerdSites.swift
 Sites
 Certificates
 
+HiveCore/Logic/LaravelAgentKit.swift
+composer require \(packages…
+
+HiveCore/Logic/LaravelWorktreeSetup.swift
+\(composer) install --no-interaction
+\(php) artisan config:clear --no-interaction
+if [ \"$hive_needs_key\"…
+if [ ! -e public/storage ]…
+printf '%s\\n' \(shellQuote(…
+if hive_mysqldump --single-transaction…
+
+HiveCore/Logic/ProjectLogic.swift
+test -f \(shellQuote(file))…
+
 HiveCore/Logic/SessionTitle.swift
 *
 
 HiveCore/Logic/SwitcherIndex.swift
+\(session.name) \(session.kind.label) \(branch.name) \(project.name) archivada…
+ejecutar correr run…
 es
 agregar proyecto repo…
 cambiar vista layout…
@@ -142,16 +167,24 @@ Emoji
 Emoji (oculto)
 
 HiveKit/Services/AccountSettings.swift
+cuenta
 Mac
 
 HiveKit/Services/HandoffSettings.swift
 Mac
+
+HiveKit/Services/Notifier.swift
+turno
+permiso
+responder
+abrir
 
 HiveKit/Services/Settings.swift
 Español
 English
 
 HiveKit/Services/Support.swift
+Package.swift
 Cursor
 Zed
 Android Studio
@@ -162,6 +195,7 @@ Ghostty
 Terminal
 
 HiveKit/Terminal/HiveTerminalView.swift
+\r\n \(String(localized: "No pude abrir…
 No se usa desde storyboards
 
 HiveKit/Terminal/TerminalScrollBar.swift
@@ -169,3 +203,6 @@ No se usa desde storyboards
 
 HiveKit/Views/FileIcons.swift
 Aa
+
+HiveKit/Views/RailModel.swift
+compacta

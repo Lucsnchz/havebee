@@ -55,11 +55,26 @@ SPANISH = re.compile(r"[áéíóúñÁÉÍÓÚÑ¿¡«»…]|\b(el|la|los|las|de
 LABEL = re.compile(r"^[A-ZÁÉÍÓÚ¿¡][a-záéíóúñ]+( |$|:|,|\.)")
 
 
-def looks_like_text(literal):
+def words(text):
+    return set(re.findall(r"[a-záéíóúñü]{4,}", text.lower()))
+
+
+def spanish_words(catalog):
+    """Las que usan los textos en español y ninguna traducción: así «3 comandos» se reconoce sin tildes ni artículos."""
+    found, english = set(), set()
+    for key, entry in catalog["strings"].items():
+        if entry.get("shouldTranslate") is not False:
+            found |= words(key)
+            english |= set().union(*map(words, values(entry)))
+    return found - english
+
+
+def looks_like_text(literal, spanish=frozenset()):
     plain = re.sub(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", "0", literal.strip('"')).strip()
     if re.fullmatch(r"-{1,2}[\w-]+(=\S*)?", plain):  # una opción de un comando: «--no-color»
         return False
-    return bool(re.search("[A-Za-zÁ-ú]{2}", plain)) and bool(SPANISH.search(plain) or LABEL.match(plain))
+    return bool(re.search("[A-Za-zÁ-ú]{2}", plain)) and bool(
+        SPANISH.search(plain) or LABEL.match(plain) or (not re.search(r"[/_=]|\w\.\w", plain) and words(plain) & spanish))
 
 
 def used(folder):
@@ -81,7 +96,7 @@ def used(folder):
     return places, files
 
 
-def loose(places, fixed):
+def loose(places, fixed, spanish=frozenset()):
     """Lo que parece un texto para mostrar y no pasa por el catálogo: (archivo, línea, texto, inicio, fin, está dentro de otro)."""
     for source in sorted(glob.glob(ROOT + "/Sources/**/*.swift", recursive=True)):
         text, name = open(source).read(), os.path.relpath(source, ROOT + "/Sources")
@@ -90,7 +105,7 @@ def loose(places, fixed):
             column = len(text[text.rfind("\n", 0, start) + 1:start].encode()) + 1
             if text[:start].endswith("comment: "):  # una nota para el que traduce
                 continue
-            if (line, column) in places.get(source, {}) or not looks_like_text(text[start:end]):
+            if (line, column) in places.get(source, {}) or not looks_like_text(text[start:end], spanish):
                 continue
             plain = " ".join(text[start:end].strip('"').split())
             if not any(plain == one or one == "*" or (one.endswith("…") and plain.startswith(one[:-1])) for one in fixed.get(name, ())):
@@ -100,7 +115,7 @@ def loose(places, fixed):
 def fixed_texts():
     found, name = {}, None
     for line in open(FIXED).read().splitlines():
-        if line.endswith(".swift"):
+        if line.endswith(".swift") and "/" in line:
             name = line
         elif line and not line.startswith("# "):
             found.setdefault(name, set()).add(line)
@@ -146,15 +161,15 @@ def main():
         subprocess.run(["xcrun", "xcstringstool", "sync", copy] + [part for file in files for part in ("--stringsdata", file)], check=True)
         catalog = json.load(open(copy))
         for key, entry in catalog["strings"].items():
-            # Sin palabras («·», «%@»): no hay nada que traducir.
-            if not re.search("[A-Za-zÁ-ú]", PLACE.sub("", key)):
+            # Sin palabras («·», «%lld»): no hay nada que traducir. Las comillas sí cambian con el idioma.
+            if not re.search("[A-Za-zÁ-ú«]", PLACE.sub("", key)):
                 entry["shouldTranslate"] = False
         if not check:
             json.dump(catalog, open(CATALOG, "w"), ensure_ascii=False, indent=2, sort_keys=True)
     found = list(problems(catalog))
     for kind, key in found:
         print(f"{kind}: {key!r}")
-    outside = list(loose(places, fixed_texts()))
+    outside = list(loose(places, fixed_texts(), spanish_words(catalog)))
     for name, line, plain, *_ in outside:
         print(f"sin traducir: {name}:{line}: {plain[:150]}")
     print(f"{len(catalog['strings'])} textos en el catálogo, {len(found)} con problemas, {len(outside)} fuera de él")
