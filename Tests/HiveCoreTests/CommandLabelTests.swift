@@ -27,6 +27,12 @@ struct CommandLabelTests {
         (["ssh", "forge@servidor"], "ssh forge@servidor"),
         (["sleep", "30"], "sleep 30"),
         (["make", "a", "b", "c", "d", "e"], "make a b c"),
+        (["npm", "install", "@types/node"], "npm install @types/node"),
+        (["npm exec @angular/cli@17 new tienda"], "npm exec @angular/cli@17 new"),
+        (["php", "artisan", "queue:work"], "php artisan queue:work"),
+        (["tail", "-f", "storage/logs/laravel-2026-12-22.log"], "tail -f laravel-2026-12-22.log"),
+        (["npx", "playwright", "test", "e2e/checkout-nuevo"], "npx playwright test e2e/checkout-nuevo"),
+        (["rsync", "ana@servidor:/var/web", "."], "rsync ana@servidor:/var/web ."),
     ])
     func label(arguments: [String], expected: String) {
         #expect(CommandLabel.text(arguments) == expected)
@@ -52,6 +58,42 @@ struct CommandLabelTests {
         (["node", "-e", "login('hunter2')"], "node"),
         (["echo", "mi clave es hunter2"], "echo"),
         (["git", "commit", "-m", "hunter2"], "git commit"),
+        // nombre:valor, y el nombre delata lo que sigue.
+        (["python3.13", "/opt/homebrew/bin/http", "api.io", "X-Api-Key:9f8e7d6c5b"], "http api.io"),
+        (["foo", "api_key:hunter2"], "foo"),
+        (["http", "api.io", "Cookie:hunter2"], "http api.io"),
+        (["foo", "clave:hunter2"], "foo"),
+        (["foo", "apikey", "hunter2"], "foo"),
+        (["redis-cli", "config", "requirepass", "hunter2"], "redis-cli config"),
+        (["ngrok", "authtoken", "hunter2x"], "ngrok"),
+        (["npm", "config", "set", "//registry.npmjs.org/:_authToken=npm_abcd1234"], "npm config set"),
+        (["npm config set //registry.npmjs.org/:_authToken npm_abcd1234"], "npm config set"),
+        (["npm run subir CLAVE=mi hunter2"], "npm run subir"),
+        (["python3", "get_token.py", "hunter2"], "python get_token.py"),
+        // Antes de la arroba.
+        (["sqlplus", "scott/tiger"], "sqlplus"),
+        (["sqlplus", "scott/tiger@orcl"], "sqlplus"),
+        (["isql", "scott/tiger@orcl"], "isql"),
+        (["isql", "scott,tiger@orcl"], "isql"),
+        (["isql", "ana:1234/5@orcl"], "isql"),
+        (["curl", "ana:hunt@er2@api.tienda.com"], "curl"),
+        // Una URL sin «https://».
+        (["curl", "api.io/v1?key=hunter2"], "curl"),
+        (["curl", "api.io/v1/hunter2"], "curl api.io"),
+        (["curl", "localhost:3000/aviso/hunter2"], "curl localhost:3000"),
+        (["curl", "hooks.slack.com/services/T0AB12/B0CD34/xYzAbCdEfGh"], "curl hooks.slack.com"),
+        // Claves largas: la barra es parte de la clave.
+        (["foo", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"], "foo"),
+        (["foo", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYZZQQWWEE"], "foo"),
+        (["foo", "/K7MDENGbPxRfiCY/wJalrXUtnFEMI"], "foo"),
+        (["foo", "SG.a1b2c3d4e5f6a7b8c9.x"], "foo"),
+        (["foo", "ana:a8f5f167f44f4964e6c9"], "foo"),
+        (["foo", "9f8e7d6c5b"], "foo"),
+        // Lo que sigue a «login» o «unlock».
+        (["node", "/opt/homebrew/bin/bw", "unlock", "hunter2"], "bw unlock"),
+        (["foo", "login", "ana", "hunter2"], "foo login"),
+        (["php", "artisan", "ana:login", "hunter2"], "php artisan ana:login"),
+        (["node", "scripts/login.js", "hunter2"], "node scripts/login.js"),
     ])
     func secrets(arguments: [String], expected: String) {
         #expect(CommandLabel.text(arguments) == expected)
