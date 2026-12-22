@@ -205,7 +205,7 @@ public enum HistoryExport {
 
     /// Separador de día: «Hoy», «Ayer», «21 sept» (con el año si no es este).
     public static func dayLabel(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
-                                locale: Locale = Locale(identifier: "es")) -> String {
+                                locale: Locale = AppLanguage.locale) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Hoy" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Ayer" }
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)

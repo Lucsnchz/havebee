@@ -118,6 +118,7 @@ struct SettingsGeneralPane: View {
             } footer: {
                 SettingsFooter("Cambia toda la app al instante. En Terminal podés elegir otro tema o seguir el de la aplicación.")
             }
+            SettingsLanguageSection()
             Section {
                 Toggle(isOn: $claudeInline) {
                     Text("Claude, Codex y Grok en la terminal normal")
@@ -196,6 +197,43 @@ struct SettingsGeneralPane: View {
         guard agents.codexNotifyStatus().unreadable else { return nil }
         let file = agents.codexHome.appendingPathComponent("config.toml").path.tildePath
         return "Revisá la línea notify de \(file): tiene que ser una lista, como notify = [\"programa\", \"argumento\"]."
+    }
+}
+
+/// El idioma, que macOS elige al abrir la app: por eso pide reiniciar.
+struct SettingsLanguageSection: View {
+    var defaults: UserDefaults = .standard
+    var domain = Bundle.main.bundleIdentifier ?? ""
+    @State private var chosen = AppLanguage.system
+    /// El que estaba al abrir Ajustes: con otro elegido hace falta reiniciar.
+    @State private var initial = AppLanguage.system
+
+    var body: some View {
+        Section {
+            Picker("Idioma", selection: Binding(get: { chosen }, set: { choose($0) })) {
+                Text("Como la Mac").tag(AppLanguage.system)
+                // Cada uno en su idioma: así lo encontrás aunque no entiendas el otro.
+                Text(verbatim: "Español").tag(AppLanguage.spanish)
+                Text(verbatim: "English").tag(AppLanguage.english)
+            }
+            if chosen != initial {
+                LabeledContent {
+                    Button("Reiniciar Havebee") { AppRelaunch.request() }
+                } label: {
+                    Text("Se aplica al reiniciar")
+                    Text("Si hay algo trabajando, pregunta antes de cortarlo.")
+                }
+            }
+        }
+        .onAppear {
+            chosen = AppLanguage.chosen(defaults, domain: domain)
+            initial = chosen
+        }
+    }
+
+    private func choose(_ language: AppLanguage) {
+        language.choose(defaults)
+        chosen = language
     }
 }
 

@@ -529,6 +529,6 @@ public final class AccountModel {
     }
 
     static func dateText(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.wide).hour().minute().locale(Locale(identifier: "es_AR")))
+        date.formatted(.dateTime.day().month(.wide).hour().minute().locale(AppLanguage.locale))
     }
 }

@@ -1,0 +1,953 @@
+{
+  "sourceLanguage": "es",
+  "strings": {
+    "": {
+      "shouldTranslate": false
+    },
+    "  %@": {
+      "shouldTranslate": false
+    },
+    "  →  ": {
+      "shouldTranslate": false
+    },
+    "%@\nClic para agregarlo a .mcp.json.": {},
+    "%@  %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@  %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@ Si lo apagás, no se manda nada más y se borra ese número.": {},
+    "%@ de %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ de %2$@"
+          }
+        }
+      }
+    },
+    "%@ lee esa charla en una sesión aparte. «%@» sigue como está.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ lee esa charla en una sesión aparte. «%2$@» sigue como está."
+          }
+        }
+      }
+    },
+    "%@ no está instalado": {},
+    "%@ no está instalado.": {},
+    "%@ no está instalado: tocá para ver cómo instalarlo": {},
+    "%@ · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@ · %@\n%@ en %@%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · %2$@\n%3$@ en %4$@%5$@"
+          }
+        }
+      }
+    },
+    "%@ · clic para ver el diff": {},
+    "%@%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@%2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@, %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@, %@, %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, %2$@, %3$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@, %@, %@. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, %2$@, %3$@. %4$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@, %@, %@. %@ %@%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, %2$@, %3$@. %4$@ %5$@%6$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@, no está en esta computadora": {},
+    "%@, no instalado": {},
+    "%@. Ir al último": {},
+    "%@: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@: %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "%lld %% del contexto ocupado": {},
+    "%lld %% para el izquierdo": {},
+    "%lld %% usado": {},
+    "%lld %@ con cambios sin guardar en un commit.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld %2$@ con cambios sin guardar en un commit."
+          }
+        }
+      }
+    },
+    "%lld comentarios sin mandar": {},
+    "%lld commits sin pushear": {},
+    "%lld commits sin traer": {},
+    "%lld de %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld de %2$lld"
+          }
+        }
+      }
+    },
+    "%lld pt": {},
+    "%lld renglones por paso": {},
+    "%lld resultados": {},
+    "%lld+ resultados": {},
+    "+%lld": {
+      "shouldTranslate": false
+    },
+    ". Vence en 10 minutos.": {},
+    ".mcp.json": {},
+    ".mcp.json tiene un error de sintaxis": {},
+    "1 de %lld": {},
+    "1 renglón por paso": {},
+    "1 resultado": {},
+    ":": {
+      "shouldTranslate": false
+    },
+    "A qué sesión se le mandan": {},
+    "Abre el diff": {},
+    "Abre la carpeta donde Havebee guarda sus datos": {},
+    "Abre la rama": {},
+    "Abre la sesión": {},
+    "Abriendo %@": {},
+    "Abriendo %@…": {},
+    "Abrir": {},
+    "Abrir %@": {},
+    "Abrir %@ en el editor": {},
+    "Abrir Ajustes del Sistema": {},
+    "Abrir archivos con": {},
+    "Abrir de nuevo": {},
+    "Abrir en": {},
+    "Abrir en %@": {},
+    "Abrir en el editor": {},
+    "Abrir en el navegador": {},
+    "Abrir en…": {},
+    "Abrir la carpeta en otra app": {},
+    "Abrir la sesión": {},
+    "Abrir sitio": {},
+    "Abrir «%@»%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Abrir «%1$@»%2$@"
+          }
+        }
+      }
+    },
+    "Acciones": {},
+    "Achicar texto": {},
+    "Actual": {},
+    "Actualizaciones": {},
+    "Actualizar": {},
+    "Actualizar el estado de git": {},
+    "Agentes": {},
+    "Agentes instalados y límites de sus cuentas": {},
+    "Agrandar texto": {},
+    "Agregar MCP": {},
+    "Agregar comando": {},
+    "Agregar comentario": {},
+    "Agregar proyecto": {},
+    "Agregar proyecto (⌘O); también podés soltar carpetas acá": {},
+    "Agregar proyecto…": {},
+    "Agregar rama": {},
+    "Agregar un MCP a .mcp.json": {},
+    "Agregar un repositorio (también podés arrastrar carpetas acá)": {},
+    "Agregar «%@»": {},
+    "Ahora no": {},
+    "Al borrar el worktree se pierden estos cambios.": {},
+    "Apariencia": {},
+    "Aplicación": {},
+    "Aprobá esta computadora": {},
+    "Aprobá solo si estás frente a esa computadora. Escribí el código que muestra en su pantalla; si alguien te lo pasa por mensaje o por teléfono, no lo escribas. Si no la conocés, rechazala.": {},
+    "Archivada · %@": {},
+    "Archivar": {},
+    "Archivarla": {},
+    "Arrastrá para cambiar el ancho de los paneles": {},
+    "Avisar cuando termina algo en una Terminal": {},
+    "Avisarle a la IA que existe el historial": {},
+    "Aviso automático": {},
+    "Avisos": {},
+    "Avisos de macOS": {},
+    "Bajando de iCloud… Si las sesiones son grandes, puede tardar unos minutos.": {},
+    "Bajar": {},
+    "Base de datos propia": {},
+    "Borrador sin mandar": {},
+    "Borrar": {},
+    "Borrar ambos": {},
+    "Borrar el worktree elimina su carpeta completa, incluidos .env y archivos ignorados%@. No se puede deshacer desde Havebee.": {},
+    "Borrar este comentario": {},
+    "Borrar la cuenta": {},
+    "Borrar la cuenta…": {},
+    "Borrar worktree": {},
+    "Borrar: %@": {},
+    "Buscando dónde va…": {},
+    "Buscando en el historial…": {},
+    "Buscando logos en el repo…": {},
+    "Buscar": {},
+    "Buscar actualizaciones automáticamente": {},
+    "Buscar actualizaciones…": {},
+    "Buscar anterior": {},
+    "Buscar en el historial": {},
+    "Buscar en la terminal…": {},
+    "Buscar proyecto, rama, sesión o comando": {},
+    "Buscar siguiente": {},
+    "Buscar…": {},
+    "CLAVE=valor, una por línea": {},
+    "Cada una recibe el mismo texto y se pone a trabajar: gasta de tu límite.": {},
+    "Cada una sigue donde quedó y gasta de tu límite.": {},
+    "Cambiar a la %@": {},
+    "Cambiar de IA y continuar con el historial de esta conversación": {},
+    "Cambiar este comentario": {},
+    "Cambiar nombre…": {},
+    "Cambios": {},
+    "Cambios de git de esta rama (%@)": {},
+    "Cancelar": {},
+    "Cancelar: corta git y lo que esté corriendo (un hook pre-push, por ejemplo)": {},
+    "Cargando ramas…": {},
+    "Cargando…": {},
+    "Carpeta": {},
+    "Carpeta principal": {},
+    "Carpeta principal en «%@»": {},
+    "Cerrar": {},
+    "Cerrar %@": {},
+    "Cerrar el panel de al lado": {},
+    "Cerrar el worktree y, si querés, borrar la rama local. Primero te muestra qué se pierde.": {},
+    "Cerrar este panel": {},
+    "Cerrar este panel (%@). La sesión sigue abierta en su pestaña.": {},
+    "Cerrar pestaña (%@): archiva la sesión; la podés restaurar desde la rama o con ⌘K": {},
+    "Cerrar sin guardar lo que escribiste acá": {},
+    "Cerrar sin mandar nada (Esc). Lo que escribiste queda para la próxima.": {},
+    "Cerrar ventana": {},
+    "Cerrar y perder lo que escribiste": {},
+    "Cerrar. Vuelven a estar cuando abras un diff de esta carpeta.": {},
+    "Cierra Havebee, instala la versión nueva y la vuelve a abrir": {},
+    "Claude no lo hace y sigue sin eso": {},
+    "Claude, Codex y Grok en la terminal normal": {},
+    "Clonando en %@…": {},
+    "Clonar en %@": {},
+    "Codex no pudo iniciar": {},
+    "Color": {},
+    "Color e ícono del proyecto": {},
+    "Comando": {},
+    "Comando de preparación": {},
+    "Comandos": {},
+    "Comandos del proyecto": {},
+    "Comandos del proyecto (hay alguno corriendo en esta rama)": {},
+    "Comentar esta línea. Arrastrá para elegir varias, o ⇧clic para llegar hasta acá.": {},
+    "Compacta": {},
+    "Composer, clave si falta, storage y assets. MCP heredados para esta rama.": {},
+    "Comprobando…": {},
+    "Con «Seguir igual» sigue acá con la última conversación que se guardó. Lo que tenga sin commitear queda allá.": {},
+    "Conserva el historial de esta sesión": {},
+    "Conserva la carpeta y la rama": {},
+    "Conserva la conexión del .env. No ejecuta migraciones; la IA espera a que termine.": {},
+    "Contestar permisos de Claude desde el Inicio": {},
+    "Continuar esta conversación con": {},
+    "Contraído": {},
+    "Conversaciones de los agentes": {},
+    "Copia todo el texto de la terminal, con el scroll incluido": {},
+    "Copiado": {},
+    "Copiar": {},
+    "Copiar .env, MCP y configuración local": {},
+    "Copiar URL": {},
+    "Copiar borrador": {},
+    "Copiar comando": {},
+    "Copiar comando de instalación": {},
+    "Copiar diff": {},
+    "Copiar el comando para pegarlo en una terminal": {},
+    "Copiar el diff de este archivo, por ejemplo para pegárselo a la IA": {},
+    "Copiar el mensaje": {},
+    "Copiar el scroll de la terminal": {},
+    "Copiar el texto completo para pegarlo cuando la IA esté lista": {},
+    "Copiar la URL del sitio": {},
+    "Copiar la salida": {},
+    "Copiar los comentarios, con su archivo, línea y código": {},
+    "Copiar ruta": {},
+    "Copiar todo el texto de la terminal": {},
+    "Corre en la carpeta de la rama, con tu shell (carga tu .zshrc, nvm, etc.).": {},
+    "Corregilo y Havebee lo vuelve a leer. Mientras tanto no se agregan ni se quitan MCP desde acá, así no se pierde ninguno.": {},
+    "Crear el kit nuevo": {},
+    "Crear la sesión (⌘↩)": {},
+    "Crear primer commit": {},
+    "Crear rama": {},
+    "Crear sesión": {},
+    "Crear un kit nuevo…": {},
+    "Crear worktree": {},
+    "Crear worktree…": {},
+    "Cuenta": {},
+    "Cursor": {},
+    "Código": {},
+    "Código de verificación %@": {},
+    "Código del error: %@": {},
+    "Cómo va": {},
+    "Deja de sincronizar al instante. Lo que ya tiene en su disco queda ahí.": {},
+    "Dejar Laravel listo para usar": {},
+    "Dejar así": {},
+    "Dejar de fijar": {},
+    "Desactivá Meta para escribir tildes, @ y corchetes. ⌥← y ⌥→ siguen saltando de a palabras.": {},
+    "Descargarlas e instalarlas solas": {},
+    "Descartar borrador": {},
+    "Descartar el borrador guardado": {},
+    "Descartarlo": {},
+    "Descartarlos": {},
+    "Desde": {},
+    "Deshacer": {},
+    "Deshacer (⌘Z)": {},
+    "Detener": {},
+    "Detener %@": {},
+    "Detener (Ctrl+C)": {},
+    "Detener y cerrar": {},
+    "Detener «%@»": {},
+    "Dispositivos": {},
+    "Divisor de los paneles": {},
+    "Dónde trabajar": {},
+    "Editar": {},
+    "Editar MCP": {},
+    "Editar comando": {},
+    "Editar comandos…": {},
+    "Editar…": {},
+    "Editor": {},
+    "Ejecutar %@": {},
+    "Ejecutar en %@": {},
+    "Ejecutar «%@»": {},
+    "El código venció.": {},
+    "El diff cambió desde que comentaste estas líneas. Así las viste:": {},
+    "El diff es muy largo: se muestran las primeras %lld líneas.": {},
+    "El kit que tenés deja de servir. Vas a tener que guardar el nuevo.": {},
+    "El primero instalado": {},
+    "El worktree está bloqueado. Borrarlo también quita ese bloqueo.": {},
+    "Elegir carpetas…": {},
+    "Elegir imagen…": {},
+    "Elegir otra carpeta sincronizada…": {},
+    "Elegí un proyecto a la izquierda y abrí Claude, Codex, Gemini, Grok o una terminal.": {},
+    "Elegí una sesión": {},
+    "Eliminar": {},
+    "Eliminar %@": {},
+    "Eliminar sesión": {},
+    "Eliminar sesión…": {},
+    "Eliminar también la rama local «%@»": {},
+    "En %@": {},
+    "En %@ (se suma a Havebee)": {},
+    "En otra rama": {},
+    "En otras computadoras": {},
+    "En tu carpeta personal": {},
+    "En tu otro dispositivo": {},
+    "En tu otro dispositivo, abrí Havebee: te va a ofrecer traerlas. Acá quedan marcadas «En tu otro dispositivo».": {},
+    "En una computadora donde ya usás la cuenta, abrí **Ajustes › Cuenta** y escribí este código:": {},
+    "En «%@»": {},
+    "Entendido": {},
+    "Entorno": {},
+    "Entrar": {},
+    "Entrar con el kit": {},
+    "Enviar estadísticas anónimas de uso": {},
+    "Es muy largo para mandarlo al arrancar. Guardalo en un archivo y pedile que lo lea.": {},
+    "Escribirla en el campo, sin mandarla": {},
+    "Escribí al menos dos letras después de «?». También busca en las sesiones archivadas.": {},
+    "Escribí el código que te mandé a ": {},
+    "Escribí una respuesta que todavía no esté en la lista": {},
+    "Escribí «>» para ver acciones, como «>nueva claude», o «?» para buscar en el historial.": {},
+    "Espacio": {},
+    "Espera a que no haya agentes trabajando o pidiendo permiso, comandos corriendo ni un pedido a medio escribir. Lo podés cancelar.": {},
+    "Esperando a que no haya nada trabajando ni a medio escribir. Después se reinicia sola.": {},
+    "Esperando a «%@»…": {},
+    "Esperando la aprobación…": {},
+    "Esta rama ya está en la carpeta principal.": {},
+    "Esta rama ya tiene un worktree en %@. Se usa ese.": {},
+    "Esta sesión te espera por %lld pedidos. Al contestar este aparece el que sigue.": {},
+    "Esta sesión trabaja en la carpeta principal, que ahora está en «%@». Para abrirla hay que hacer checkout de «%@».": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Esta sesión trabaja en la carpeta principal, que ahora está en «%1$@». Para abrirla hay que hacer checkout de «%2$@»."
+          }
+        }
+      }
+    },
+    "Esta sesión vive en esa computadora. Acá ves su historial; para usarla acá, tocá «Seguir acá».": {},
+    "Estadísticas": {},
+    "Estas sesiones ya no están en camino: puede que las hayas traído o retomado en el otro dispositivo.": {},
+    "Este proyecto no tiene MCP. Se guardan en .mcp.json del repo: Claude los lee directo y Havebee se los pasa a Codex y Gemini.": {},
+    "Este proyecto no tiene comandos": {},
+    "Este repo todavía no tiene commits": {},
+    "Expandido": {},
+    "Fijar acá": {},
+    "Fijar arriba": {},
+    "Fuente": {},
+    "General": {},
+    "Git necesita un primer commit para crear ramas. Podés crear uno vacío y seguir.": {},
+    "Grupo %lld": {},
+    "Guardadas": {},
+    "Guardadas. iCloud las está subiendo.": {},
+    "Guardalo en tu gestor de contraseñas o imprimilo.": {},
+    "Guardando contexto y cambiando de IA…": {},
+    "Guardando… %lld de %lld archivos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Guardando… %1$lld de %2$lld archivos"
+          }
+        }
+      }
+    },
+    "Guardar": {},
+    "Guardar como .txt…": {},
+    "Guardar lo que escribiste": {},
+    "Guardar para después": {},
+    "Guardá tus proyectos, el historial y las conversaciones de los agentes, y seguí en otra computadora. Todo sale cifrado de esta Mac: nadie más puede leerlo, ni siquiera Havebee.": {},
+    "HEAD desacoplado": {},
+    "Hacer checkout": {},
+    "Hacer checkout de «%@» en la carpeta principal": {},
+    "Hacer checkout en la carpeta principal": {},
+    "Hacer checkout y abrir": {},
+    "Hacé checkout de la rama para traer sus cambios": {},
+    "Havebee": {},
+    "Havebee %@ está bajada: elegí cuándo reiniciar": {},
+    "Havebee %@ está lista": {},
+    "Havebee %@ se instala cuando nadie esté trabajando": {},
+    "Havebee los guarda en una carpeta de esta Mac.": {},
+    "Hay salida nueva. Ir al final de la terminal": {},
+    "Hay un %@ en curso. Terminalo o cancelalo antes de borrar.": {},
+    "Historial": {},
+    "Historial de las sesiones": {},
+    "IAs": {},
+    "IAs y límites de uso": {},
+    "IAs y uso": {},
+    "Imprimir…": {},
+    "Inicio": {},
+    "Instala y configura lo tildado": {},
+    "Instalado": {},
+    "Instalalo desde la terminal y volvé a intentar:": {},
+    "Instalar y reiniciar": {},
+    "Ir": {},
+    "Ir a la terminal de esta sesión": {},
+    "Ir a un proyecto, rama, sesión o comando (⌘K)": {},
+    "Ir a uno de tus pedidos": {},
+    "Ir al final de la terminal": {},
+    "Ir al último mensaje": {},
+    "Kit de recuperación": {},
+    "La barra de estado de Claude muestra cuánto usaste de tu límite. Si lo apagás, tampoco se ven el modelo, el contexto y los límites de Claude en Havebee, ni avisa al llegar al 90 %. Se aplica al abrir o reiniciar la sesión.": {},
+    "La carpeta principal no está en ninguna rama: esta sesión ya no ve «%@».": {},
+    "La carpeta principal pasó a «%@»: esta sesión ve esa rama, no «%@».": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "La carpeta principal pasó a «%1$@»: esta sesión ve esa rama, no «%2$@»."
+          }
+        }
+      }
+    },
+    "La charla queda en el scroll de la terminal, también después de /clear, para leerla y copiarla. Si lo desactivás, usan su pantalla completa con su propio scroll.": {},
+    "La corta en «%@» y la trae a esta computadora, con su conversación y tus cambios sin commitear": {},
+    "La pasaste %@. Seguila allá: cuando la pases de vuelta, la traés acá con todo.": {},
+    "La rama principal está protegida: se conserva.": {},
+    "La ruta no existe en esta Mac: %@": {},
+    "La sesión terminó con código %d.": {},
+    "La sesión terminó.": {},
+    "La tarjeta muestra el pedido entero, con «Permitir una vez» y «Rechazar». La terminal lo pregunta igual que siempre, y vale lo que contestes primero.": {},
+    "La terminal no está abierta": {},
+    "Las dos computadoras tienen que usar la misma carpeta": {},
+    "Las que estaban trabajando te esperan en el Inicio: siguen cuando tocás «Retomar».": {},
+    "Las sesiones abiertas de «%@» pasan a «%@» en Havebee. No toca git ni corta lo que están haciendo.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Las sesiones abiertas de «%1$@» pasan a «%2$@» en Havebee. No toca git ni corta lo que están haciendo."
+          }
+        }
+      }
+    },
+    "Las sesiones que no están abiertas no aparecen.": {},
+    "Las sesiones que te esperan, en todos los proyectos": {},
+    "Leer la conversación sin abrir la sesión": {},
+    "Limpiar la salida": {},
+    "Limpiar terminal": {},
+    "Listo": {},
+    "Listo: ya están acá.": {},
+    "Listo: ya están en iCloud.": {},
+    "Llegaron %lld sesiones de «%@»": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Llegaron %1$lld sesiones de «%2$@»"
+          }
+        }
+      }
+    },
+    "Llegó 1 sesión de «%@»": {},
+    "Lo guardé": {},
+    "Lo guardé porque %@ no confirmó que lo recibió. Si no está en el chat, pegalo cuando esté listo.": {},
+    "Lo que pide": {},
+    "Lo que se instala corre en una terminal a la vista. Revisá composer.json antes del commit.": {},
+    "Lo que te espera en todos los proyectos (%@)": {},
+    "Locales": {},
+    "Los botones de esta barra son de «%@» (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Los botones de esta barra son de «%1$@» (%2$@)"
+          }
+        }
+      }
+    },
+    "Límites de uso aún no disponibles en Havebee": {},
+    "MCP globales de cada agente": {},
+    "Mail": {},
+    "Mandando tu respuesta…": {},
+    "Mandando…": {},
+    "Mandar": {},
+    "Mandar %lld comentarios": {},
+    "Mandar a %lld": {},
+    "Mandar comentario": {},
+    "Mandar igual": {},
+    "Mandar la misma respuesta a varias sesiones; antes ves a cuáles va": {},
+    "Mandar la respuesta (Enter)": {},
+    "Mandar la respuesta a las marcadas (Enter)": {},
+    "Mandarlos sin esperar a que avise": {},
+    "Mandarme el código": {},
+    "Mandarme otro código": {},
+    "Marcar resuelto": {},
+    "Mientras tanto vale la última rama conocida. Se reintenta solo.": {},
+    "Modelo, esfuerzo y permisos": {},
+    "Modo": {},
+    "Mostrar .mcp.json en el Finder": {},
+    "Mostrar en Finder": {},
+    "Mostrar uso de Claude en su barra": {},
+    "Mover a la derecha": {},
+    "Mover a la izquierda": {},
+    "Mover las sesiones": {},
+    "Mover pestaña a la derecha": {},
+    "Mover pestaña a la izquierda": {},
+    "Más acciones de %@": {},
+    "Más acciones de la sesión": {},
+    "Nada en el historial coincide con «%@»": {},
+    "Ninguna": {},
+    "No cerrar": {},
+    "No ejecuta migraciones; la IA espera a que termine.": {},
+    "No encontré logos en el repo (favicon, apple-touch-icon, ícono de la app…). Podés elegir una imagen.": {},
+    "No encuentro %@": {},
+    "No entiendo el formato de tu notify de Codex: Havebee no lo va a ejecutar": {},
+    "No enviar": {},
+    "No está en esta computadora": {},
+    "No hay MCP globales configurados.": {},
+    "No hay cambios en esta rama.": {},
+    "No hay cambios sin preparar.": {},
+    "No hay ninguna sesión de Claude, Codex o Grok en esta carpeta. Podés copiar los comentarios, o cerrar y guardarlos para después.": {},
+    "No hay otras ramas para agregar.": {},
+    "No hay sesiones para pasar.": {},
+    "No instalado": {},
+    "No pongas claves acá: otros programas de esta Mac pueden ver el pedido": {},
+    "No pude leer composer.json: revisá que sea un JSON válido.": {},
+    "No pude verificar la carpeta y su rama. El borrado está deshabilitado.": {},
+    "No reinicia: se instala cuando cierres Havebee": {},
+    "No se pudieron pasar:": {},
+    "No se pudieron traer:": {},
+    "No se vuelve a ofrecer hasta que reabras Havebee. Archivo › Traer de otro dispositivo… la muestra igual.": {},
+    "No tenés ninguna. Escribí una respuesta y guardala desde acá.": {},
+    "No viajan .env, claves, dependencias ni la base de datos. Si una sesión está trabajando, se corta acá y la retomás en el otro dispositivo.": {},
+    "Nombre": {},
+    "Nombre de esta computadora": {},
+    "Nombre de la rama": {},
+    "Nueva rama": {},
+    "Nueva rama en %@": {},
+    "Nueva rama o worktree": {},
+    "Nueva rama…": {},
+    "Nueva sesión": {},
+    "Nueva sesión (%@ crea una del mismo agente en esta rama)": {},
+    "Nueva sesión con un pedido…": {},
+    "Nueva sesión de %@": {},
+    "Nueva sesión de %@ (no instalado)": {},
+    "Nueva sesión de %@ en esta rama (con la flechita elegís otro agente)": {},
+    "Nueva sesión de…": {},
+    "Nueva sesión en %@": {},
+    "Nueva sesión en esta rama": {},
+    "Nuevo MCP": {},
+    "Nuevo comando": {},
+    "Ocultar": {},
+    "Ocultar comandos": {},
+    "Ocultar comandos: %@": {},
+    "Ocultar en esta computadora": {},
+    "Opciones": {},
+    "Origen": {},
+    "Otro:": {},
+    "Otro…": {},
+    "Panel derecho": {},
+    "Panel izquierdo": {},
+    "Para": {},
+    "Para comentarle algo a la IA, tocá el número de una línea o arrastrá sobre varias.": {},
+    "Para confirmar, escribí exactamente: %@": {},
+    "Para permitirlo, primero recorrelo entero.": {},
+    "Para seguir, escribí el **grupo %lld** del kit que guardaste:": {},
+    "Para ⌘clic en la terminal y «Abrir en el editor». Los proyectos de Android se abren en Android Studio y los de Xcode en Xcode.": {},
+    "Pasar %lld sesiones": {},
+    "Pasar 1 sesión": {},
+    "Pedido": {},
+    "Pedir opinión": {},
+    "Pedir otro código": {},
+    "Pedir segunda opinión a %@…": {},
+    "Permisos": {},
+    "Permitir una vez": {},
+    "Permitir una vez: %@": {},
+    "Personalizar": {},
+    "Personalizar color e ícono de %@": {},
+    "Personalizar proyecto": {},
+    "Personalizar…": {},
+    "Podés cerrar esta ventana, pero no apagues ni duermas esta Mac hasta que termine.": {},
+    "Poner primera": {},
+    "Por %@": {},
+    "Preparando…": {},
+    "Preparar al crear": {},
+    "Primera sesión": {},
+    "Primero corregí el error de .mcp.json": {},
+    "Primero las que tienen el contexto más lleno": {},
+    "Primero recorré el pedido entero, hasta el final": {},
+    "Privacidad": {},
+    "Proyecto actual: %@": {},
+    "Proyecto anterior": {},
+    "Proyecto siguiente": {},
+    "Proyectos y ajustes": {},
+    "Proyectos, sesiones e historial": {},
+    "Publicar rama": {},
+    "Que parpadee": {},
+    "Quedarte con la versión de HEAD (--ours)": {},
+    "Quedarte con la versión de la rama de destino (en un rebase, «ours»)": {},
+    "Quedarte con la versión que se está trayendo (--theirs)": {},
+    "Quedarte con tu versión (en un rebase, «theirs»)": {},
+    "Quedó un texto sin mandar.": {},
+    "Quitar": {},
+    "Quitar de Havebee": {},
+    "Quitar proyecto…": {},
+    "Qué hay que cambiar o explicar": {},
+    "Qué mostrar": {},
+    "Qué querés que haga. Si lo dejás vacío, te espera.": {},
+    "Qué se guarda desde esta computadora": {},
+    "Rama": {},
+    "Rama %@: las pestañas que siguen": {},
+    "Rama existente": {},
+    "Rama inactiva": {},
+    "Reanudar": {},
+    "Reanudar conversación": {},
+    "Rechazar": {},
+    "Rechazar: %@": {},
+    "Reiniciar": {},
+    "Reiniciar %@": {},
+    "Reiniciar (retoma la conversación)": {},
+    "Reiniciar la terminal": {},
+    "Reintentar": {},
+    "Remotas": {},
+    "Renombrar": {},
+    "Renombrar…": {},
+    "Responder a varias": {},
+    "Respuestas guardadas": {},
+    "Restaurar": {},
+    "Resumen": {},
+    "Resumen de %@": {},
+    "Resumen del proyecto: ramas, comandos y MCP": {},
+    "Retomar": {},
+    "Retomar acá igual": {},
+    "Retomar las %lld": {},
+    "Revisando cambios y commits…": {},
+    "Revisá tu mail": {},
+    "Sacar": {},
+    "Sacarla de la lista": {},
+    "Salir de la cuenta": {},
+    "Salir de la cuenta en esta computadora": {},
+    "Se agotó el tiempo al consultar tu cuenta. Podés reintentar en este mismo chat.": {},
+    "Se cambia en Ajustes › Privacidad.": {},
+    "Se clona en %@": {},
+    "Se configuran con cada agente (por ejemplo `claude mcp add` o `codex mcp add`). Havebee solo los muestra.": {},
+    "Se guarda cifrado: solo lo ven tus computadoras.": {},
+    "Se guarda en .mcp.json del repo. Claude lo lee directo; Havebee se lo pasa a Codex y Gemini al abrir cada sesión.": {},
+    "Se instala cuando cierres Havebee": {},
+    "Se instala reiniciando la app: tarda unos segundos.": {},
+    "Se instalan al cerrar Havebee, sin cortar lo que esté corriendo.": {},
+    "Se reinicia sola": {},
+    "Seguir": {},
+    "Seguir acá": {},
+    "Seguir en otro dispositivo…": {},
+    "Seguir igual": {},
+    "Servidor de desarrollo": {},
+    "Sesiones": {},
+    "Sesiones abiertas": {},
+    "Sesión": {},
+    "Sesión anterior": {},
+    "Sesión siguiente": {},
+    "Si dejás esta opción apagada, la rama queda disponible para crear otro worktree. La rama remota se conserva.": {},
+    "Si en esta Mac tenés cambios sin commitear en esas carpetas, quedan guardados en un git stash. Lo que se clona no trae .env, dependencias ni base de datos.": {},
+    "Si no hacés nada, se instala cuando cierres Havebee.": {},
+    "Si perdés todas tus computadoras, con este código recuperás la cuenta. Solo lo tenés vos: si lo perdés, nadie puede recuperar tus datos.": {},
+    "Si tardó más de 10 segundos y no la estabas mirando, dice qué terminó y cuánto tardó.": {},
+    "Si todavía no la trajiste en el otro dispositivo, deja de ofrecerse allá. Si ya la trajiste, quedan dos copias que siguen por separado.": {},
+    "Sigue donde quedó y gasta de tu límite.": {},
+    "Siguen en «%@». No te vuelvo a preguntar por este cambio.": {},
+    "Siguiente que te espera": {},
+    "Sin cambios": {},
+    "Sin checkout": {},
+    "Sin checkout: los cambios se ven al abrirla.": {},
+    "Sin datos de uso recientes": {},
+    "Sin información de git para esta rama.": {},
+    "Sin resultados": {},
+    "Sin resultados para «%@»": {},
+    "Sin usar todavía": {},
+    "Sitio propio en Herd, mismo PHP, Composer, storage y assets. MCP para esta rama.": {},
+    "Solo este pedido. El próximo te lo vuelve a preguntar.": {},
+    "Solo para la rueda del mouse: el trackpad y los programas que usan el mouse no cambian.": {},
+    "Solo quitar de Havebee": {},
+    "Solo respuestas finales": {},
+    "Soltá acá las carpetas de tus repos": {},
+    "Sonido en los avisos": {},
+    "Subir": {},
+    "Suena con cada aviso.": {},
+    "Sugeridos (%lld)": {},
+    "Sugeridos:": {},
+    "Suma lo que está en el campo a esta lista": {},
+    "Sumar la computadora": {},
+    "Sumarlo a los que vas a mandar (⌘↩)": {},
+    "Tamaño": {},
+    "Tamaño real": {},
+    "Te damos la bienvenida a Havebee": {},
+    "Te mandé otro": {},
+    "Te mandé un código de 6 cifras a ": {},
+    "Tecla ⌥ Option": {},
+    "Tema de la terminal": {},
+    "Tenés %lld comentarios sin mandar.": {},
+    "Tenés un comentario sin mandar.": {},
+    "Terminal": {},
+    "Terminales": {},
+    "Terminales y agentes sueltos, fuera de cualquier repo. Arrancan en %@.": {},
+    "Terminar rama %@…": {},
+    "Tipo": {},
+    "Todas": {},
+    "Todavía no abriste ninguna sesión.": {},
+    "Todavía no contestó lo último que le pediste.": {},
+    "Todavía no hay commits.": {},
+    "Todavía sin respuestas.": {},
+    "Todo": {},
+    "Todo al día · %@": {},
+    "Todo listo para los agentes.": {},
+    "Todo lo que se habló en esta sesión, también lo anterior a cada /clear (%@)": {},
+    "Trabajando hace %@": {},
+    "Traer %lld sesiones": {},
+    "Traer 1 sesión": {},
+    "Traer cambios": {},
+    "Traer de otro dispositivo…": {},
+    "Traer, publicar y crear el %@ de «%@»": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Traer, publicar y crear el %1$@ de «%2$@»"
+          }
+        }
+      }
+    },
+    "Trayendo la sesión…": {},
+    "Trayendo las ramas remotas…": {},
+    "Tu cuenta de Havebee": {},
+    "Tu kit de recuperación": {},
+    "Tus datos": {},
+    "Tus pedidos": {},
+    "Tus sesiones de Claude Code, Codex, Gemini, Grok y la terminal, ordenadas por proyecto y rama.": {},
+    "URL": {},
+    "Un comentario sin mandar": {},
+    "Un commit sin pushear": {},
+    "Un commit sin traer": {},
+    "Una computadora nueva quiere entrar · %@": {},
+    "Una vez por día. También desde el menú Havebee → «Buscar actualizaciones…».": {},
+    "Usa «%@» sobre el color del proyecto.": {},
+    "Usar el kit de recuperación": {},
+    "Usar iCloud Drive": {},
+    "Usar la de ellos": {},
+    "Usar la mía": {},
+    "Usar la selección para buscar": {},
+    "Usar o guardar una respuesta que escribís seguido": {},
+    "Usar otro mail": {},
+    "Velocidad de la rueda": {},
+    "Ver": {},
+    "Ver %@, %@. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Ver %1$@, %2$@. %3$@"
+          }
+        }
+      }
+    },
+    "Ver Actions": {},
+    "Ver MRs de la rama": {},
+    "Ver PRs de la rama": {},
+    "Ver al lado": {},
+    "Ver comandos corriendo": {},
+    "Ver comandos: %@": {},
+    "Ver diff": {},
+    "Ver historial": {},
+    "Ver los cambios de la rama": {},
+    "Ver otra al lado": {},
+    "Ver pipelines": {},
+    "Ver salida": {},
+    "Ver todas las IAs disponibles y sus límites de uso": {},
+    "Ver todos los comentarios": {},
+    "Ver «%@» acá (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Ver «%1$@» acá (%2$@)"
+          }
+        }
+      }
+    },
+    "Versión %@ lista": {},
+    "Versión lista": {},
+    "Viaja el historial de Havebee; %@ no puede retomar su conversación en otro dispositivo.": {},
+    "Vista": {},
+    "Volver": {},
+    "Volver a consultar las IAs instaladas y sus datos de uso": {},
+    "Volver a lo último de la terminal": {},
+    "Volver a los resultados (esc)": {},
+    "Volver a plegar la tarjeta": {},
+    "Volver a plegar la tarjeta (Esc). Lo que escribiste no se pierde.": {},
+    "Volver a «%@»": {},
+    "Volver al orden por rama": {},
+    "Vos": {},
+    "Vuelve a las pestañas y retoma la conversación": {},
+    "Worktree": {},
+    "Y %lld más…": {},
+    "Ya lo arreglaste a mano: git add": {},
+    "Ya lo tengo…": {},
+    "archivada %@": {},
+    "corriendo en %@": {},
+    "ej. composer install && npm install": {},
+    "ej. feature/checkout": {},
+    "en %@": {},
+    "git pull --ff-only": {},
+    "https://ejemplo.com/mcp": {},
+    "laravel-boost": {},
+    "npm run dev": {},
+    "php artisan boost:mcp": {},
+    "«%@» no responde: puede estar apagada o sin conexión.": {},
+    "«%@»: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "«%1$@»: %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "«Todo» incluye lo que la IA fue contando mientras trabajaba; «Solo respuestas finales», tu pedido y la respuesta de cada turno.": {},
+    "·": {
+      "shouldTranslate": false
+    },
+    "¿Borrar tu cuenta?": {},
+    "¿Crear un kit nuevo?": {},
+    "¿Hacer checkout de «%@»?": {},
+    "¿Sacar «%@» de la cuenta?": {},
+    "Árbol": {},
+    "Ícono": {},
+    "—": {
+      "shouldTranslate": false
+    },
+    "… %lld más": {},
+    "↑%lld": {
+      "shouldTranslate": false
+    },
+    "↓%lld": {
+      "shouldTranslate": false
+    },
+    "−%lld": {
+      "shouldTranslate": false
+    },
+    "⌃⌘Espacio abre el selector de emojis": {},
+    "⌘↩ para crear": {},
+    "⌘↩ para pedirla": {}
+  },
+  "version": "1.0"
+}

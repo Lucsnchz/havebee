@@ -95,6 +95,10 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { AppRelaunch.openAgainIfRequested() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let restart = AppUpdates.shared.pendingRestart()
@@ -108,6 +112,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
             }
             if reply == .terminateCancel {
                 AppUpdates.shared.restartCancelled()
+                AppRelaunch.cancel()
             } else if restart == .whenCalm, !NSApp.isActive {
                 QuietRelaunch.remember(NSWorkspace.shared.frontmostApplication)
             }
@@ -169,6 +174,33 @@ private final class WindowChromeView: NSView {
 
     private func hideTitleIfCompact(_ window: NSWindow) {
         if compact && window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+    }
+}
+
+/// Cerrar Havebee y volver a abrirla (para cambiar de idioma). Pregunta como cualquier salida.
+@MainActor
+enum AppRelaunch {
+    private(set) static var isRequested = false
+
+    static func request() {
+        isRequested = true
+        NSApp.terminate(nil)
+    }
+
+    static func cancel() { isRequested = false }
+
+    /// Espera a que este proceso termine: dos Havebee a la vez se pisarían los datos.
+    static func command(pid: pid_t, bundle: URL) -> [String] {
+        ["-c", "while /bin/kill -0 \"$0\" 2>/dev/null; do /bin/sleep 0.2; done; exec /usr/bin/open \"$1\"", String(pid), bundle.path]
+    }
+
+    /// Al salir, cuando ya no se puede cancelar.
+    static func openAgainIfRequested(_ bundle: URL = Bundle.main.bundleURL) {
+        guard isRequested, bundle.pathExtension == "app" else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = command(pid: ProcessInfo.processInfo.processIdentifier, bundle: bundle)
+        try? process.run()
     }
 }
 

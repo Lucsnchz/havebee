@@ -1,0 +1,22 @@
+{
+  "sourceLanguage": "es",
+  "strings": {
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A program running in Havebee, like Claude’s voice mode, wants to use the microphone. Havebee never records anything on its own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un programa que corre en Havebee, como la voz de Claude, quiere usar el micrófono. Havebee no graba nada por su cuenta."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

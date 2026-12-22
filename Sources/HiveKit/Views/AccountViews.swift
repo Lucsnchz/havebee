@@ -362,7 +362,7 @@ private struct AccountSyncSections: View {
         let seconds = now.timeIntervalSince(date)
         if seconds < 60 { return "recién" }
         let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "es")
+        formatter.locale = AppLanguage.locale
         return formatter.localizedString(for: date, relativeTo: now)
     }
 }
