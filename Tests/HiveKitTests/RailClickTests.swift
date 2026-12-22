@@ -63,14 +63,14 @@ struct RailClickTests {
         for (index, project) in store.repoProjects.enumerated() {
             store.select(.session(sessions[index]))
             try await Task.sleep(nanoseconds: 300_000_000)
-            colors[project.name] = try #require(tabBarColor(host))
+            let color: [Double] = try #require(tabBarColor(host))
+            colors[project.name] = color
         }
 
         // Los agentes trabajan mientras tanto: avisos y salida en las terminales.
-        var running = true
         let activity = Task { @MainActor in
             var n = 0
-            while running {
+            while !Task.isCancelled {
                 n += 1
                 for id in sessions {
                     store.handle([HiveEvent(sessionId: id, source: "claude", name: n % 4 == 0 ? "Stop" : "PreToolUse",
@@ -88,7 +88,7 @@ struct RailClickTests {
             #expect(store.currentProjectId.flatMap { store.project($0)?.name } == rail[index].name)
             #expect(nearest(try #require(tabBarColor(host)), colors) == rail[index].name)
         }
-        running = false
+        activity.cancel()
         _ = await activity.value
 
         // Tocar otra vez lo que ya está elegido no cambia la selección, pero redibuja.
