@@ -83,8 +83,8 @@ public struct HandoffImporter: Sendable {
             }
         }
         // Una carpeta que no es un proyecto de Havebee solo se usa (o se crea) dentro de tu carpeta personal.
-        guard Handoff.isInside(mapped, home: home) else {
-            throw HandoffError("«\(item.project.name)» iría en \(mapped), fuera de tu carpeta personal. Agregá el proyecto a Havebee y volvé a intentar.")
+        guard Handoff.isProjectFolder(mapped, home: home) else {
+            throw HandoffError("«\(item.project.name)» iría en \(mapped), que no es un lugar para proyectos. Agregá el proyecto a Havebee y volvé a intentar.")
         }
         guard FileManager.default.fileExists(atPath: mapped) else {
             return .clone(url: item.project.remotes.first, path: mapped)
@@ -291,14 +291,18 @@ public struct HandoffImporter: Sendable {
         let targetParent = (repo as NSString).deletingLastPathComponent
         let source = item.branch.worktreePath ?? ""
         let sibling = (source as NSString).deletingLastPathComponent == sourceParent
+        // Si no es un lugar para un worktree, va donde Havebee pone los suyos.
         let path = source.hasPrefix(sourceParent + "/") ? Handoff.mapPath(source, fromHome: sourceParent, toHome: targetParent) : nil
+        let safe = path.flatMap { path in
+            Handoff.isProjectFolder(path, home: home) || (path.hasPrefix(targetParent + "/") && Handoff.isProjectFolder(path, home: targetParent)) ? path : nil
+        }
         var project = placement.project ?? Project(name: item.project.name, path: repo)
         project.branches.removeAll { $0.name == name }
         let options = placement.worktree
         let request = NewBranchRequest(projectId: project.id, name: name, isNew: false, mode: .worktree,
                                        location: sibling ? .sibling : .nested, copyIgnored: options.copyIgnored,
                                        automaticLaravelSetup: options.automaticLaravelSetup, herd: options.herd,
-                                       ownDatabase: options.ownDatabase, path: path)
+                                       ownDatabase: options.ownDatabase, path: safe)
         switch BranchPlanner.prepareDetailed(request, project: project, git: git) {
         case .success(let prepared): return prepared
         case .failure(let error): throw HandoffError(error.errorDescription ?? "No pude crear el worktree de «\(name)».")

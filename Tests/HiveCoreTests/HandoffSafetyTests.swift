@@ -71,6 +71,43 @@ struct HandoffSafetyTests {
         #expect(!Handoff.isInside("Herd/x", home: "/Users/ana"))
     }
 
+    @Test("Un proyecto de otra computadora va en una carpeta de proyectos, no donde un archivo cambia otro programa")
+    func projectFolder() {
+        let home = "/Users/ana"
+        for path in ["Herd/tienda", "Herd/tienda.worktrees/pago", "Documents/x.y/z", "Herd/tienda/.claude/worktrees/pago"] {
+            #expect(Handoff.isProjectFolder("\(home)/\(path)", home: home), "\(path)")
+        }
+        for path in [".ssh", ".config/git", ".claude/skills/x", ".claude/worktrees/x", "Library/LaunchAgents", "library/x", "LIBRARY/x",
+                     "Herd/tienda/.git/hooks", "Herd/tienda/.claude/skills", "Herd/tienda/.claude/worktrees", "Herd/../.ssh"] {
+            #expect(!Handoff.isProjectFolder("\(home)/\(path)", home: home), "\(path)")
+        }
+        #expect(!Handoff.isProjectFolder("/tmp/x", home: home))
+    }
+
+    @Test("Cada archivo de una conversación va solo donde su agente guarda esa conversación")
+    func conversationPlaces() {
+        let session = UUID(), id = "0199a1b2-c3d4-7000-8000-abcdefabcdef"
+        func ok(_ path: String, _ place: HandoffFile.Place, id: String? = id) -> Bool {
+            Handoff.belongs(path, to: place, session: session, conversation: id)
+        }
+        #expect(ok("\(id).jsonl", .claude))
+        #expect(ok("\(id)/subagents/agent-1.jsonl", .claude))
+        #expect(ok("sessions/2026/12/22/rollout-2026-12-22T10-00-00-\(id).jsonl", .codex))
+        #expect(ok("archived_sessions/rollout-2026-12-22T10-00-00-\(id).jsonl", .codex))
+        #expect(ok("sessions/%2FUsers%2Fana/\(id)/chat.json", .grok))
+        #expect(ok("sessions/%2FUsers%2Fana/\(id).json", .grok))
+        for name in [".jsonl", ".md", ".full.jsonl", ".segments.json"] { #expect(ok(session.uuidString + name, .history)) }
+
+        for (path, place) in [("config.toml", HandoffFile.Place.codex), ("sessions/config.toml", .codex), ("hooks.json", .codex),
+                              ("sessions/rollout-otra.jsonl", .codex), ("prompts/rollout-x-\(id).jsonl", .codex),
+                              ("hooks/otro.json", .grok), ("\(id)/x.json", .grok), ("sessions/otra/chat.json", .grok),
+                              ("otra.jsonl", .claude), ("settings.json", .claude), ("\(id).md", .claude),
+                              ("\(UUID().uuidString).jsonl", .history), ("\(session.uuidString)/x.jsonl", .history), ("otro.json", .history)] {
+            #expect(!ok(path, place), "\(place.rawValue)/\(path)")
+        }
+        #expect(!ok("\(id).jsonl", .claude, id: nil), "sin conversación no hay archivos del agente")
+    }
+
     @Test("Un enlace simbólico adentro que apunta afuera no deja salir")
     func symlinkEscape() throws {
         let dir = TempDir("hive-safety")
@@ -102,7 +139,7 @@ struct HandoffSafetyTests {
         return (package, try #require(package.manifest.items.first))
     }
 
-    @Test("Un paquete con rutas que se salen, un id raro o un remoto con opciones no se instala", arguments: 0..<6)
+    @Test("Un paquete con rutas que se salen, un id raro o un remoto con opciones no se instala", arguments: 0..<8)
     func tamperedItem(variant: Int) throws {
         let world = HandoffWorld()
         let (package, original) = try package(world)
@@ -113,6 +150,8 @@ struct HandoffSafetyTests {
         case 1: item.files[0].path = escaped
         case 2: item.files[0].stored = "../../../../manifest.json"
         case 3: item.session.agentSessionId = "--dangerously-skip-permissions"
+        case 5: item.files[0].place = .codex; item.files[0].path = "config.toml"
+        case 6: item.files[0].place = .grok; item.files[0].path = "hooks/otro.json"
         case 4: item.project.remotes = ["--upload-pack=touch \(escaped)"]
         default: item.code = HandoffCode(branch: "main", head: "", snapshot: nil, tree: "", upstream: nil,
                                          bundle: "../../../../etc/passwd", bundleSize: nil, changedFiles: 0, unpushedCommits: 0)

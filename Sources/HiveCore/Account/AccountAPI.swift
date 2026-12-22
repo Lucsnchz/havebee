@@ -75,6 +75,7 @@ public enum AccountAPIError: Error, Equatable, Sendable {
             switch code {
             case "invalid_code": "El código no es válido o venció. Pedí uno nuevo."
             case "wrong_proof": "Esa no es la clave de esta cuenta."
+            case "kit_revoked": "Ese kit se anuló al sacar una computadora de la cuenta. Usá el más nuevo, o aprobá esta desde otra."
             case "too_many": "Demasiados intentos. Esperá un rato y probá de nuevo."
             case "quota_exceeded": "Tu cuenta llegó a su límite de espacio."
             case "too_many_objects": "Tu cuenta llegó a su límite de cosas guardadas."
@@ -107,9 +108,11 @@ public struct AccountInfo: Decodable, Equatable, Sendable {
     public let quotaBytes: Int64
     public let deletionDueAt: Date?
     public let createdAt: Date
+    /// El kit se anuló al sacar una computadora y todavía no se hizo otro. Nil: un servidor de antes.
+    public let kitRevoked: Bool?
 
     public init(id: UUID, email: String, hasKey: Bool, approved: Bool, usageBytes: Int64, quotaBytes: Int64,
-                deletionDueAt: Date?, createdAt: Date) {
+                deletionDueAt: Date?, createdAt: Date, kitRevoked: Bool? = nil) {
         self.id = id
         self.email = email
         self.hasKey = hasKey
@@ -118,6 +121,7 @@ public struct AccountInfo: Decodable, Equatable, Sendable {
         self.quotaBytes = quotaBytes
         self.deletionDueAt = deletionDueAt
         self.createdAt = createdAt
+        self.kitRevoked = kitRevoked
     }
 }
 

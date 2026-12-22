@@ -186,7 +186,9 @@ public enum ProjectSync {
             if localBranches[key] == nil, mode == .worktree, let folder = values[prefix + "worktree"]?.string {
                 let path = absolute(folder, home: home)
                 branch.worktreePath = path
-                branch.absent = exists(path) ? nil : true
+                // Una ruta con `..` no la escribió Havebee: no se usa, como una carpeta que acá no está.
+                let plain = path.hasPrefix("/") && !path.split(separator: "/").contains { $0 == "." || $0 == ".." }
+                branch.absent = plain && exists(path) ? nil : true
             }
             let mine = sorted(sessionIds.filter { values["session/\($0)/branch"]?.string == key }, "session")
             var sessions = mine.compactMap { session(key: $0, values: values, local: localSessions[$0], device: device) }

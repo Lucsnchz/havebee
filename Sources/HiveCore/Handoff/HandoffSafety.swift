@@ -37,6 +37,43 @@ extension Handoff {
         return !root.isEmpty && path.hasPrefix(root + "/")
     }
 
+    /// Una carpeta donde Havebee puede crear un proyecto o un worktree que pidió otra computadora: en tu carpeta
+    /// personal, y no en una donde un archivo cambia cómo se comporta otro programa (`~/.ssh`, `~/.config/git`,
+    /// `~/Library/LaunchAgents`, `.git`). De las ocultas, solo donde Claude pone sus worktrees.
+    public static func isProjectFolder(_ path: String, home: String) -> Bool {
+        guard isInside(path, home: home) else { return false }
+        let root = home.hasSuffix("/") ? String(home.dropLast()) : home
+        var parts = path.dropFirst(root.count + 1).split(separator: "/").map { $0.lowercased() }
+        guard let first = parts.first, first != "library" else { return false }
+        if let claude = parts.firstIndex(of: ".claude"), claude > 0, parts.count > claude + 2, parts[claude + 1] == "worktrees" {
+            parts.remove(at: claude)
+        }
+        return !parts.contains { $0.hasPrefix(".") }
+    }
+
+    /// Si un archivo de conversación va donde su agente guarda esa conversación, y no en otro lado de su carpeta: en
+    /// `~/.codex` también está su configuración, y un `config.toml` ajeno corre programas.
+    public static func belongs(_ path: String, to place: HandoffFile.Place, session: UUID, conversation: String?) -> Bool {
+        guard isSafeRelativePath(path) else { return false }
+        let parts = path.split(separator: "/").map(String.init)
+        guard let first = parts.first, let last = parts.last else { return false }
+        if place == .history {
+            return parts.count == 1 && [".jsonl", ".md", ".full.jsonl", ".segments.json"].contains { last == session.uuidString + $0 }
+        }
+        guard let id = conversation?.lowercased(), !id.isEmpty else { return false }
+        switch place {
+        case .claude:
+            return parts.count == 1 ? last.lowercased() == id + ".jsonl" : first.lowercased() == id
+        case .codex:
+            return ["sessions", "archived_sessions"].contains(first) && last.hasPrefix("rollout-") && last.lowercased().hasSuffix("-\(id).jsonl")
+        case .grok:
+            // La carpeta de la conversación, o su archivo: `sessions/<proyecto>/<id>…`.
+            return first == "sessions" && parts.dropFirst().contains { $0.lowercased() == id || $0.lowercased().hasPrefix(id + ".") }
+        case .history:
+            return false
+        }
+    }
+
     /// `base` + `path`, solo si queda adentro también con los enlaces simbólicos resueltos.
     public static func inside(_ base: URL, _ path: String) throws -> URL {
         guard isSafeRelativePath(path) else { throw HandoffError("El paquete trae una ruta que no es válida: \(path.prefix(200))") }
@@ -54,7 +91,8 @@ extension Handoff {
         if let id = item.session.agentSessionId, !isSafeIdentifier(id) {
             throw HandoffError("El paquete trae un id de conversación que no es válido.")
         }
-        for file in item.files where !isSafeRelativePath(file.path) || !isSafeRelativePath(file.stored) {
+        for file in item.files where !isSafeRelativePath(file.stored)
+            || !belongs(file.path, to: file.place, session: item.session.id, conversation: item.session.agentSessionId) {
             throw HandoffError("El paquete trae una ruta que no es válida: \(file.path.prefix(200))")
         }
         if let bundle = item.code?.bundle, !isSafeRelativePath(bundle) {
