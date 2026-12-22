@@ -44,6 +44,17 @@ struct AgentSignalTests {
         #expect(rejected.status == .waiting && rejected.notification == nil)
     }
 
+    @Test("Un error es «Se cortó», con qué hacer; si la cortaste vos, no hay nada que avisar")
+    func failed() {
+        for status in [SessionStatus.working, .attention, .waiting] {
+            let outcome = codex(.error, status: status)
+            #expect(outcome.status == .failed)
+            #expect(outcome.notification == "Un error frenó el turno: fijate qué dice la terminal y reintentá")
+        }
+        #expect(codex(.error, message: "stream\ndisconnected").notification == "Un error frenó el turno: stream disconnected")
+        #expect(codex(.error, status: .waiting, interrupted: true) == AgentEventOutcome())
+    }
+
     @Test("Solo vale la de Codex en una sesión de Codex: a los demás los siguen sus hooks")
     func onlyCodex() {
         for state in AgentSignal.State.allCases {

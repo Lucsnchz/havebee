@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lo que el programa de la terminal dice de sí mismo con la señal OSC 7501. Es la única forma en que
-/// Codex avisa que pide permiso (su `notify` solo cuenta los turnos terminados, y mientras espera hace
+/// Codex avisa que pide permiso o que se cortó (su `notify` solo cuenta los turnos terminados, y mientras espera hace
 /// parpadear el título, así que tampoco queda en silencio). Claude y Grok avisan con sus hooks.
 public struct AgentSignal: Equatable, Sendable {
     public enum State: Sendable, CaseIterable { case idle, working, done, blocked, error }
@@ -34,7 +34,8 @@ public struct AgentSignal: Equatable, Sendable {
 extension AgentEventInterpreter {
     /// Qué cambia en una sesión de `agent` con esa señal. Solo se le hace caso a Codex en una sesión de
     /// Codex: a Claude y Grok los siguen sus hooks, y la señal repetiría o pisaría lo que ya dijeron.
-    /// - Parameter interrupted: la cortaste con Esc o Ctrl+C; un «trabajando» atrasado no la reanima.
+    /// - Parameter interrupted: la cortaste con Esc o Ctrl+C; un «trabajando» o un error atrasados no
+    ///   cambian nada: ya te toca a vos.
     public static func interpret(_ signal: AgentSignal, agent: SessionKind, status: SessionStatus,
                                  interrupted: Bool = false) -> AgentEventOutcome {
         var outcome = AgentEventOutcome()
@@ -57,7 +58,11 @@ extension AgentEventInterpreter {
             // Rechazaste el pedido y el turno quedó ahí.
             if status == .attention { outcome.status = .waiting }
         case .error:
-            break
+            // No manda `notify`: sin esto quedaba «Trabajando» hasta que la regla del silencio decía
+            // «Espera tu respuesta.», como si hubiera terminado bien.
+            guard !interrupted else { break }
+            outcome.status = .failed
+            outcome.notification = signal.message.map { "Un error frenó el turno: \($0)" } ?? stopFailureText("unknown")
         }
         return outcome
     }

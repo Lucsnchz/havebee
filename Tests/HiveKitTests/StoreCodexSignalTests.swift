@@ -86,6 +86,37 @@ struct StoreCodexSignalTests {
         #expect(try w.current(session).pendingWork == nil)
     }
 
+    @Test("Codex se corta por un error: «Se cortó» y un aviso para responder, no «Espera tu respuesta»")
+    func failed() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        #expect(try w.current(session).pendingWork != nil)
+        terminal.receiveSignal("state=working:app=codex")
+        terminal.receiveSignal("state=error:app=codex")
+        #expect(await waitUntil { rt.status == .failed })
+        #expect(rt.notice == "Un error frenó el turno: fijate qué dice la terminal y reintentá")
+        #expect(try w.activity == Activity(failed: 1))
+        // No se retoma sola al reabrir: volvería a fallar sin que la veas.
+        #expect(try w.current(session).pendingWork == nil)
+
+        // Codex borra el error de su barra al escribir; acá sigue hasta que mandes algo. Y el silencio no avisa otra vez.
+        terminal.receiveSignal("state=idle:app=codex")
+        terminal.receive(Array("\u{1B}]0;después\u{7}".utf8)[...])
+        #expect(await waitUntil { rt.title == "después" })
+        w.world.advance(600)
+        w.store.tick()
+        #expect(rt.status == .failed)
+        #expect(w.world.notifier.posts.count == 1)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(post.subtitle.hasSuffix(" · Se cortó") && post.kind == .turn)
+
+        w.store.userInput(session.id, Array("probá de nuevo\r".utf8)[...])
+        #expect(rt.status == .working && rt.notice == nil)
+        #expect(try w.current(session).pendingWork != nil)
+    }
+
     @Test("En Claude la misma señal no cambia nada: mandan sus hooks")
     func claudeIgnoresSignal() async throws {
         let w = AgentNoticeWorld()
