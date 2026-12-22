@@ -22,6 +22,40 @@ public protocol AppUpdating: AnyObject {
     func installAndRelaunch()
 }
 
+/// La versión que el updater bajó sola y retiene para que elijas cuándo reiniciar. Si no hacés nada, se
+/// instala igual al cerrar la app.
+@MainActor
+public final class ReadyUpdate {
+    public private(set) var version: String?
+    /// Se puede llamar más de una vez, si la salida se cancela.
+    private var installer: (() -> Void)?
+    private var onChange: (@MainActor (String?) -> Void)?
+
+    public init() {}
+
+    /// Avisa cada vez que cambia, y enseguida si ya hay una.
+    public func observe(_ change: @escaping @MainActor (String?) -> Void) {
+        onChange = change
+        if let version { change(version) }
+    }
+
+    public func hold(_ version: String, install: @escaping () -> Void) {
+        self.version = version
+        installer = install
+        onChange?(version)
+    }
+
+    /// La instalación que esperaba se cayó: ya no hay nada listo y se puede volver a buscar.
+    public func drop() {
+        guard version != nil else { return }
+        version = nil
+        installer = nil
+        onChange?(nil)
+    }
+
+    public func install() { installer?() }
+}
+
 /// Un reinicio para actualizar que ya se pidió.
 public enum UpdateRestart: Equatable, Sendable {
     /// Lo pediste viendo qué se corta: no se pregunta otra vez.

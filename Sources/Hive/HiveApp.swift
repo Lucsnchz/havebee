@@ -61,36 +61,22 @@ final class SparkleUpdater: AppUpdating {
         }
     }
 
-    func observeReady(_ change: @escaping @MainActor (String?) -> Void) {
-        ready.onChange = change
-        if let version = ready.version { change(version) }
-    }
+    func observeReady(_ change: @escaping @MainActor @Sendable (String?) -> Void) { ready.update.observe(change) }
 
-    func installAndRelaunch() { ready.install?() }
+    func installAndRelaunch() { ready.update.install() }
 }
 
-/// Se queda con la versión que Sparkle bajó sola, para poder elegir cuándo reiniciar. Igual se instala al
-/// cerrar la app. Mientras la retiene, Sparkle no busca otra (`canCheckForUpdates` da false).
+/// Le pasa a `ReadyUpdate` la versión que Sparkle bajó sola. Mientras se retiene, Sparkle no busca otra
+/// (`canCheckForUpdates` da false).
 @MainActor
 private final class ReadyUpdateDelegate: NSObject, SPUUpdaterDelegate {
-    private(set) var version: String?
-    /// Se puede llamar más de una vez, si la salida se cancela.
-    private(set) var install: (() -> Void)?
-    var onChange: (@MainActor (String?) -> Void)?
+    let update = ReadyUpdate()
 
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
-        install = immediateInstallHandler
-        version = item.displayVersionString
-        onChange?(version)
+        update.hold(item.displayVersionString, install: immediateInstallHandler)
         return true
     }
 
-    /// La instalación que esperaba se cayó: ya no hay nada listo y se puede volver a buscar.
-    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
-        guard version != nil else { return }
-        install = nil
-        version = nil
-        onChange?(nil)
-    }
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) { update.drop() }
 }

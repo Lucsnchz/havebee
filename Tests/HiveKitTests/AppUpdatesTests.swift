@@ -22,6 +22,20 @@ private final class FakeUpdater: AppUpdating {
     func installAndRelaunch() { installs += 1 }
 }
 
+/// Como el de verdad, pero sin Sparkle: la versión lista la lleva `ReadyUpdate`.
+@MainActor
+private final class HoldingUpdater: AppUpdating {
+    let ready = ReadyUpdate()
+    var canCheckForUpdates = false
+    var automaticallyChecksForUpdates = true
+    var automaticallyDownloadsUpdates = true
+
+    func checkForUpdates() {}
+    func observeCanCheck(_ change: @escaping @MainActor (Bool) -> Void) {}
+    func observeReady(_ change: @escaping @MainActor (String?) -> Void) { ready.observe(change) }
+    func installAndRelaunch() { ready.install() }
+}
+
 @MainActor
 @Suite("Actualizaciones")
 struct AppUpdatesTests {
@@ -79,6 +93,34 @@ struct AppUpdatesTests {
         updates.restartWhenCalm { false }
         fake.onReady?(nil)
         #expect(updates.readyVersion == nil && !updates.waitsForCalm)
+    }
+
+    @Test("La versión que Sparkle retiene: se avisa llegue antes o después de conectar, se instala más de una vez y se suelta si se cae")
+    func holding() {
+        let updater = HoldingUpdater(), updates = AppUpdates()
+        var installs: [String] = []
+        // Terminó de bajar antes de que la app se conectara.
+        updater.ready.hold("0.2.0") { installs.append("0.2.0") }
+        updates.connect(updater)
+        #expect(updates.readyVersion == "0.2.0")
+        // La salida se canceló y se vuelve a pedir: el mismo bloque sirve.
+        updates.restartNow()
+        updates.restartCancelled()
+        updates.restartNow()
+        #expect(installs == ["0.2.0", "0.2.0"])
+
+        // La instalación se cayó: no queda nada para instalar, aunque se pida.
+        updater.ready.drop()
+        #expect(updates.readyVersion == nil && updates.pendingRestart() == nil)
+        updates.restartNow()
+        updater.ready.install()
+        #expect(installs.count == 2)
+        // Una búsqueda que falla sin nada retenido no cambia nada, y la próxima versión se avisa.
+        updater.ready.drop()
+        updater.ready.hold("0.2.1") { installs.append("0.2.1") }
+        #expect(updates.readyVersion == "0.2.1")
+        updates.restartNow()
+        #expect(installs.last == "0.2.1")
     }
 
     @Test("«Instalar y reiniciar» del menú pregunta antes de avisarle al instalador: cancelar no deja nada pedido")
