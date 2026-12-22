@@ -5,6 +5,9 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(AppStore.self) private var store
     @State private var dropTargeted = false
+    /// El árbol se arma plegado y se despliega al aparecer. Si se arma desplegado por segunda vez (al volver de la vista
+    /// compacta), en macOS 27 queda una fila repetida y al elegir una sesión AppKit cierra la app.
+    @State private var built = false
 
     var body: some View {
         // El mismo orden que el riel y que ⌃⌘1…⌃⌘9: fijados, activos de hoy, apagados y «Terminales».
@@ -39,6 +42,7 @@ struct SidebarView: View {
             AwayProjectsSection()
         }
         .listStyle(.sidebar)
+        .onAppear { built = true }
         // ⏎ en una sesión: pasar a escribirle (las flechas solo la muestran, sin sacarle el foco al sidebar).
         .onKeyPress(.return) {
             guard case .session(let id)? = store.selection else { return .ignored }
@@ -92,13 +96,13 @@ struct SidebarView: View {
 
     private func projectRows(_ items: [ProjectOrdering.Item], group: ProjectOrdering.Group) -> some View {
         ForEach(items) { item in
-            ProjectNode(project: item.project, isActive: item.isActive)
+            ProjectNode(project: item.project, isActive: item.isActive, built: built)
         }
         .onMove { store.moveProjects(in: group, from: $0, to: $1) }
     }
 
     private func expansion(_ id: UUID) -> Binding<Bool> {
-        Binding(get: { store.isExpanded(id) }, set: { store.setExpanded(id, $0) })
+        Binding(get: { built && store.isExpanded(id) }, set: { store.setExpanded(id, $0) })
     }
 
     private static func isFolder(_ url: URL) -> Bool {
@@ -114,6 +118,7 @@ private struct ProjectNode: View {
     @Environment(AppStore.self) private var store
     let project: Project
     let isActive: Bool
+    let built: Bool
 
     var body: some View {
         DisclosureGroup(isExpanded: expansion(project.id)) {
@@ -140,7 +145,7 @@ private struct ProjectNode: View {
     }
 
     private func expansion(_ id: UUID) -> Binding<Bool> {
-        Binding(get: { store.isExpanded(id) }, set: { store.setExpanded(id, $0) })
+        Binding(get: { built && store.isExpanded(id) }, set: { store.setExpanded(id, $0) })
     }
 }
 

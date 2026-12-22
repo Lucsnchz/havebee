@@ -159,4 +159,27 @@ struct DisenoViewTests {
         // Menos que el 4,5 de los colores (`ContrastTests`): los trazos finos salen suavizados.
         #expect(colors.map { HiveContrast.ratio($0, on: background) }.max()! >= 3)
     }
+
+    @Test("Al volver de la vista compacta, el árbol no repite filas y elegir una sesión no cierra la app")
+    func backToTree() async throws {
+        let daily = try DailyWorld()
+        let tienda = try #require(daily.store.project(daily.id("tienda")))
+        for id in [tienda.id] + tienda.branches.map(\.id) { daily.store.setExpanded(id, true) }
+        let bench = try await WindowBench(daily, layout: .tree)
+        func table(in view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(table).first }
+        for _ in 0..<2 {
+            bench.defaults.set("compact", forKey: "layout")
+            try await bench.pause(300)
+            bench.defaults.set("tree", forKey: "layout")
+            try await bench.pause(500)
+            let list = try #require(table(in: bench.host))
+            #expect(list.numberOfRows == 16 && list.subviews.count { $0 is NSTableRowView } == 16)
+            for name in [DailyWorld.idle, DailyWorld.working] {
+                daily.store.select(.session(daily.id(name)))
+                try await bench.pause(150)
+            }
+        }
+        #expect(daily.store.selection == .session(daily.id(DailyWorld.working)))
+        try bench.snapshot("diseno-13-vuelta-al-arbol")
+    }
 }
