@@ -8,6 +8,8 @@ public struct PromptDraft: Equatable, Sendable {
     /// abre el menú de archivos o de comandos de Codex.
     private var shape: [UInt8] = []
     private var inPaste = false
+    /// Abriste la charla entera (⌃T en Codex, ⌃O en Claude): ahí hay letras que la recorren o la cierran.
+    private var isReading = false
 
     private static let letter = UInt8(ascii: "x"), space = UInt8(ascii: " "), newline = UInt8(ascii: "\n"), menu = UInt8(ascii: "@")
 
@@ -21,7 +23,13 @@ public struct PromptDraft: Equatable, Sendable {
 
     /// `tabSends`: Tab manda lo escrito o, si está trabajando, lo deja en cola (Codex).
     public mutating func type(_ bytes: ArraySlice<UInt8>, tabSends: Bool = false) {
-        if tabSends, !inPaste, TerminalInput.isLoneTab(bytes) { return tab() }
+        if ["t", "o"].contains(where: { TerminalInput.isControl($0, bytes) }) { return isReading.toggle() }
+        if isReading, bytes.count == 1, let key = bytes.first, key >= 0x20 {
+            // Si llega otra letra, ya se cerró o no se había abierto: estás escribiendo.
+            isReading = "jk ".utf8.contains(key)
+            if isReading || key == UInt8(ascii: "q") { return }
+        }
+        if tabSends, !inPaste, !isReading, TerminalInput.isLoneTab(bytes) { return tab() }
         guard inPaste || !TerminalInput.isSubmit(bytes) else {
             shape = []
             return

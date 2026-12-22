@@ -73,6 +73,23 @@ struct PromptDraftTests {
         #expect(!leaves("mirá @check", "\u{17}", "\u{17}"))
     }
 
+    @Test("Las letras con las que recorrés y cerrás la charla entera (⌃T, ⌃O) no son texto; lo que ya habías escrito sigue")
+    func reading() {
+        func leavesLetter(_ sends: String...) -> Bool {
+            var draft = PromptDraft()
+            for send in sends { draft.type(Array(send.utf8)[...], tabSends: true) }
+            return draft.hasAnyLetter
+        }
+        for open in ["\u{14}", "\u{0F}", "\u{1B}[116;5u"] {
+            #expect(!leavesLetter(open, "q") && !leavesLetter(open, "\u{1B}[116;5:3u", "j", "j", " ", "k", "\u{04}", "\u{1B}[B", "q"))
+            #expect(!leavesLetter(open, "j", open))
+            #expect(leavesLetter("no borres", open, "j", "q") && leavesLetter("no borres", open, "\t", "q"))
+            // Cerrada, o si no se había abierto, lo que escribas cuenta desde la primera letra que no es de ahí.
+            #expect(leavesLetter(open, "q", "q") && leavesLetter(open, open, "k"))
+            #expect(leavesLetter(open, "n", "o") && leavesLetter(open, "\u{1B}", "q", "u", "e"))
+        }
+    }
+
     @Test("Borrarlo entero lo saca, de a letras, de a palabras o de a renglones")
     func deleting() {
         #expect(!leavesText("añoñ", "\u{7F}", "\u{7F}", "\u{7F}", "\u{7F}"))

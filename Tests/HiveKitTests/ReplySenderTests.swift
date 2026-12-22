@@ -173,6 +173,17 @@ struct ReplySenderTests {
         #expect(sent() == Array("no borres ".utf8) + [0x15] + Array("sí".utf8) + [13])
     }
 
+    @Test("Mirar la charla entera (⌃O) y cerrarla con «q» no deja nada escrito: la respuesta va")
+    func sendsAfterReading() async throws {
+        let f = try ReplyFixture()
+        let (terminal, sent) = try f.launch()
+        for key in [[0x0F], Array("q".utf8)] { terminal.sendInput(key[...]) }
+        let outcome = ReplySender.send("sí", sessionId: f.session.id, store: f.store, pasteboard: f.pasteboard, submitDelay: 0, activateApp: {})
+        #expect(outcome == .typed)
+        #expect(await waitUntil { sent().last == 13 })
+        #expect(f.store.alert == nil)
+    }
+
     @Test("Una sesión que ya no existe no hace nada")
     func missingSession() throws {
         let f = try ReplyFixture()
