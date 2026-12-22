@@ -196,6 +196,57 @@ struct TerminalFinishedTests {
         #expect(try !t.rt().unseen && t.world.badge == nil)
     }
 
+    @Test("Cuenta igual en el Dock, el riel, el proyecto y el Inicio; la tarjeta dice qué terminó y si falló, y al verla deja de contar", arguments: [
+        (ProcessEnding.code(1), "«npm run dev» falló con el código 1 después de 0:43.", true),
+        (.signal(9), "«npm run dev» se cortó después de 0:43.", true),
+        (.code(0), "«npm run dev» terminó en 0:43.", false),
+    ])
+    func counts(ending: ProcessEnding, text: String, failed: Bool) throws {
+        // La Terminal es la que usaste hace más: entre las recientes no entraría.
+        let later = Date.reference.addingTimeInterval(60)
+        let agents = (1...12).map { Session(name: "Claude \($0)", kind: .claude, createdAt: .reference, lastActivityAt: later) }
+        let t = try Terminals([Session(name: "Terminal 1", kind: .shell)] + agents)
+        let store = t.store, id = t.ids[0]
+        t.ending = ending
+        try t.finish("npm run dev", after: 43)
+        let project = store.repoProjects[0], session = try #require(store.sessionContext(id)?.session), rt = try t.rt()
+        func groups() -> [HomeSessionGroups.Group] { HomeSessionGroups.build(projects: store.projects, columns: 5, places: store.homePlaces) }
+        func waiting() -> [UUID] { groups().filter { $0.glyph == .pending }.flatMap(\.items).map(\.id) }
+        #expect(t.world.badge == "1" && store.activity(of: project) == Activity(pending: 1))
+        #expect(waiting() == [id] && store.homePlaces.count(.attention, .failed, .waiting) == 1)
+        #expect(SessionCard.summary(session: session, branchName: "main", runtime: rt) == .init(text: text, isNotice: true, failed: failed))
+        #expect(rt.news?.date == t.world.now.addingTimeInterval(-1))
+        #expect(rt.notice == nil, "no abre una franja dentro de la sesión")
+        #expect(rt.status.explained(by: rt.headline, kind: .shell) == "Abierta: \(text)")
+        // No se le contesta nada a un shell.
+        #expect(HomeCardAction.of(gate: store.replyGate(id), hasReply: false, hasDraft: false) == nil)
+
+        store.select(.session(id))
+        store.activate(id)
+        store.select(nil)
+        #expect(t.world.badge == nil && store.activity(of: project) == Activity())
+        #expect(waiting().isEmpty && store.homePlaces.count(.attention, .failed, .waiting) == 0)
+        #expect(SessionCard.summary(session: session, branchName: "main", runtime: rt).text == "Terminal en main.")
+    }
+
+    @Test("La tarjeta de una Terminal que falló, en el Inicio y en la rama")
+    func cards() async throws {
+        let sessions = [Session(name: "Terminal 1", kind: .shell), Session(name: "Terminal 2", kind: .shell),
+                        Session(name: "Claude 1", kind: .claude, lastMessage: "Listo: los tests pasan.")]
+        let t = try Terminals(sessions)
+        t.ending = .code(1)
+        try t.finish("npm run dev", after: 43)
+        t.ending = .code(0)
+        try t.finish("php artisan test", after: 134, in: 1)
+        t.store.select(nil)
+        let defaults = SnapshotDefaults()
+        var reps = await Snapshot.render(CompactLayout().environment(t.store), size: CGSize(width: 1920, height: 500), name: "terminal-fallo-inicio-1920",
+                                         defaults: defaults.defaults, settle: 0.6)
+        reps += await Snapshot.render(NavigationStack { BranchDetailView(branchId: t.store.repoProjects[0].branches[0].id) }.environment(t.store),
+                                      size: CGSize(width: 1100, height: 500), name: "terminal-fallo-rama", defaults: defaults.defaults)
+        #expect(reps.count == 4)
+    }
+
     @Test("«Falló» solo con el código de salida; si lo cortó una señal, «Se cortó»", arguments: [
         (ProcessEnding.code(1), "Falló", "«npm test» salió con el código 1 después de 0:30."),
         (.signal(9), "Se cortó", "«npm test» se cortó después de 0:30."),

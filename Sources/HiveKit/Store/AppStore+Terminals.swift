@@ -24,15 +24,18 @@ extension AppStore {
     }
 
     private func commandFinished(_ command: LongCommandRule.Finished, in rt: SessionRuntime) {
-        rt.unseen = true
-        updateBadge()
         let name = command.label.map { "«\($0)»" } ?? "Un comando"
         let time = RelativeTime.elapsed(command.duration)
-        let (label, body) = switch command.ending {
-        case .code(let code) where code != 0: ("Falló", "\(name) salió con el código \(code) después de \(time).")
-        case .signal: ("Se cortó", "\(name) se cortó después de \(time).")
-        case .code, .unknown: ("Terminó", "\(name) tardó \(time).")
+        // `text`: lo mismo para la tarjeta y la ayuda de la pestaña, que no tienen subtítulo.
+        let (label, body, text) = switch command.ending {
+        case .code(let code) where code != 0:
+            ("Falló", "\(name) salió con el código \(code) después de \(time).", "\(name) falló con el código \(code) después de \(time).")
+        case .signal: ("Se cortó", "\(name) se cortó después de \(time).", "\(name) se cortó después de \(time).")
+        case .code, .unknown: ("Terminó", "\(name) tardó \(time).", "\(name) terminó en \(time).")
         }
+        rt.unseen = true
+        rt.news = SessionNews(text: text, date: environment.now(), failed: label != "Terminó")
+        updateBadge()
         postNotification(rt.sessionId, body: body, status: .idle, label: label)
     }
 

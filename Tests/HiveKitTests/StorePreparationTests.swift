@@ -184,6 +184,9 @@ struct StorePreparationTests {
         let post = try #require(w.world.notifier.posts.last)
         #expect(w.world.notifier.posts.count == 1 && post.sessionId == session.id && post.subtitle == "Codex 1 · No se abrió")
         #expect(post.body == "La rama está lista, pero no encontré Codex en esta computadora. En la sesión está cómo instalarlo.")
+        // La tarjeta del Inicio dice lo mismo, y va donde cuenta: el riel también la suma.
+        #expect(w.store.homePlaces.sections[session.id] == .waiting && w.store.activity(of: [session]) == Activity(pending: 1))
+        #expect(SessionCard.summary(session: session, branchName: "nueva", runtime: rt) == .init(text: post.body, isNotice: true, failed: true))
         #expect(rt.terminal?.fullText().contains("No encontré `codex` en tu PATH") == true)
     }
 

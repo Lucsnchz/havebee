@@ -307,6 +307,8 @@ extension AppStore {
             // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
             rt.unseenByPermission = rt.status == .attention && (!rt.unseen || rt.unseenByPermission)
             rt.unseen = true
+            // Lo de antes ya no es lo último que pasó.
+            rt.news = nil
             if let body { postNotification(rt.sessionId, body: body, status: rt.status) }
         }
         updateBadge()

@@ -396,7 +396,7 @@ struct SessionRow: View {
                 .padding(.horizontal, -60)
         }
         // Al pasar el mouse, lo que pide el agente si espera tu permiso o por qué se cortó (o dónde trabaja).
-        .help(rt?.status.explained(by: rt?.notice) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
+        .help(rt?.status.explained(by: rt?.headline, kind: session.kind) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText(rt, drift: drift, side: side))
     }
@@ -411,7 +411,7 @@ struct SessionRow: View {
         if let rt, rt.status != .dormant {
             text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)
         }
-        if let notice = rt?.status.explained(by: rt?.notice) { text += ". " + notice }
+        if let notice = rt?.status.explained(by: rt?.headline, kind: session.kind) { text += ". " + notice }
         return text
     }
 }

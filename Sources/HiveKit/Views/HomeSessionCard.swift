@@ -58,7 +58,7 @@ struct HomeSessionCard: View {
                     if !expanded || summary.isNotice {
                         Text(summary.text)
                             .font(HiveFont.secondary)
-                            .foregroundStyle(SessionCard.alertColor(style) == nil ? Theme.secondaryText : .primary)
+                            .foregroundStyle(summary.failed ? Theme.danger : SessionCard.alertColor(style) == nil ? Theme.secondaryText : .primary)
                             // Lo que pide tiene que leerse sin entrar.
                             .lineLimit(summary.isNotice ? 3 : 1)
                             .multilineTextAlignment(.leading)
@@ -136,7 +136,7 @@ struct HomeSessionCard: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.accent)
             }
-        } else if let date = session.lastActivityAt ?? session.lastLaunchedAt {
+        } else if let date = rt?.news?.date ?? session.lastActivityAt ?? session.lastLaunchedAt {
             Text(RelativeTime.string(date, relativeTo: fixedNow ?? Date(), short: true))
                 .foregroundStyle(Theme.secondaryText)
         }

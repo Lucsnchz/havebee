@@ -88,15 +88,19 @@ extension AppStore {
             }
             rt.unseen = true
             updateBadge()
+            @MainActor func tell(_ body: String, status: SessionStatus, label: String? = nil) {
+                rt.news = SessionNews(text: body, date: self.environment.now(), failed: label != nil)
+                self.postNotification(session.id, body: body, status: status, label: label)
+            }
             switch result {
             case .started:
-                postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
+                tell("Terminó la preparación de la rama: ya podés usarla.", status: .idle)
             case .missingAgent:
-                postNotification(session.id, body: "La rama está lista, pero no encontré \(kind.label) en esta computadora. En la sesión está cómo instalarlo.",
-                                 status: rt.status, label: "No se abrió")
+                tell("La rama está lista, pero no encontré \(kind.label) en esta computadora. En la sesión está cómo instalarlo.",
+                     status: rt.status, label: "No se abrió")
             case .missingFolder:
-                postNotification(session.id, body: "Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee.",
-                                 status: rt.status, label: "No se abrió")
+                tell("Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee.",
+                     status: rt.status, label: "No se abrió")
             case .missingConversation, .nothingPending: break // es nueva
             }
         }

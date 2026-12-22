@@ -133,7 +133,9 @@ extension AppStore {
     }
 
     /// Dónde va ahora cada sesión en el Inicio.
-    var homePlaces: HomeSessionGroups.Places { HomeSessionGroups.Places(projects) { runtimes[$0]?.status } }
+    var homePlaces: HomeSessionGroups.Places {
+        HomeSessionGroups.Places(projects, status: { runtimes[$0]?.status }, unseen: { runtimes[$0]?.unseen == true })
+    }
 
     /// Despliega la tarjeta con la respuesta entera: leerla ahí cuenta como haberla visto.
     func openHomeReply(_ id: UUID) {

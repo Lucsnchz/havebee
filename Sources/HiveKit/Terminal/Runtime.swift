@@ -9,7 +9,9 @@ public final class SessionRuntime {
     public let kind: SessionKind
     public internal(set) var status: SessionStatus = .dormant
     /// Terminó o pidió algo mientras no la estabas mirando.
-    public internal(set) var unseen = false
+    public internal(set) var unseen = false { didSet { if !unseen { news = nil } } }
+    /// Qué pasó mientras no la mirabas, si el estado no lo dice. Vale hasta que la ves.
+    var news: SessionNews?
     /// Lo único sin ver es un pedido de permiso: si se resuelve solo, ya no queda nada que ver.
     @ObservationIgnored var unseenByPermission = false
     public internal(set) var title = ""
@@ -18,6 +20,8 @@ public final class SessionRuntime {
     /// está en pausa o cómo seguir cuando se liberó el límite (nil si no hay nada que explicar).
     public var notice: String? { status.needsYou || status == .paused ? statusNotice : nil }
     var statusNotice: String?
+    /// Lo que hay que contar de ella donde se la ve sin abrirla: lo que pide, por qué se cortó o qué pasó.
+    var headline: String? { notice ?? (status == .working ? nil : news?.text) }
     /// El permiso que muestra la tarjeta del Inicio.
     var permissionOffer: PermissionOffer? { status == .attention ? permissionOffers.first : nil }
     /// La herramienta que pidió permiso, mientras siga en «Necesita permiso». Si pidieron varias, la última.
@@ -124,6 +128,13 @@ public final class SessionRuntime {
         }
         return activityText
     }
+}
+
+/// Cómo terminó un comando largo de una Terminal, o que la rama que estabas esperando ya está lista.
+struct SessionNews: Equatable {
+    let text: String
+    let date: Date
+    var failed = false
 }
 
 /// Avisos de una terminal (cambio de título, señales del programa y fin del proceso) hacia quien la

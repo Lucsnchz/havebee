@@ -71,7 +71,8 @@ final class HomeWorld {
     }
 
     var groups: [HomeSessionGroups.Group] {
-        HomeSessionGroups.build(projects: store.projects, status: { [store] in store.runtimes[$0]?.status })
+        HomeSessionGroups.build(projects: store.projects, status: { [store] in store.runtimes[$0]?.status },
+                                unseen: { [store] in store.runtimes[$0]?.unseen == true })
     }
 
     /// Lo que se ve un día cualquiera.

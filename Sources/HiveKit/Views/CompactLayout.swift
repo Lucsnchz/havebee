@@ -898,7 +898,7 @@ struct SessionTab: View {
         let rename = "Doble clic para renombrar" + (side == nil && store.canViewBeside(session.id) ? " · ⌥ clic para verla al lado" : "")
         return [
             (project.isScratch ? names(rt) : names(rt) + [branch.name]).joined(separator: " · "),
-            SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.notice, doing: doing,
+            SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.headline, doing: doing,
                              home: session.elsewhere.map(store.account.deviceName)),
             drift.map { DriftedBranch.description($0, from: branch) },
             side.map { "\($0.paneName) (\($0.shortcut))" },
@@ -913,7 +913,7 @@ struct SessionTab: View {
         if let side { parts.append(side.paneName.lowercased()) }
         if !project.isScratch { parts.append("rama \(branch.name)") }
         if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
-        if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.notice) ?? rt.status.label(for: session.kind)) }
+        if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.headline, kind: session.kind) ?? rt.status.label(for: session.kind)) }
         return parts.joined(separator: ", ")
     }
 }

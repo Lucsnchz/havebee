@@ -25,14 +25,15 @@ struct HomeSessionGroups {
     enum Section: CaseIterable {
         case attention, failed, interrupted, waiting, working, paused, recent
 
-        init(_ session: Session, status: SessionStatus?) {
+        /// `unseen`: algo terminó sin que la miraras, aunque el estado no lo diga (un comando de una Terminal).
+        init(_ session: Session, status: SessionStatus?, unseen: Bool) {
             self = switch status {
             case .attention: .attention
             case .waiting: .waiting
             case .working: .working
             case .paused: .paused
             case let status where status?.isFailure == true: .failed
-            default: session.wasInterrupted(status: status) ? .interrupted : .recent
+            default: session.wasInterrupted(status: status) ? .interrupted : unseen ? .waiting : .recent
             }
         }
 
@@ -67,10 +68,10 @@ struct HomeSessionGroups {
         fileprivate let order: [UUID: Int]
         let sections: [UUID: Section]
 
-        init(_ projects: [Project], status: (UUID) -> SessionStatus?) {
+        init(_ projects: [Project], status: (UUID) -> SessionStatus?, unseen: (UUID) -> Bool) {
             let items = HomeSessionGroups.items(projects)
             order = Dictionary(uniqueKeysWithValues: zip(items.map(\.id), 0...))
-            sections = Dictionary(uniqueKeysWithValues: items.map { ($0.id, Section($0.session, status: status($0.id))) })
+            sections = Dictionary(uniqueKeysWithValues: items.map { ($0.id, Section($0.session, status: status($0.id), unseen: unseen($0.id))) })
         }
 
         func count(_ sections: Section...) -> Int { self.sections.values.filter(sections.contains).count }
@@ -91,8 +92,8 @@ struct HomeSessionGroups {
 
     /// «Necesitan permiso», «Se cortaron», «Quedaron a medias», «Tu turno», «Trabajando», «En pausa» y las
     /// más recientes del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
-    static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?) -> [Group] {
-        build(projects: projects, columns: columns, places: Places(projects, status: status))
+    static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?, unseen: (UUID) -> Bool = { _ in false }) -> [Group] {
+        build(projects: projects, columns: columns, places: Places(projects, status: status, unseen: unseen))
     }
 
     /// Con las tarjetas donde las dejó `places`. Las sesiones nuevas van al final de «Recientes»: es la última

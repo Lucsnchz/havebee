@@ -141,9 +141,9 @@ extension SessionStatus {
 
     /// El estado con lo que pide, por qué se cortó o hasta cuándo está en pausa:
     /// «Necesita permiso: Pide permiso para editar app.php». nil sin nada que agregar al nombre del estado.
-    func explained(by notice: String?) -> String? {
+    func explained(by notice: String?, kind: SessionKind = .claude) -> String? {
         guard let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty else { return nil }
-        return "\(label(for: .claude)): \(notice)"
+        return "\(label(for: kind)): \(notice)"
     }
 }
 

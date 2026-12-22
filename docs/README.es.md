@@ -107,7 +107,7 @@ Al cerrar un worktree elegís conservar su carpeta o borrarla y, por separado, e
 
 Los worktrees que ya existían (creados por Warp, Claude, a mano…) se detectan solos. Si quitás uno de Hive sin borrarlo, no vuelve a aparecer. Si borrás uno por fuera, desaparece solo de Hive, salvo que tenga algo corriendo: ahí avisa y se va cuando termina.
 
-Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron o se cerraron solas, las que quedaron a medias al cerrar Hive, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Usa todo el ancho de la ventana, con hasta cinco tarjetas por fila; las que piden permiso o se cortaron van con el fondo de color y dicen qué pasa en hasta tres renglones. En las sesiones abiertas, la última línea dice con qué modelo y esfuerzo va, cuánto contexto ocupa y cuántas líneas agregó y sacó («Sonnet 5.6 medio · contexto 62 % · +120 −30»): es lo que informa Claude desde que abriste la sesión (Codex, solo el contexto) y lo que falta no aparece. Tocar una tarjeta abre la sesión; «Responder» la despliega ahí mismo. Sin proyectos, una bienvenida donde podés soltar carpetas.
+Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron o se cerraron solas, las que quedaron a medias al cerrar Hive, las que te esperan (también una Terminal donde terminó algo largo sin que la miraras: la tarjeta dice qué fue y si falló), las que trabajan, las que están en pausa por el límite de uso y las recientes. Usa todo el ancho de la ventana, con hasta cinco tarjetas por fila; las que piden permiso o se cortaron van con el fondo de color y dicen qué pasa en hasta tres renglones. En las sesiones abiertas, la última línea dice con qué modelo y esfuerzo va, cuánto contexto ocupa y cuántas líneas agregó y sacó («Sonnet 5.6 medio · contexto 62 % · +120 −30»): es lo que informa Claude desde que abriste la sesión (Codex, solo el contexto) y lo que falta no aparece. Tocar una tarjeta abre la sesión; «Responder» la despliega ahí mismo. Sin proyectos, una bienvenida donde podés soltar carpetas.
 
 ## Dos vistas
 
@@ -228,7 +228,7 @@ Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc s
 | Indicador | Significado |
 |---|---|
 | arco miel que gira | El agente está trabajando |
-| punto verde | Terminó su turno mientras no mirabas: te toca a vos |
+| punto verde | Terminó mientras no mirabas, un agente o un comando largo de una Terminal: te toca a vos |
 | aro verde | Terminó y ya lo viste |
 | «!» naranja | Necesita permiso o una respuesta |
 | triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida) o el agente se cerró solo: la tarjeta y una franja en la sesión dicen por qué y qué hacer |

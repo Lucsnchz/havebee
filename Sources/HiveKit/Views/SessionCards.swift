@@ -88,7 +88,7 @@ struct SessionCard: View {
                     .help("Trabajando hace \(elapsed)")
                     .accessibilityLabel("Trabajando hace \(elapsed)")
             }
-        } else if let date = session.lastActivityAt ?? session.lastLaunchedAt {
+        } else if let date = rt?.news?.date ?? session.lastActivityAt ?? session.lastLaunchedAt {
             Text(RelativeTime.string(date, relativeTo: fixedNow ?? Date()))
                 .foregroundStyle(Theme.secondaryText)
         } else {
@@ -115,7 +115,7 @@ struct SessionCard: View {
         Group {
             if summary.isNotice {
                 Text(summary.text)
-                    .foregroundStyle(style.color ?? Theme.secondaryText)
+                    .foregroundStyle(summary.failed ? Theme.danger : style.color ?? Theme.secondaryText)
                     .accessibilityLabel("\(style.text): \(summary.text)")
             } else {
                 Text(summary.text)
@@ -131,11 +131,14 @@ struct SessionCard: View {
     struct Summary: Equatable {
         let text: String
         let isNotice: Bool
+        /// Lo que pasó salió mal, aunque el estado no lo diga (un comando que falló en una Terminal).
+        var failed = false
     }
 
     static func summary(session: Session, branchName: String, runtime rt: SessionRuntime?) -> Summary {
         // Codex anima el título de su terminal mientras trabaja: leerlo ahí redibujaría la tarjeta a cada rato.
         let working = rt?.status == .working
+        if let rt, rt.notice == nil, !working, let news = rt.news { return Summary(text: news.text, isNotice: true, failed: news.failed) }
         return summary(session: session, branchName: branchName, title: working ? nil : rt?.title, notice: rt?.notice,
                        working: working, doing: rt?.doing)
     }
