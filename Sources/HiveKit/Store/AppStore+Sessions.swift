@@ -570,7 +570,8 @@ extension AppStore {
             guard let rt = runtimes[session.id], rt.isRunning else { continue }
             if !rt.kind.isAgent {
                 if let job = rt.runningJob { summary.lost.append(job.isEmpty ? session.name : job) }
-            } else if rt.status == .attention {
+            } else if rt.status == .attention || (rt.status == .waiting && rt.statusNotice == Self.startStalledNotice) {
+                // Pide permiso, o pregunta algo antes de empezar con tu pedido, que volvería como borrador.
                 summary.cut.append(session.name)
             } else if rt.status == .working || rt.status == .paused || rt.backgroundCommands > 0 {
                 // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman, y un

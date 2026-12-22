@@ -203,10 +203,12 @@ extension AppStore {
         rt.announcesStart = false
     }
 
+    static let startStalledNotice = "Todavía no empezó con tu pedido: fijate qué pregunta"
+
     /// Salió con un pedido, quedó en silencio y no confirmó que lo recibió: puede estar preguntando algo al
     /// arrancar. Desde ese aviso no se responde, porque el Enter elegiría la opción marcada.
     private func startStalled(_ rt: SessionRuntime) {
-        let text = "Todavía no empezó con tu pedido: fijate qué pregunta"
+        let text = Self.startStalledNotice
         setStatus(rt, .waiting, quiet: true)
         rt.statusNotice = text
         guard !isOnScreen(rt.sessionId) else { return }

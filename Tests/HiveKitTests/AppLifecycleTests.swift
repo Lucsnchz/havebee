@@ -86,6 +86,21 @@ struct AppLifecycleTests {
         #expect(f.store.restartSummary() == RestartSummary(resuming: [name]))
     }
 
+    @Test("Una que pregunta algo antes de empezar con tu pedido también se corta", arguments: [SessionKind.claude, .codex])
+    func restartStalled(kind: SessionKind) throws {
+        let w = TestWorld(), store = w.makeStore()
+        store.requestNewSession(branchId: try #require(store.scratchProject?.branches.first).id, kind: kind, start: SessionStart(prompt: "Revisá el checkout"))
+        let session = try #require(store.scratchProject?.allSessions.last)
+        store.activate(session.id)
+        for _ in 0..<8 { w.advance(1); store.tick() }
+        #expect(store.runtimes[session.id]?.notice == AppStore.startStalledNotice)
+        #expect(store.restartSummary().cut.count == 1 && store.isBusyForRestart)
+        // Cuando empieza y termina, ya no hay nada que cortar.
+        store.handle([HiveEvent(sessionId: session.id, source: kind.rawValue, name: "UserPromptSubmit", payload: [:])])
+        store.handle([HiveEvent(sessionId: session.id, source: kind.rawValue, name: "Stop", payload: [:])])
+        if kind == .claude { #expect(!store.isBusyForRestart) }
+    }
+
     @Test("Lo que hace Havebee por su cuenta también se dice y se espera: git, un clon, un envío a otra computadora")
     func restartOperations() throws {
         let f = try QuitFixture()
