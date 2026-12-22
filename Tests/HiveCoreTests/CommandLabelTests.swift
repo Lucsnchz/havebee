@@ -38,6 +38,44 @@ struct CommandLabelTests {
         #expect(CommandLabel.text(arguments) == expected)
     }
 
+    @Test("Un programa instalado en una carpeta con espacios, como los de Herd", arguments: [
+        (["php", "/Users/a/Library/Application Support/Herd/bin/composer", "install"], "composer install"),
+        (["php", "/Users/a/Library/Application Support/Herd/bin/laravel", "new", "tienda"], "laravel new tienda"),
+        (["node", "./Mis cosas/servidor.js", "local"], "node servidor.js local"),
+        (["/bin/sh", "/Users/a/Mis cosas/subir todo.sh", "produccion"], "subir todo.sh produccion"),
+        (["./Mis cosas/subir", "produccion"], "subir produccion"),
+    ])
+    func spaces(arguments: [String], expected: String) {
+        #expect(CommandLabel.text(arguments) == expected)
+    }
+
+    @Test("Las opciones del intérprete no son el programa", arguments: [
+        (["php", "-d", "memory_limit=-1", "artisan", "test"], "php artisan test"),
+        (["php", "-d", "xdebug.mode=coverage", "vendor/bin/phpunit"], "phpunit"),
+        (["php", "-dmemory_limit=-1", "artisan", "test"], "php artisan test"),
+        (["php", "-d", "a=1", "-S", "localhost:8000"], "php -S localhost:8000"),
+        (["python3", "-u", "worker.py"], "python worker.py"),
+        (["python3", "-W", "ignore", "-X", "dev", "manage.py", "runserver"], "python manage.py runserver"),
+        (["bash", "-x", "deploy.sh"], "deploy.sh"),
+        (["bash", "-euo", "pipefail", "deploy.sh"], "deploy.sh"),
+        (["node", "--max-old-space-size", "4096", "node_modules/.bin/vite", "build"], "vite build"),
+        (["node", "--max-old-space-size=4096", "server.js"], "node server.js"),
+        (["node", "--env-file", ".env", "server.js"], "node server.js"),
+        (["node", "-r", "dotenv/config", "server.js"], "node server.js"),
+        // Lo que traen es código, no un programa.
+        (["php", "-r", "hunter2"], "php"),
+        (["php", "-d", "a=1", "-r", "hunter2"], "php"),
+        (["node", "--eval", "hunter2"], "node"),
+        (["node", "-pe", "hunter2"], "node"),
+        (["python3", "-uc", "hunter2"], "python"),
+        (["zsh", "-lc", "hunter2"], "zsh"),
+        (["bash", "-s", "hunter2"], "bash"),
+        (["python3", "-", "hunter2"], "python"),
+    ])
+    func interpreterOptions(arguments: [String], expected: String) {
+        #expect(CommandLabel.text(arguments) == expected)
+    }
+
     @Test("Nada que pueda ser una clave", arguments: [
         (["env", "API_KEY=abc", "npm", "run", "dev"], "npm run dev"),
         (["make", "TOKEN=abc123", "build"], "make build"),

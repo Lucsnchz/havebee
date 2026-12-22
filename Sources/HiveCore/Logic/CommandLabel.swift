@@ -12,7 +12,7 @@ public enum CommandLabel {
         var words = arguments.filter { !$0.isEmpty }
         // Node le pone su propio título al proceso, todo en el primer argumento: «npm run dev». Ahí no se
         // sabe dónde termina un valor con espacios, así que NOMBRE=valor corta.
-        if let title = words.first, title.contains(" "), !title.hasPrefix("/") {
+        if let title = words.first, title.contains(" "), !isPath(title) {
             words = Array((title.split(separator: " ").map(String.init) + words.dropFirst()).prefix { !isAssignment($0) })
         }
         words = Array(words.drop { $0 == "env" || isAssignment($0) })
@@ -22,8 +22,8 @@ public enum CommandLabel {
         var rest = words.dropFirst()
         if let interpreter = interpreter(program) {
             program = interpreter
-            while let option = rest.first, option.hasPrefix("--"), option.count > 2 { rest = rest.dropFirst() }
-            if let script = rest.first, !script.hasPrefix("-"), !script.contains("://"), !script.contains(" ") {
+            rest = skippingOptions(rest, of: interpreter)
+            if let script = rest.first, !script.hasPrefix("-"), !script.contains("://"), isPath(script) || !script.contains(" ") {
                 rest = rest.dropFirst()
                 let name = basename(script)
                 let hasExtension = !(name as NSString).pathExtension.isEmpty
@@ -34,8 +34,8 @@ public enum CommandLabel {
                     program = (name as NSString).deletingPathExtension
                 } else if shells.contains(interpreter) {
                     program = name
-                } else if !looksLikeKey(script), script.allSatisfy(isPlain) {
-                    program += " " + short(script)
+                } else if !looksLikeKey(script), script.allSatisfy({ $0 == " " || isPlain($0) }) {
+                    program += " " + (script.contains(" ") ? name : short(script))
                 } else {
                     return program
                 }
@@ -71,6 +71,42 @@ public enum CommandLabel {
         var name = program.lowercased()
         while let last = name.last, last.isNumber || last == "." { name.removeLast() }
         return shells.contains(name) || languages.contains(name) ? name : nil
+    }
+
+    // MARK: - Opciones del intérprete
+
+    /// Las que van antes del programa. Las cortas, por su letra.
+    private struct Options {
+        /// Llevan su valor en el argumento que sigue.
+        var values: Set<String> = []
+        /// Traen el código o lo leen de la entrada: no hay un programa para nombrar.
+        var code: Set<String> = []
+    }
+
+    private static let options: [String: Options] = [
+        "php": Options(values: ["d", "c", "--define", "--php-ini"], code: ["r", "B", "R", "E", "--run"]),
+        "node": Options(values: ["r", "C", "--require", "--import", "--loader", "--experimental-loader", "--conditions", "--env-file",
+                                 "--env-file-if-exists", "--max-old-space-size", "--watch-path"],
+                        code: ["e", "p", "--eval", "--print"]),
+        "bun": Options(values: ["r", "--preload", "--cwd", "--env-file"], code: ["e", "p", "--eval", "--print"]),
+        "python": Options(values: ["W", "X"], code: ["c"]),
+        "ruby": Options(values: ["r", "I", "C"], code: ["e"]),
+        "perl": Options(values: ["I", "M", "m"], code: ["e", "E"]),
+    ]
+    private static let shellOptions = Options(values: ["o", "O", "--rcfile", "--init-file"], code: ["c", "s"])
+
+    /// Lo que sigue a las opciones. Si alguna trae código, se queda en ella y ahí se corta.
+    private static func skippingOptions(_ arguments: ArraySlice<String>, of interpreter: String) -> ArraySlice<String> {
+        let known = options[interpreter] ?? (shells.contains(interpreter) ? shellOptions : Options())
+        var rest = arguments
+        while let option = rest.first, option.hasPrefix("-"), option != "-", option != "--", telling[interpreter]?.contains(option) != true {
+            // Las cortas se pueden juntar, también con su valor: «-euo pipefail», «-dmemory_limit=1G».
+            let names = option.hasPrefix("--") ? [option] : option.dropFirst().map(String.init)
+            let index = names.firstIndex { known.values.contains($0) || known.code.contains($0) }
+            if let index, known.code.contains(names[index]) { return rest }
+            rest = rest.dropFirst(index == names.count - 1 ? 2 : 1)
+        }
+        return rest
     }
 
     // MARK: - Claves
@@ -137,6 +173,10 @@ public enum CommandLabel {
         guard let equals = word.firstIndex(of: "="), equals > word.startIndex, let first = word.first, !first.isNumber else { return false }
         return word[..<equals].allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
     }
+
+    // MARK: - Rutas
+
+    private static func isPath(_ word: String) -> Bool { ["/", "./", "../"].contains(where: word.hasPrefix) }
 
     private static func basename(_ path: String) -> String { (path as NSString).lastPathComponent }
 }

@@ -118,11 +118,13 @@ struct TerminalCommandTests {
         #expect(await waitUntil { terminal.isProcessRunning })
         store.tick()
         #expect(rt.runningCommand == nil)
-        // Un script con su intérprete, un argumento suelto y una clave.
-        let script = world.home.appendingPathComponent("servidor.sh")
+        // Un script con su intérprete, en una carpeta con espacios como la de Herd, un argumento suelto y una clave.
+        let folder = world.home.appendingPathComponent("Library/Application Support/Herd")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let script = folder.appendingPathComponent("servidor.sh")
         try "#!/bin/sh\nsleep 30\n".write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        terminal.sendInput(Array("CLAVE=hunter2 \(script.path) local --token hunter2\r".utf8)[...])
+        terminal.sendInput(Array("CLAVE=hunter2 '\(script.path)' local --token hunter2\r".utf8)[...])
         #expect(await waitUntil { store.tick(); return rt.runningCommand == "servidor.sh local" })
         store.saveNow()
         let saved = try String(contentsOf: world.paths.stateFile, encoding: .utf8)
