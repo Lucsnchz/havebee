@@ -35,9 +35,13 @@ Canonical repository: [github.com/Lucsnchz/havebee](https://github.com/Lucsnchz/
 - **Use your existing tools.** Project commands and MCP configuration stay tied
   to the worktree. AI CLIs are installed separately and use your own accounts.
 
-The application is early-stage software. Its interface and detailed user guide
-are currently in Spanish. Provider subscriptions and API charges are separate
-from this free application.
+The app speaks English and Spanish: it follows your Mac's language, or the one
+you choose in Settings → General. What it writes to your agents goes in that
+language too, and what is yours (names, prompts, answers) is never translated.
+The detailed user guide is in Spanish for now.
+
+The application is early-stage software. Provider subscriptions and API charges
+are separate from this free application.
 
 ## Privacy
 
@@ -49,8 +53,8 @@ havebee.com:
 - **An anonymous usage ping**, once a day, to know how many people use the app.
   It sends a random number created on your Mac, the Havebee version, the macOS
   version and whether the Mac is Apple Silicon or Intel. Havebee tells you
-  before the first one. Turn it off there or in Settings → Privacy
-  (*Ajustes → Privacidad*), which also deletes the number.
+  before the first one. Turn it off there or in Settings → Privacy, which also
+  deletes the number.
 
 The server sees the request's IP address, like any website, and deletes that log
 after 14 days; usage statistics never include it. The code is in

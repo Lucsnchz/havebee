@@ -25,6 +25,13 @@ customer information from attachments. For security issues, follow
 5. Sign off your commits and open a pull request. Explain the user-visible
    problem, final behavior and checks performed, including anything untested.
 
+Texts are written in Spanish in the code, and the Spanish text is the key of its
+translation. Use `Text("…")` in views and `String(localized: "…")` anywhere
+else, then run `scripts/textos.sh`: it adds the new keys to
+`Resources/Localizable.xcstrings`, where the English goes. CI fails if a text
+has no translation. If you don't speak Spanish, write what you can and say so in
+the pull request.
+
 The pinned dependency currently requires Swift 6.2 or later. See the
 [README](README.md#build-and-run) for build requirements.
 
