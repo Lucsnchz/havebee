@@ -1,6 +1,6 @@
 # Spec: mejoras de uso, avisos y diseño
 
-Estado: **aprobado** (21/12/2026: «lo hagas todo todo completo»). Sale de una revisión de toda la app: seis miradas (arrastre, diseño, terminal, IAs, errores y otras apps) y tres revisores que intentaron refutar cada hallazgo. Subir a GitHub y publicar la versión se pregunta aparte.
+Estado: **hecho** (22/12/2026), sin publicar; aprobado el 21/12/2026 («lo hagas todo todo completo»). Falta probar a mano lo que depende de los agentes de verdad (los siete pasos de la decisión 4, entre otras cosas). Sale de una revisión de toda la app: seis miradas (arrastre, diseño, terminal, IAs, errores y otras apps) y tres revisores que intentaron refutar cada hallazgo. Subir a GitHub y publicar la versión se pregunta aparte.
 
 ## 1. Objetivo
 
