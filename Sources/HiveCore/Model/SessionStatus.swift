@@ -15,6 +15,8 @@ public enum SessionStatus: Equatable, Sendable {
     /// Claude llegó al límite de uso: espera a que se libere (ver `UsagePause`). No te pide nada.
     case paused
     case exited(Int32?)
+    /// El agente se cerró solo mientras trabajaba o te esperaba (ver `AgentExit`).
+    case crashed(Int32?)
 
     public func label(for kind: SessionKind) -> String {
         switch self {
@@ -25,15 +27,25 @@ public enum SessionStatus: Equatable, Sendable {
         case .attention: "Necesita permiso"
         case .failed: "Se cortó"
         case .paused: "En pausa"
+        case .crashed: "Se cerró sola"
         case .exited(let code): code == nil || code == 0 ? "Terminada" : "Terminada (código \(code!))"
         }
     }
 
+    /// El proceso terminó, bien o mal.
     public var isExited: Bool {
-        if case .exited = self { return true }
-        return false
+        switch self {
+        case .exited, .crashed: true
+        default: false
+        }
     }
 
-    /// Estados en los que el agente te espera (se avisa si no lo estás mirando).
-    public var needsYou: Bool { self == .waiting || self == .attention || self == .failed }
+    /// Algo salió mal: el turno se cortó por un error o el agente se cerró solo. Va en rojo.
+    public var isFailure: Bool {
+        if case .crashed = self { return true }
+        return self == .failed
+    }
+
+    /// Estados que te esperan a vos (se avisa si no lo estás mirando).
+    public var needsYou: Bool { self == .waiting || self == .attention || isFailure }
 }

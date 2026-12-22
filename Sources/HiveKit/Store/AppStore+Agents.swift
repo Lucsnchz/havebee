@@ -9,7 +9,8 @@ extension AppStore {
         guard !isShuttingDown, let rt = runtimes[id], !rt.isSwitchingAgent, !rt.isStopping else { return }
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else { return }
-        if data.elementsEqual([UInt8(3)]) {
+        rt.closeRequest.typed(data, at: environment.now())
+        if TerminalInput.isControl("c", data) {
             // Ctrl+C también es una interrupción manual; no se continúa sola al volver a abrir.
             rt.backgroundAgents = 0
             rt.backgroundCommands = 0
@@ -163,7 +164,7 @@ extension AppStore {
         if recordWork { recordPendingWork(rt, status: status) }
         // Lo que pide, por qué se cortó o hasta cuándo está en pausa se ve en la tarjeta mientras dure;
         // un aviso nuevo lo reemplaza.
-        let notice = [.attention, .failed, .paused].contains(status) ? body : nil
+        let notice = status.isFailure || status == .attention || status == .paused ? body : nil
         if let notice { rt.statusNotice = notice }
         guard rt.status != status else { return }
         rt.status = status
@@ -203,13 +204,13 @@ extension AppStore {
         }
     }
 
-    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso o una pausa solo se abren;
-    /// lo demás (tu turno, un corte) se puede responder desde el aviso.
+    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso, una pausa o un agente que se
+    /// cerró solo se abren; lo demás (tu turno, un corte) se puede responder desde el aviso.
     func postNotification(_ id: UUID, body: String, status: SessionStatus) {
         guard let ctx = sessionContext(id) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
-        case .paused: .info
+        case .paused, .crashed: .info
         default: .turn
         }
         environment.notifier.post(sessionId: id,

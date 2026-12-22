@@ -57,11 +57,11 @@ struct SessionDetailView: View {
                                 }
                             }
                         // El permiso se ve en la terminal misma; lo demás se explica acá.
-                        if rt.status != .attention, let notice = rt.notice {
+                        if rt.isRunning, rt.status != .attention, let notice = rt.notice {
                             SessionNoticeBar(status: rt.status, notice: notice)
                         }
-                        if case .exited(let code) = rt.status {
-                            ExitedBar(code: code, kind: ctx.session.kind, processStarted: rt.terminal?.hasStartedProcess ?? false,
+                        if rt.status.isExited {
+                            ExitedBar(status: rt.status, notice: rt.notice, kind: ctx.session.kind, processStarted: rt.terminal?.hasStartedProcess ?? false,
                                       startupFailure: rt.startupFailure) {
                                 store.relaunch(sessionId)
                             }
@@ -434,7 +434,9 @@ struct SessionNoticeBar: View {
 /// La sesión terminó. Si es un agente que no está instalado, explica cómo instalarlo.
 private struct ExitedBar: View {
     @Environment(AppStore.self) private var store
-    let code: Int32?
+    let status: SessionStatus
+    /// Por qué se cerró, si se cerró sola.
+    let notice: String?
     let kind: SessionKind
     /// Si la terminal llegó a lanzar el proceso (entonces el programa existía).
     let processStarted: Bool
@@ -478,9 +480,15 @@ private struct ExitedBar: View {
                     .buttonStyle(.hiveProminent)
                     .keyboardShortcut(.defaultAction)
             } else {
-                Image(systemName: "stop.circle")
-                    .foregroundStyle(.secondary)
-                Text(code == nil || code == 0 ? "La sesión terminó." : "La sesión terminó con código \(code!).")
+                if let notice {
+                    StatusGlyphView(glyph: .failed, size: 12)
+                    Text(notice)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Image(systemName: "stop.circle")
+                        .foregroundStyle(.secondary)
+                    Text(code == nil || code == 0 ? "La sesión terminó." : "La sesión terminó con código \(code!).")
+                }
                 Spacer()
                 Button(kind.isAgent ? "Reanudar conversación" : "Abrir de nuevo", action: onResume)
                     .buttonStyle(.hiveProminent)
@@ -499,6 +507,13 @@ private struct ExitedBar: View {
             missing = MissingAgent.isMissing(kind: kind, exitCode: code, processStarted: processStarted) {
                 environment.processes.resolve($0, path: path)
             }
+        }
+    }
+
+    private var code: Int32? {
+        switch status {
+        case .exited(let code), .crashed(let code): code
+        default: nil
         }
     }
 

@@ -32,7 +32,7 @@ struct HomeSessionGroups {
         }
         all.sort { $0.session.recency > $1.session.recency }
         let attention = all.filter { status($0.id) == .attention }
-        let failed = all.filter { status($0.id) == .failed }
+        let failed = all.filter { status($0.id)?.isFailure == true }
         let waiting = all.filter { status($0.id) == .waiting }
         let working = all.filter { status($0.id) == .working }
         let paused = all.filter { status($0.id) == .paused }

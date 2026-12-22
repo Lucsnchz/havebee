@@ -4,10 +4,10 @@ import Testing
 
 @Suite("Confirmar antes de cortar una sesión")
 struct InterruptRuleTests {
-    @Test("Un agente pregunta si trabaja, espera permiso o está en pausa; nunca si está listo, te toca, se cortó, duerme o terminó")
+    @Test("Un agente pregunta si trabaja, espera permiso o está en pausa; nunca si está listo, te toca, se cortó, duerme, terminó o se cerró solo")
     func agentStates() {
         let asks: [SessionStatus] = [.working, .attention, .paused]
-        let silent: [SessionStatus] = [.idle, .waiting, .failed, .dormant, .exited(0), .exited(nil), .exited(1)]
+        let silent: [SessionStatus] = [.idle, .waiting, .failed, .dormant, .exited(0), .exited(nil), .exited(1), .crashed(1)]
         for status in asks {
             #expect(InterruptRule.needsConfirmation(status: status, isAgent: true, foregroundJob: nil), "\(status)")
         }

@@ -2,7 +2,7 @@ import HiveCore
 import SwiftUI
 
 // Única fuente de verdad de cómo se ve cada estado: naranja = necesita permiso, rojo = se cortó por
-// un error, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar (en
+// un error o se cerró sola, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar (en
 // pausa, lista, terminada).
 // Prioridad en un grupo: permiso > se cortó > sin ver > trabajando. Todas las vistas (Inicio, ⌘K,
 // tarjetas, sidebar, pestañas y riel) dibujan los estados con `StatusStyle` y `StatusGlyphView`:
@@ -12,7 +12,7 @@ import SwiftUI
 enum StatusGlyph: Equatable, CaseIterable {
     /// «!» naranja que rebota al aparecer: necesita permiso.
     case attention
-    /// Triángulo rojo: se cortó por un error.
+    /// Triángulo rojo: se cortó por un error o el agente se cerró solo.
     case failed
     /// Punto verde lleno: te espera y no la viste.
     case pending
@@ -37,21 +37,22 @@ struct StatusStyle: Equatable {
     let color: Color?
     let text: String
 
-    /// El estado de una sesión. El ícono sale del estado; «sin ver» solo cambia el de «tu turno»
-    /// (punto lleno o aro hueco). Una sesión que trabaja se ve trabajando aunque tenga algo sin ver:
+    /// El estado de una sesión. El ícono sale del estado; «sin ver» cambia el de «tu turno» (punto lleno
+    /// o aro hueco) y el de una que terminó. Una sesión que trabaja se ve trabajando aunque tenga algo sin ver:
     /// eso lo cuenta el grupo (`of(ring:)`). `background`: el agente terminó su turno pero sus
     /// subagentes o un workflow siguen trabajando (se ve trabajando, con su propio texto).
     static func of(status: SessionStatus, unseen: Bool, kind: SessionKind, background: Bool = false) -> StatusStyle {
         let text = status == .working && background ? backgroundText : status.label(for: kind)
         switch status {
         case .attention: return StatusStyle(glyph: .attention, color: Theme.attention, text: text)
-        case .failed: return StatusStyle(glyph: .failed, color: Theme.danger, text: text)
+        case .failed, .crashed: return StatusStyle(glyph: .failed, color: Theme.danger, text: text)
         case .waiting: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
                                      : StatusStyle(glyph: .seen, color: nil, text: text)
         case .working: return StatusStyle(glyph: .working, color: Theme.accent, text: text)
         case .paused: return StatusStyle(glyph: .paused, color: nil, text: text)
         case .idle: return StatusStyle(glyph: .idle, color: nil, text: text)
-        case .exited: return StatusStyle(glyph: .exited, color: nil, text: text)
+        case .exited: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
+                                    : StatusStyle(glyph: .exited, color: nil, text: text)
         case .dormant: return StatusStyle(glyph: .none, color: nil, text: text)
         }
     }
@@ -74,7 +75,7 @@ extension Activity.Ring {
     /// Lo que hay que destacar de una sesión sola (misma prioridad que `Activity.ring`).
     static func of(status: SessionStatus, unseen: Bool) -> Activity.Ring {
         if status == .attention { return .attention }
-        if unseen { return status == .failed ? .failed : .pending }
+        if unseen { return status.isFailure ? .failed : .pending }
         if status == .working { return .working }
         return .none
     }
@@ -112,7 +113,7 @@ extension SessionStatus {
     var symbol: String? {
         switch self {
         case .attention: "exclamationmark.circle.fill"
-        case .failed: "exclamationmark.triangle.fill"
+        case .failed, .crashed: "exclamationmark.triangle.fill"
         case .paused: "clock"
         case .exited: "stop.circle"
         default: nil
@@ -130,6 +131,7 @@ extension SessionStatus {
         case .exited: 5
         case .failed: 6
         case .paused: 7
+        case .crashed: 8
         }
     }
 

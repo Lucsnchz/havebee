@@ -38,11 +38,14 @@ struct StatusStyleTests {
         #expect(Activity.Ring.of(status: .idle, unseen: false) == .none)
         #expect(Activity.Ring.of(status: .dormant, unseen: false) == .none)
         #expect(Activity.Ring.of(status: .exited(1), unseen: false) == .none)
+        #expect(Activity.Ring.of(status: .exited(0), unseen: true) == .pending)
+        #expect(Activity.Ring.of(status: .crashed(1), unseen: true) == .failed)
+        #expect(Activity.Ring.of(status: .crashed(1), unseen: false) == .none)
     }
 
     @Test("La regla de una sesión coincide con la del grupo (Activity.ring)")
     func matchesAggregate() {
-        let statuses: [SessionStatus] = [.dormant, .idle, .working, .waiting, .attention, .failed, .exited(nil)]
+        let statuses: [SessionStatus] = [.dormant, .idle, .working, .waiting, .attention, .failed, .exited(nil), .crashed(nil)]
         for status in statuses {
             for unseen in [false, true] {
                 var activity = Activity()
@@ -101,6 +104,9 @@ struct StatusStyleTests {
         check(.idle, unseen: false, .idle, nil, "Lista")
         check(.idle, unseen: false, .idle, nil, "Abierta", kind: .shell)
         check(.exited(0), unseen: false, .exited, nil, "Terminada")
+        check(.exited(0), unseen: true, .pending, Theme.pending, "Terminada")
+        check(.crashed(1), unseen: true, .failed, Theme.danger, "Se cerró sola")
+        check(.crashed(1), unseen: false, .failed, Theme.danger, "Se cerró sola")
         check(.dormant, unseen: false, .none, nil, "Dormida")
 
         // Los grupos usan las mismas formas y los colores del anillo del riel.
@@ -116,8 +122,8 @@ struct StatusStyleTests {
             #expect(statusStyleSame(style.color, ring.color), "\(ring)")
         }
         // Una sesión sola destacada se dibuja igual que el grupo que destaca por ella.
-        for status in [SessionStatus.attention, .failed, .waiting, .working] {
-            let unseen = status == .waiting || status == .failed
+        for status in [SessionStatus.attention, .failed, .waiting, .working, .exited(0), .crashed(1)] {
+            let unseen = status != .attention && status != .working
             let ring = Activity.Ring.of(status: status, unseen: unseen)
             #expect(StatusStyle.of(status: status, unseen: unseen, kind: .codex).glyph == StatusStyle.of(ring: ring).glyph)
         }

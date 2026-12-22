@@ -440,7 +440,7 @@ struct SessionMenu: View {
         if rt?.isRunning == true {
             Button("Reiniciar") { store.requestRestart(session.id) }
             Button("Detener") { store.requestStop(session.id) }
-        } else if case .exited? = rt?.status {
+        } else if rt?.status.isExited == true {
             Button("Reanudar") { store.relaunch(session.id) }
         }
         MoveItems(item: .session(session.id))

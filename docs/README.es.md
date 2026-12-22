@@ -97,7 +97,7 @@ Al cerrar un worktree elegís conservar su carpeta o borrarla y, por separado, e
 
 Los worktrees que ya existían (creados por Warp, Claude, a mano…) se detectan solos. Si quitás uno de Hive sin borrarlo, no vuelve a aparecer. Si borrás uno por fuera, desaparece solo de Hive, salvo que tenga algo corriendo: ahí avisa y se va cuando termina.
 
-Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
+Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron o se cerraron solas, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
 
 ## Dos vistas
 
@@ -108,7 +108,7 @@ Se cambia con el botón de la izquierda de la barra de herramientas o desde *Vis
 
 En las dos, los proyectos van en el mismo orden (el mismo de ⌃⌘1…⌃⌘9): arriba los fijados (clic derecho → «Fijar arriba») y un divisor fino; después los activos, que tienen algo prendido (un agente trabajando o esperándote, una Terminal con un proceso, un comando corriendo) o se usaron hoy (le escribiste a un agente o creaste una sesión: abrir un proyecto no cuenta, así no salta de lugar con el clic); después los apagados, atenuados; y al final «Terminales». Dentro de cada grupo manda el orden que elegís (arrastrando en el árbol o en el riel, o con «Subir» y «Bajar»), así un proyecto no salta de lugar por usarlo. Al cambiar el día, lo de ayer pasa solo a los apagados. Mientras tenés el puntero sobre el riel o el árbol, los proyectos no cambian de lugar solos (se acomodan al sacarlo), y si el orden recién cambió, ⌃⌘1…⌃⌘9 sigue un segundo con el que estabas mirando.
 
-El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso, rojo si alguna se cortó y todavía no la viste y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante, y si alguna se cortó hace lo mismo en rojo (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
+El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso, rojo si alguna se cortó o se cerró sola y todavía no la viste y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante, y si alguna se cortó hace lo mismo en rojo (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
 
 La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso, o por qué se cortó y qué hacer, o cuándo se libera el límite), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
 
@@ -210,12 +210,12 @@ Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc s
 | punto verde | Terminó su turno mientras no mirabas: te toca a vos |
 | aro verde | Terminó y ya lo viste |
 | «!» naranja | Necesita permiso o una respuesta |
-| triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida): la tarjeta y una franja en la sesión dicen por qué y qué hacer |
+| triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida) o el agente se cerró solo: la tarjeta y una franja en la sesión dicen por qué y qué hacer |
 | reloj gris | En pausa: Claude llegó al límite de uso. Dice cuándo se libera (si Claude lo informó) y si sigue solo |
 | punto gris | Terminal abierta |
 | ⏹ | El proceso terminó; «Reanudar conversación» lo vuelve a abrir |
 
-Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta o pide permiso y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
+Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta, pide permiso o se cierra sola y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. Se cierra sola si el agente deja de correr (un error, falta de memoria) mientras trabajaba o te esperaba, sin que la hayas detenido ni salido con `/exit`; «Reanudar conversación» retoma lo que quedó a medias. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
 
 «En pausa» no suma al Dock ni avisa: Claude espera y sigue solo cuando se libera el límite. Si falta más de un día, si apagaste esa espera en Claude o si no se sabe la hora, llega un solo aviso. Si el límite ya se liberó y Claude no siguió (la Mac estuvo dormida, por ejemplo), la sesión pasa a «Tu turno» y la notificación dice cómo seguir. Archivarla o detenerla en ese momento pregunta antes, porque la tarea quedó a medias; reiniciarla (la retoma) o cambiar de IA, no.
 

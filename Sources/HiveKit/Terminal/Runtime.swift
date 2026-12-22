@@ -14,8 +14,8 @@ public final class SessionRuntime {
     @ObservationIgnored var unseenByPermission = false
     public internal(set) var title = ""
     var terminal: HiveTerminalView?
-    /// Lo que pide el agente si espera tu permiso, por qué se cortó y qué hacer, hasta cuándo está en
-    /// pausa o cómo seguir cuando se liberó el límite (nil si no hay nada que explicar).
+    /// Lo que pide el agente si espera tu permiso, por qué se cortó o se cerró y qué hacer, hasta cuándo
+    /// está en pausa o cómo seguir cuando se liberó el límite (nil si no hay nada que explicar).
     public var notice: String? { status.needsYou || status == .paused ? statusNotice : nil }
     var statusNotice: String?
     /// La herramienta que pidió permiso, mientras siga en «Necesita permiso».
@@ -37,6 +37,8 @@ public final class SessionRuntime {
     @ObservationIgnored var isStopping = false
     /// Esc/Ctrl+C cancelan la continuación hasta un nuevo envío explícito; pueden llegar hooks tardíos.
     @ObservationIgnored var manuallyInterrupted = false
+    /// Si le pediste que se cierre desde la terminal (/exit, Ctrl+C): ese cierre no es una caída.
+    @ObservationIgnored var closeRequest = AgentCloseRequest()
 
     @ObservationIgnored var events: TerminalEvents?
     /// Último momento en que la terminal recibió salida (para la regla del silencio).

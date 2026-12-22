@@ -91,6 +91,7 @@ extension AppStore {
         rt.launchId = UUID()
         rt.isStopping = false
         rt.manuallyInterrupted = false
+        rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
         var plan = plan
         plan.environment["HIVE_LAUNCH_ID"] = rt.launchId.uuidString
@@ -162,6 +163,8 @@ extension AppStore {
     /// interactivo ignora SIGTERM, así que ahí no se espera: se cierra al soltar su terminal.
     public func relaunch(_ id: UUID) {
         guard let rt = runtimes[id], !rt.isSwitchingAgent, !relaunching.contains(id) else { return }
+        // La estás atendiendo: lo que tenía sin ver ya no te espera.
+        if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent, rt.isRunning, let old = rt.terminal, old.isProcessRunning else {
             replaceTerminal(id)
             return
@@ -244,9 +247,25 @@ extension AppStore {
         }
         guard !relaunching.contains(id) else { return }
         if !isShuttingDown && code == 0 { clearPendingWork(id) }
+        let closedByYou = isShuttingDown || rt.isStopping || rt.isSwitchingAgent
+        if rt.kind.isAgent, !closedByYou,
+           AgentExit.closedByItself(status: rt.status, code: code, requested: rt.closeRequest.explainsExit(at: environment.now())) {
+            closedByItself(rt, code: code)
+            return
+        }
         rt.status = .exited(code)
-        rt.unseen = false
-        updateBadge()
+        // Lo que quedó sin ver sigue ahí, salvo que la hayas cortado vos.
+        if closedByYou { markSeen(rt) }
+    }
+
+    /// El agente se cerró solo: en rojo, sin ver si no la estabas mirando, y con aviso. Su tarea sigue
+    /// anotada: al reabrirla la retoma.
+    private func closedByItself(_ rt: SessionRuntime, code: Int32?) {
+        let text = AgentExit.text(agent: rt.kind, status: rt.status, code: code)
+        // Si ya te avisé que se cortó y todavía no la viste, es la misma mala noticia.
+        let told = rt.status == .failed && rt.unseen
+        setStatus(rt, .crashed(code), notify: told ? nil : text, recordWork: false)
+        rt.statusNotice = text
     }
 
     func discardRecoveredDraft(_ id: UUID) {

@@ -298,7 +298,7 @@ public final class AppStore {
         for session in sessions {
             guard let rt = runtimes[session.id] else { continue }
             if rt.status == .attention { activity.attention += 1 }
-            else if rt.unseen, rt.status == .failed { activity.failed += 1 }
+            else if rt.unseen, rt.status.isFailure { activity.failed += 1 }
             else if rt.unseen { activity.pending += 1 }
             else if rt.status == .working { activity.working += 1 }
         }

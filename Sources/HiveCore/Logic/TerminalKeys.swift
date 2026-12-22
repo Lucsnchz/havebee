@@ -51,6 +51,16 @@ public enum TerminalInput {
         return isUnmodifiedKittyKey(csi.parameters, code: 27)
     }
 
+    /// Si la entrada es solo Ctrl y esa letra: el byte de control o, con el protocolo de kitty, ESC[99;5u.
+    public static func isControl(_ letter: Character, _ bytes: ArraySlice<UInt8>) -> Bool {
+        guard let code = letter.asciiValue else { return false }
+        if bytes.count == 1 { return bytes.first == code & 0x1F }
+        guard bytes.count > 3, bytes.first == esc, bytes[bytes.index(after: bytes.startIndex)] == UInt8(ascii: "["),
+              let csi = parseCSI(bytes, from: bytes.index(bytes.startIndex, offsetBy: 2)),
+              csi.end == bytes.endIndex, csi.final == UInt8(ascii: "u") else { return false }
+        return isPressedKittyKey(csi.parameters, code: Int(code), modifiers: 4)
+    }
+
     /// Una secuencia CSI que arranca en `start` (justo después de ESC[): parámetros y byte final.
     private static func parseCSI(_ bytes: ArraySlice<UInt8>, from start: Int) -> (parameters: String, final: UInt8, end: Int)? {
         var i = start
@@ -70,14 +80,19 @@ public enum TerminalInput {
     /// `código[:alternativas];modificadores[:evento];texto` sin modificadores (ignora Bloq Mayús
     /// y Bloq Num) y como pulsación o repetición, no como soltar la tecla.
     private static func isUnmodifiedKittyKey(_ parameters: String, code: Int) -> Bool {
+        isPressedKittyKey(parameters, code: code, modifiers: 0)
+    }
+
+    /// Lo mismo con esos modificadores (1 Shift, 2 ⌥, 4 Ctrl) y ninguno más.
+    private static func isPressedKittyKey(_ parameters: String, code: Int, modifiers expected: Int) -> Bool {
         let fields = parameters.split(separator: ";", omittingEmptySubsequences: false)
         guard let key = fields.first?.split(separator: ":").first, Int(key) == code else { return false }
-        guard fields.count > 1, !fields[1].isEmpty else { return true }
+        guard fields.count > 1, !fields[1].isEmpty else { return expected == 0 }
         let parts = fields[1].split(separator: ":", omittingEmptySubsequences: false)
         let modifiers = Int(parts[0]) ?? 1
         let event = parts.count > 1 ? (Int(parts[1]) ?? 1) : 1
         let locks = 64 | 128
-        return (modifiers - 1) & ~locks == 0 && (event == 1 || event == 2)
+        return (modifiers - 1) & ~locks == expected && (event == 1 || event == 2)
     }
 }
 

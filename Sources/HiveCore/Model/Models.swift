@@ -340,7 +340,7 @@ public struct Activity: Equatable, Sendable {
     public var working: Int
     public var pending: Int
     public var attention: Int
-    /// Se cortaron por un error y todavía no las viste.
+    /// Se cortaron por un error o se cerraron solas, y todavía no las viste.
     public var failed: Int
 
     public init(working: Int = 0, pending: Int = 0, attention: Int = 0, failed: Int = 0) {
