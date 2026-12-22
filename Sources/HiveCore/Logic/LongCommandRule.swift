@@ -4,7 +4,7 @@ import Foundation
 /// por segundo qué hay en primer plano.
 public struct LongCommandRule {
     public struct Finished: Equatable, Sendable {
-        /// La línea del comando (ver `CommandLabel`); nil si no se pudo leer.
+        /// La línea del comando (ver `CommandLabel`); nil si no se pudo leer o si fueron muchos cortos.
         public let label: String?
         public let duration: TimeInterval
         public let ending: ProcessEnding
@@ -44,7 +44,6 @@ public struct LongCommandRule {
     /// Volvió al prompt. Recién a la segunda mirada se da por terminado: entre dos comandos de la misma
     /// línea también se pasa por ahí.
     private var end: Date?
-    private var wasWatched = false
 
     public init() {}
 
@@ -53,36 +52,44 @@ public struct LongCommandRule {
     /// - Returns: lo que hay que avisar, si hay algo.
     public mutating func observe(_ command: ForegroundCommand?, now: Date, isWatched: Bool, lastKey: Date,
                                  watch: (pid_t) -> () -> ProcessEnding?) -> Finished? {
+        if let current, current.command.group != command?.group {
+            finish(current, at: now, isWatched: isWatched)
+        }
         guard let command else {
             guard let start else { return nil }
             guard let end else {
                 self.end = now
-                wasWatched = isWatched
-                finishCurrent(at: now)
                 return nil
             }
             defer { self = LongCommandRule() }
-            guard !wasWatched, !isWatched, end.timeIntervalSince(start) > Self.threshold,
-                  end.timeIntervalSince(lastKey) > Self.threshold,
-                  let last, last.ending != nil, let longest else { return nil }
+            guard !isWatched, end.timeIntervalSince(start) > Self.threshold, end.timeIntervalSince(lastKey) > Self.threshold,
+                  let last, let longest, let ending = last.ending else { return nil }
             // De una línea con varios, el que la frenó; si salió bien, el más largo.
-            let told = last.failed ? last : longest
-            return told.ending.map { Finished(label: told.command.label, duration: end.timeIntervalSince(start), ending: $0) }
+            if last.failed { return Finished(label: last.command.label, duration: last.duration, ending: ending) }
+            guard longest.duration > Self.threshold else {
+                return Finished(label: nil, duration: end.timeIntervalSince(start), ending: ending)
+            }
+            return longest.ending.map { Finished(label: longest.command.label, duration: longest.duration, ending: $0) }
         }
         end = nil
         if start == nil { start = now }
-        if current?.command.group == command.group {
-            current?.command = command
-        } else {
-            finishCurrent(at: now)
+        if current == nil {
             current = Job(command: command, start: now, ending: watch(command.group))
+        } else {
+            current?.command = command
         }
         return nil
     }
 
-    private mutating func finishCurrent(at now: Date) {
-        guard let job = current else { return }
+    private mutating func finish(_ job: Job, at now: Date, isWatched: Bool) {
         current = nil
+        // Lo viste terminar: lo que siga en la terminal se cuenta desde cero.
+        guard !isWatched else {
+            start = nil
+            last = nil
+            longest = nil
+            return
+        }
         // De varios unidos con «|» se sabe el código del primero, y el que vale es el del último.
         let ending = job.ending().map { job.command.isPipeline ? .unknown : $0 }
         let done = Done(command: job.command, duration: now.timeIntervalSince(job.start), ending: ending)

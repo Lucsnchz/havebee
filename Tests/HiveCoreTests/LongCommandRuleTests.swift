@@ -83,13 +83,43 @@ struct LongCommandRuleTests {
         good.run("npm run build", group: 2, seconds: 30, ending: .code(0))
         good.run("npm run lint", group: 3, seconds: 2, ending: .code(0))
         good.prompt()
-        #expect(good.told == [.init(label: "npm run build", duration: 41, ending: .code(0))])
+        // El tiempo es el suyo, no el de toda la línea.
+        #expect(good.told == [.init(label: "npm run build", duration: 30, ending: .code(0))])
 
         let bad = Bench()
         bad.run("npm run build", group: 1, seconds: 30, ending: .code(0))
         bad.run("npm test", group: 2, seconds: 3, ending: .code(2))
         bad.prompt()
-        #expect(bad.told == [.init(label: "npm test", duration: 33, ending: .code(2))])
+        #expect(bad.told == [.init(label: "npm test", duration: 3, ending: .code(2))])
+
+        // Muchos cortos (un `for`): ninguno tardó eso, así que no se nombra a uno.
+        let loop = Bench()
+        for group in 1...20 { loop.run("php artisan importar", group: pid_t(group), seconds: 2, ending: .code(0)) }
+        loop.prompt()
+        #expect(loop.told == [.init(label: nil, duration: 40, ending: .code(0))])
+    }
+
+    @Test("El que viste terminar no cuenta para el que lanzaste enseguida")
+    func watchedFirst() {
+        let bench = Bench()
+        bench.isWatched = true
+        bench.run("npm run build", group: 1, seconds: 300, ending: .code(0))
+        bench.look(nil)
+        bench.look(ForegroundCommand(group: 2, label: "npm test"))
+        bench.isWatched = false
+        bench.run("npm test", group: 2, seconds: 15, ending: .code(0))
+        bench.prompt()
+        #expect(bench.told == [.init(label: "npm test", duration: 16, ending: .code(0))])
+
+        // Ni siquiera si falló: también lo viste. Y lo que quedó es corto.
+        let failed = Bench()
+        failed.isWatched = true
+        failed.run("npm run build", group: 1, seconds: 300, ending: .code(1))
+        failed.look(nil)
+        failed.isWatched = false
+        failed.run("ls", group: 2, seconds: 5, ending: .code(0))
+        failed.prompt()
+        #expect(failed.told.isEmpty)
     }
 
     @Test("Suspendido con Ctrl+Z no terminó; con «|», no se sabe cómo")
