@@ -69,6 +69,12 @@ final class HomeBench {
     /// Si el teclado está en un campo de texto.
     var isWriting: Bool { window.firstResponder is NSTextView }
 
+    /// Dónde está en la ventana el campo que tiene el teclado.
+    var field: CGRect {
+        guard let view = (window.firstResponder as? NSTextView)?.enclosingScrollView else { return .null }
+        return view.convert(view.bounds, to: nil)
+    }
+
     /// Toca «Responder» en la tarjeta de esa columna y espera a que el campo tenga el teclado.
     func openReply(_ column: Int) async throws {
         try await click(Self.reply(column).x, Self.reply(column).y)
@@ -137,6 +143,8 @@ extension HomeWorld {
 @Suite("Contestar desde el Inicio", .serialized)
 struct HomeReplyTests {
     private let stock = "Agregá validación de stock"
+    private let api = "Migrá la API de pagos a la v2"
+    private let push = "Notificaciones push"
 
     @Test("Con el mouse y el teclado: «Responder» despliega sin abrir la sesión, Enter manda una sola vez y Espacio escribe")
     func typing() async throws {
@@ -218,10 +226,12 @@ struct HomeReplyTests {
         let bench = try await HomeBench(w)
         try await bench.openReply(3)
         try await bench.type("uno")
+        let field = bench.field
         w.set("Migrá la API de pagos a la v2", .waiting, unseen: true)
         w.set(stock, .working)
         w.set("Notificaciones push", .working)
         try await bench.pause()
+        #expect(bench.field == field)
         try await bench.type(" dos")
         #expect(await waitUntil { w.store.homeReplies.text == "uno dos" })
         // La propia pasa a trabajar: se queda en su grupo y tampoco pierde el teclado.
@@ -229,7 +239,92 @@ struct HomeReplyTests {
         try await bench.pause()
         try await bench.type(" tres")
         #expect(await waitUntil { w.store.homeReplies.text == "uno dos tres" })
-        #expect(w.store.homeReplies.heldStatus == .waiting)
+        #expect(bench.field == field)
+    }
+
+    /// Un aviso de Claude, por el mismo camino que los de verdad.
+    private func hook(_ w: HomeWorld, _ name: String, _ event: String, _ payload: JSONValue = [:]) {
+        w.store.handle([HiveEvent(sessionId: w.id(name), source: "claude", name: event, payload: payload)])
+    }
+
+    @Test("El campo no se corre ni un punto cuando las demás terminan, piden permiso o lo resuelven", arguments: [1848, 1028] as [CGFloat])
+    func staysInPlace(width: CGFloat) async throws {
+        let w = try HomeWorld.busy()
+        let sent = w.record(stock)
+        let bench = try await HomeBench(w, size: CGSize(width: width, height: 1000))
+        w.store.openHomeReply(w.id(stock))
+        #expect(await waitUntil { bench.isWriting })
+        try await bench.type("dale")
+        try await bench.pause(200)
+        let field = bench.field
+        #expect(!field.isEmpty)
+        // La más usada pasa a ser la que recién terminó.
+        w.world.advance(60)
+        hook(w, api, "Stop", ["last_assistant_message": "Listo."])
+        try await bench.pause()
+        #expect(w.runtime(api).status == .waiting && bench.field == field)
+        // El permiso de arriba, que ocupa tres renglones, se resuelve y termina.
+        hook(w, push, "PostToolUse", ["tool_name": "Bash"])
+        hook(w, push, "Stop", ["last_assistant_message": "Listo."])
+        try await bench.pause()
+        #expect(w.runtime(push).status == .waiting && bench.field == field)
+        // Otra pide uno: se ve en su tarjeta, con el color y lo que pide.
+        hook(w, api, "PermissionRequest", ["tool_name": "Bash", "tool_input": ["command": "php artisan migrate --force && php artisan db:seed --class=PermisosSeeder"]])
+        try await bench.pause()
+        #expect(w.runtime(api).status == .attention && bench.field == field)
+        try await bench.picture("inicio-quieto-\(Int(width) + 72)")
+        // El resumen de arriba no espera.
+        #expect(w.store.homePlaces.count(.attention, .failed, .waiting) == 6 && w.store.homePlaces.count(.working) == 1)
+        // «Enviar» sigue debajo del mouse, y al plegarla cada una va a su grupo.
+        try await bench.enter()
+        #expect(await waitUntil { sent().last == 13 })
+        #expect(w.store.homeReplies.places == nil)
+        #expect(w.groups.map(\.title) == ["Necesitan permiso", "Se cortaron", "Tu turno", "Trabajando", "En pausa", "Recientes"])
+        #expect(w.groups[0].items.map(\.session.name) == [api])
+    }
+
+    @Test("Una de arriba que pasa a pedir permiso no crece mientras escribís: lo que pide entra en el alto que tenía")
+    func heldHeight() async throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "api", session: api, pending: true),
+                               HomeWorld.Entry(project: "tienda", session: stock, reply: "Listo.")])
+        w.set(stock, .waiting)
+        let bench = try await HomeBench(w, size: CGSize(width: 1028, height: 500))
+        w.store.openHomeReply(w.id(stock))
+        #expect(await waitUntil { bench.isWriting })
+        try await bench.pause(200)
+        let field = bench.field
+        w.store.resumeInterrupted([w.id(api)])
+        #expect(await waitUntil { w.runtime(api).status == .working })
+        hook(w, api, "PermissionRequest", ["tool_name": "Bash", "tool_input": ["command": "php artisan migrate --force && php artisan db:seed --class=PermisosSeeder"]])
+        try await bench.pause(200)
+        #expect(w.runtime(api).status == .attention && bench.field == field)
+        try await bench.picture("inicio-quieto-renglones")
+        // Al plegarla, crece hasta mostrarlo entero.
+        w.store.homeReplies.close()
+        try await bench.pause(200)
+        try await bench.picture("inicio-quieto-renglones-despues")
+        w.store.openHomeReply(w.id(stock))
+        #expect(await waitUntil { bench.isWriting })
+        try await bench.pause(200)
+        #expect(bench.field.minY != field.minY)
+    }
+
+    @Test("Con una tarjeta desplegada nadie cambia de grupo ni de orden; las sesiones nuevas van al final")
+    func holdsPlaces() throws {
+        let w = try HomeWorld.busy()
+        func names(_ places: HomeSessionGroups.Places) -> [[String]] {
+            HomeSessionGroups.build(projects: w.store.projects, columns: 1, places: places).map { $0.items.map(\.session.name) }
+        }
+        let places = w.store.homePlaces, before = names(places)
+        w.world.advance(60)
+        hook(w, api, "Stop", ["last_assistant_message": "Listo."])
+        let project = try #require(w.store.repoProjects.first { $0.name == "docs" })
+        w.store.openInBackground(.claude, in: project.branches[0])
+        #expect(names(places) == before.dropLast() + [before.last! + ["Claude 2"]])
+        #expect(names(w.store.homePlaces)[2].first == api)
+        // Una que archivaste se va.
+        w.store.archive(w.id("Cambiá el hero"))
+        #expect(!names(places).joined().contains("Cambiá el hero"))
     }
 
     @Test("Si mientras escribís pasa a pedir permiso, Enter no manda nada y el texto queda")

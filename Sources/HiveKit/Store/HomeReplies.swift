@@ -8,8 +8,8 @@ import Observation
 final class HomeReplies {
     /// La tarjeta desplegada.
     private(set) var openId: UUID?
-    /// El estado que tenía al desplegarla: mientras escribís se queda en su grupo, aunque cambie.
-    private(set) var heldStatus: SessionStatus?
+    /// Dónde estaba cada tarjeta al desplegarla: mientras escribís se quedan ahí.
+    private(set) var places: HomeSessionGroups.Places?
     /// Lo escrito en la tarjeta desplegada. Aparte de los borradores, para que escribir no redibuje las demás.
     var text = ""
     /// El alto de la respuesta desplegada, una vez que se leyó: recién ahí se sabe si la tarjeta entra en la ventana.
@@ -28,11 +28,11 @@ final class HomeReplies {
         saved = SavedReplies(saved: defaults.stringArray(forKey: Self.savedKey))
     }
 
-    func open(_ id: UUID, status: SessionStatus?) {
+    func open(_ id: UUID, places: HomeSessionGroups.Places) {
         guard openId != id else { return }
         close()
         openId = id
-        heldStatus = status
+        self.places = places
         text = drafts.removeValue(forKey: id) ?? ""
     }
 
@@ -40,7 +40,7 @@ final class HomeReplies {
     func close() {
         if let openId, Self.isMeaningful(text) { drafts[openId] = text }
         openId = nil
-        heldStatus = nil
+        places = nil
         text = ""
         answerHeight = 0
     }
@@ -76,9 +76,12 @@ extension AppStore {
         homeReplies.close()
     }
 
+    /// Dónde va ahora cada sesión en el Inicio.
+    var homePlaces: HomeSessionGroups.Places { HomeSessionGroups.Places(projects) { runtimes[$0]?.status } }
+
     /// Despliega la tarjeta con la respuesta entera: leerla ahí cuenta como haberla visto.
     func openHomeReply(_ id: UUID) {
-        homeReplies.open(id, status: runtimes[id]?.status)
+        homeReplies.open(id, places: homePlaces)
         if let rt = runtimes[id], rt.status != .attention { markSeen(rt) }
     }
 

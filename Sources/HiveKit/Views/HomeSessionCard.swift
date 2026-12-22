@@ -12,6 +12,9 @@ struct HomeSessionCard: View {
     let branch: Branch
     let session: Session
     var monitor: UsageMonitor = .shared
+    /// Cambió de estado mientras el Inicio está quieto (ver `HomeSessionGroups.Places`): el título de su grupo
+    /// ya no vale para ella, así que lo dice la tarjeta.
+    var changedState = false
     @State private var hovering = false
 
     var body: some View {
@@ -39,7 +42,7 @@ struct HomeSessionCard: View {
                     .justForReading()
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        if Self.marks(style.glyph) { StatusGlyphView(glyph: style.glyph, size: 10) }
+                        if changedState || Self.marks(style.glyph) { StatusGlyphView(glyph: style.glyph, size: 10) }
                         Text(session.name)
                             .font(HiveFont.heading)
                             .lineLimit(1)

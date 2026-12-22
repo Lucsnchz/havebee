@@ -21,6 +21,61 @@ struct HomeSessionGroups {
         var id: String { title }
     }
 
+    /// En qué grupo va una sesión, de arriba a abajo.
+    enum Section: CaseIterable {
+        case attention, failed, interrupted, waiting, working, paused, recent
+
+        init(_ session: Session, status: SessionStatus?) {
+            self = switch status {
+            case .attention: .attention
+            case .waiting: .waiting
+            case .working: .working
+            case .paused: .paused
+            case let status where status?.isFailure == true: .failed
+            default: session.wasInterrupted(status: status) ? .interrupted : .recent
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .attention: "Necesitan permiso"
+            case .failed: "Se cortaron"
+            case .interrupted: "Quedaron a medias"
+            case .waiting: "Tu turno"
+            case .working: "Trabajando"
+            case .paused: "En pausa"
+            case .recent: "Recientes"
+            }
+        }
+
+        var glyph: StatusGlyph {
+            switch self {
+            case .attention: .attention
+            case .failed: .failed
+            case .waiting: .pending
+            case .working: .working
+            case .paused: .paused
+            case .interrupted, .recent: .none
+            }
+        }
+    }
+
+    /// Dónde estaba cada tarjeta al desplegar una. Mientras escribís ninguna cambia de lugar, aunque otra
+    /// sesión termine o pida permiso: se te correría el campo debajo del mouse.
+    struct Places: Equatable {
+        /// Las sesiones en el orden en que se veían.
+        fileprivate let order: [UUID: Int]
+        let sections: [UUID: Section]
+
+        init(_ projects: [Project], status: (UUID) -> SessionStatus?) {
+            let items = HomeSessionGroups.items(projects)
+            order = Dictionary(uniqueKeysWithValues: zip(items.map(\.id), 0...))
+            sections = Dictionary(uniqueKeysWithValues: items.map { ($0.id, Section($0.session, status: status($0.id))) })
+        }
+
+        func count(_ sections: Section...) -> Int { self.sections.values.filter(sections.contains).count }
+    }
+
     /// Todas las sesiones sin archivar, primero lo más reciente.
     static func items(_ projects: [Project]) -> [Item] {
         projects.flatMap { project in
@@ -37,24 +92,20 @@ struct HomeSessionGroups {
     /// «Necesitan permiso», «Se cortaron», «Quedaron a medias», «Tu turno», «Trabajando», «En pausa» y las
     /// más recientes del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
     static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?) -> [Group] {
+        build(projects: projects, columns: columns, places: Places(projects, status: status))
+    }
+
+    /// Con las tarjetas donde las dejó `places`. Las sesiones nuevas van al final de «Recientes»: es la última
+    /// fila, así que no corren a nadie.
+    static func build(projects: [Project], columns: Int, places: Places) -> [Group] {
         let all = items(projects)
-        let attention = all.filter { status($0.id) == .attention }
-        let failed = all.filter { status($0.id)?.isFailure == true }
-        let interrupted = all.filter { $0.session.wasInterrupted(status: status($0.id)) }
-        let waiting = all.filter { status($0.id) == .waiting }
-        let working = all.filter { status($0.id) == .working }
-        let paused = all.filter { status($0.id) == .paused }
-        let shown = Set((attention + failed + interrupted + waiting + working + paused).map(\.id))
-        let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit(columns: columns)))
-        return [
-            Group(title: "Necesitan permiso", glyph: .attention, items: attention),
-            Group(title: "Se cortaron", glyph: .failed, items: failed),
-            Group(title: "Quedaron a medias", glyph: .none, items: interrupted, isInterrupted: true),
-            Group(title: "Tu turno", glyph: .pending, items: waiting),
-            Group(title: "Trabajando", glyph: .working, items: working),
-            Group(title: "En pausa", glyph: .paused, items: paused),
-            Group(title: "Recientes", glyph: .none, items: recent),
-        ].filter { !$0.items.isEmpty }
+        let known = all.filter { places.order[$0.id] != nil }.sorted { places.order[$0.id]! < places.order[$1.id]! }
+        let new = all.filter { places.order[$0.id] == nil }
+        return Section.allCases.compactMap { section in
+            var items = known.filter { places.sections[$0.id] == section }
+            if section == .recent { items = items.prefix(recentLimit(columns: columns)) + new }
+            return items.isEmpty ? nil : Group(title: section.title, glyph: section.glyph, items: items, isInterrupted: section == .interrupted)
+        }
     }
 
     /// Ancho mínimo de una tarjeta y espacio entre ellas. Cinco por fila en un monitor de 1920.
@@ -131,17 +182,20 @@ struct HomeView: View {
     var body: some View {
         let columns = HomeSessionGroups.columns(for: width)
         let replies = store.homeReplies
-        let groups = HomeSessionGroups.build(projects: store.projects, columns: columns, status: {
-            $0 == replies.openId ? replies.heldStatus : store.runtimes[$0]?.status
-        })
+        // La desplegada se pudo archivar o quitar.
+        let expanded = replies.openId.flatMap { store.sessionContext($0)?.session.isArchived == false ? $0 : nil }
+        let now = store.homePlaces
+        let places = expanded == nil ? now : replies.places ?? now
+        let groups = HomeSessionGroups.build(projects: store.projects, columns: columns, places: places)
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    header(groups)
+                    header(now)
                     if groups.isEmpty {
                         emptyState
                     } else {
-                        grid(HomeSessionGroups.rows(groups, columns: columns, expanded: replies.openId), columns: columns, expanded: replies.openId)
+                        grid(HomeSessionGroups.rows(groups, columns: columns, expanded: expanded), columns: columns, expanded: expanded,
+                             changed: Set(now.sections.filter { $0.value != places.sections[$0.key] ?? .recent }.keys))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -172,7 +226,8 @@ struct HomeView: View {
         }
     }
 
-    private func grid(_ rows: [HomeSessionGroups.Row], columns: Int, expanded: UUID?) -> some View {
+    /// `changed`: las que ya no están en el estado que dice el título de su grupo.
+    private func grid(_ rows: [HomeSessionGroups.Row], columns: Int, expanded: UUID?, changed: Set<UUID>) -> some View {
         let blocks = rows.map { row in
             row.placements.map { placement in
                 HomeLayout.Block(span: placement.span, cards: placement.group.items.count,
@@ -184,24 +239,24 @@ struct HomeView: View {
         let several = groups.flatMap(\.items).filter { store.replyGate($0.id) == .open }.count > 1
         let host = several ? (groups.first { $0.glyph == .pending } ?? groups.first { $0.glyph == .failed })?.id : nil
         let cells = rows.flatMap(\.placements).flatMap { [Cell.title($0.group)] + $0.group.items.map(Cell.card) }
-        return HomeLayout(columns: columns, rows: blocks) {
+        return HomeLayout(columns: columns, rows: blocks, expanded: expanded) {
             ForEach(cells) { cell in
                 switch cell {
                 case .title(let group): HomeGroupTitle(group: group, offersReplyToMany: group.id == host)
-                case .card(let item): HomeSessionCard(project: item.project, branch: item.branch, session: item.session, monitor: monitor)
+                case .card(let item):
+                    HomeSessionCard(project: item.project, branch: item.branch, session: item.session, monitor: monitor,
+                                    changedState: changed.contains(item.id))
                 }
             }
         }
     }
 
-    private func header(_ groups: [HomeSessionGroups.Group]) -> some View {
-        let waiting = groups.filter { [.attention, .failed, .pending].contains($0.glyph) }.map(\.items.count).reduce(0, +)
-        let working = groups.first { $0.title == "Trabajando" }?.items.count ?? 0
-        let interrupted = groups.first(where: \.isInterrupted)?.items.count ?? 0
-        return VStack(alignment: .leading, spacing: 4) {
+    private func header(_ now: HomeSessionGroups.Places) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Inicio")
                 .font(.system(size: 26, weight: .bold))
-            Text(HomeSessionGroups.summary(waiting: waiting, working: working, interrupted: interrupted))
+            Text(HomeSessionGroups.summary(waiting: now.count(.attention, .failed, .waiting), working: now.count(.working),
+                                           interrupted: now.count(.interrupted)))
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
