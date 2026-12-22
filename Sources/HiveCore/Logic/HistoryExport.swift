@@ -150,6 +150,11 @@ public enum HistoryExport {
         return pool.min { abs($0.date.timeIntervalSince(target.date)) < abs($1.date.timeIntervalSince(target.date)) }?.id
     }
 
+    /// La última respuesta, entera. nil si no hay o si le pediste algo después y el turno se cortó antes de contestar.
+    public static func lastReply(_ log: [HistoryEntry]) -> String? {
+        log.last { $0.role == .assistant || $0.role == .user }.flatMap { $0.role == .assistant ? $0.text : nil }
+    }
+
     // MARK: - Markdown
 
     /// Un pedazo del texto de una respuesta: prosa (Markdown en línea) o un bloque ``` de código.

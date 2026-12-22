@@ -1,0 +1,353 @@
+import AppKit
+import Foundation
+import HiveCore
+import SwiftUI
+import Testing
+@testable import HiveKit
+
+/// El Inicio en una ventana, con un mouse y un teclado que solo existen para ella.
+@MainActor
+final class HomeBench {
+    let world: HomeWorld
+    let window: NSWindow
+    let host: NSView
+    private let defaults = SnapshotDefaults()
+    var store: AppStore { world.store }
+
+    init(_ world: HomeWorld, size: CGSize = CGSize(width: 1848, height: 1000)) async throws {
+        await SharedMouse.take()
+        _ = NSApplication.shared
+        self.world = world
+        host = NSHostingView(rootView: EmptyDetailView().environment(world.store).environment(\.hiveNow, Snapshot.now)
+            .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
+            .defaultAppStorage(defaults.defaults))
+        window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        try await pause(250)
+    }
+
+    deinit {
+        MainActor.assumeIsolated {
+            window.close()
+            SharedMouse.release()
+        }
+    }
+
+    func pause(_ milliseconds: Int = 80) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    /// Un clic, medido desde arriba a la izquierda.
+    func click(_ x: CGFloat, _ y: CGFloat) async throws {
+        let point = NSPoint(x: x, y: host.bounds.height - y)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+        }
+        try await pause()
+    }
+
+    /// Dónde está una tarjeta de la primera fila (cinco por fila en 1920) y su «Responder».
+    static func card(_ column: Int) -> CGPoint { CGPoint(x: 32 + CGFloat(column) * 360 + 150, y: 165) }
+    static func reply(_ column: Int) -> CGPoint { CGPoint(x: 32 + CGFloat(column) * 360 + 344 - 45, y: 201) }
+
+    func key(_ characters: String, code: UInt16, flags: NSEvent.ModifierFlags = []) async throws {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+        }
+        try await pause()
+    }
+
+    func type(_ text: String) async throws {
+        for character in text { try await key(String(character), code: character == " " ? 49 : 0) }
+    }
+
+    /// Si el teclado está en un campo de texto.
+    var isWriting: Bool { window.firstResponder is NSTextView }
+
+    /// Toca «Responder» en la tarjeta de esa columna y espera a que el campo tenga el teclado.
+    func openReply(_ column: Int) async throws {
+        try await click(Self.reply(column).x, Self.reply(column).y)
+        #expect(await waitUntil { isWriting })
+        try await pause()
+    }
+
+    func enter(_ flags: NSEvent.ModifierFlags = []) async throws { try await key("\r", code: 36, flags: flags) }
+    func escape() async throws { try await key("\u{1B}", code: 53) }
+
+    /// Con HIVE_SNAPSHOTS guarda cómo se ve ahora, en oscuro y en claro.
+    func picture(_ name: String) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] else { return }
+        for (appearance, suffix) in [(NSAppearance.Name.darkAqua, ""), (.aqua, "-claro")] {
+            window.appearance = NSAppearance(named: appearance)
+            try await pause(150)
+            let rep = try #require(Snapshot.bitmap(for: host))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)\(suffix).png"))
+        }
+        window.appearance = nil
+    }
+}
+
+extension HomeWorld {
+    /// Anota lo que le llega a la terminal de una sesión, por el mismo camino que el teclado.
+    func record(_ name: String) -> () -> [UInt8] {
+        var sent: [UInt8] = []
+        let id = id(name)
+        runtime(name).terminal?.onUserInput = { [store] data in
+            sent += data
+            store.userInput(id, data)
+        }
+        return { sent }
+    }
+
+    /// Lo que dejó el historial de una sesión.
+    func log(_ name: String, _ entries: [(HistoryEntry.Role, String)]) {
+        for (role, text) in entries {
+            store.history.append(HistoryEntry(date: Snapshot.now, role: role, text: text), sessionId: id(name), agentName: "Claude Code")
+        }
+        store.historyVersions[id(name), default: 0] += 1
+    }
+
+    static let longReply = """
+    ## Listo: agregué la validación de stock
+
+    Ahora el pedido no se puede confirmar si **falta stock** de algún producto. Cambié tres cosas:
+
+    - `Order.php` revisa las cantidades antes de guardar.
+    - El carrito avisa cuál producto no alcanza.
+    - Los tests cubren el caso de dos compras a la vez.
+
+    ```php
+    if ($item->quantity > $item->product->stock) {
+        throw new OutOfStock($item->product);
+    }
+    ```
+
+    Los 48 tests pasan. ¿Querés que también lo muestre en la ficha del producto, o lo dejamos para después?
+    """
+}
+
+@MainActor
+@Suite("Contestar desde el Inicio", .serialized)
+struct HomeReplyTests {
+    private let stock = "Agregá validación de stock"
+
+    @Test("Con el mouse y el teclado: «Responder» despliega sin abrir la sesión, Enter manda una sola vez y Espacio escribe")
+    func typing() async throws {
+        let w = try HomeWorld.busy()
+        w.log(stock, [(.user, "agregá la validación"), (.assistant, HomeWorld.longReply)])
+        let sent = w.record(stock)
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        #expect(w.store.homeReplies.openId == w.id(stock))
+        #expect(w.store.selection == nil)
+        #expect(!w.runtime(stock).unseen)
+        try await bench.picture("inicio-responder-1920")
+        try await bench.type("dale, segui")
+        #expect(await waitUntil { w.store.homeReplies.text == "dale, segui" })
+        #expect(w.store.selection == nil && sent().isEmpty)
+        try await bench.enter(.shift)
+        #expect(await waitUntil { w.store.homeReplies.text == "dale, segui\n" })
+        #expect(sent().isEmpty)
+        try await bench.type("ya")
+        try await bench.enter()
+        #expect(await waitUntil { sent().last == 13 })
+        #expect(String(decoding: sent().dropLast(), as: UTF8.self) == "dale, segui ya")
+        #expect(sent().filter { $0 == 13 }.count == 1)
+        #expect(await waitUntil { w.runtime(stock).status == .working })
+        // Se pliega, no queda borrador y seguís en el Inicio.
+        #expect(w.store.homeReplies.openId == nil && !w.store.homeReplies.hasDraft(w.id(stock)))
+        #expect(w.store.selection == nil && w.store.alert == nil)
+    }
+
+    @Test("Tocar la tarjeta abre la sesión; desplegada, solo el encabezado. Esc la pliega y guarda lo escrito")
+    func opening() async throws {
+        let w = try HomeWorld.busy()
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        try await bench.type("dale")
+        // La respuesta y el campo no la abren.
+        try await bench.click(HomeBench.card(2).x, HomeBench.card(2).y + 50)
+        #expect(w.store.selection == nil)
+        try await bench.click(HomeBench.card(2).x, HomeBench.card(2).y + 90)
+        try await bench.escape()
+        #expect(await waitUntil { w.store.homeReplies.openId == nil })
+        #expect(w.store.homeReplies.hasDraft(w.id(stock)))
+        // «Seguir escribiendo» lo trae de vuelta, y el encabezado abre la sesión.
+        try await bench.openReply(2)
+        #expect(await waitUntil { w.store.homeReplies.text == "dale" })
+        try await bench.click(HomeBench.card(2).x, HomeBench.card(2).y)
+        #expect(await waitUntil { w.store.selection == .session(w.id(stock)) })
+        #expect(w.store.homeReplies.hasDraft(w.id(stock)))
+        w.store.select(nil)
+        try await bench.pause(250)
+        try await bench.click(HomeBench.card(1).x, HomeBench.card(1).y)
+        #expect(await waitUntil { w.store.selection == .session(w.id("Reporte de ventas")) })
+    }
+
+    @Test("En una ventana baja, el Inicio baja hasta que se ve el campo")
+    func scrollsIntoView() async throws {
+        let w = try HomeWorld.busy()
+        w.log(stock, [(.assistant, HomeWorld.longReply)])
+        let bench = try await HomeBench(w, size: CGSize(width: 1028, height: 420))
+        w.store.openHomeReply(w.id(stock))
+        #expect(await waitUntil { bench.isWriting && w.store.homeReplies.answerHeight > 200 })
+        try await bench.type("dale")
+        let field = try #require(bench.window.firstResponder as? NSView)
+        #expect(await waitUntil { bench.host.bounds.contains(field.convert(field.bounds, to: nil)) })
+        #expect(await waitUntil { w.store.homeReplies.text == "dale" })
+        // Crece con lo que escribís, hasta ocho renglones.
+        let one = field.frame.height
+        try await bench.enter(.shift)
+        try await bench.type("y")
+        #expect(await waitUntil { abs((field.enclosingScrollView?.frame.height ?? 0) - one * 2) < 3 })
+        try await bench.picture("inicio-responder-bajo")
+        w.store.homeReplies.text = String(repeating: "otro renglón\n", count: 20)
+        #expect(await waitUntil { abs((field.enclosingScrollView?.frame.height ?? 0) - one * ReplyField.maxLines) < 5 })
+    }
+
+    @Test("Mientras escribís, otra sesión cambia de grupo: el campo sigue con el teclado y la tarjeta en su lugar")
+    func keepsFocus() async throws {
+        let w = try HomeWorld.busy()
+        let bench = try await HomeBench(w)
+        try await bench.openReply(3)
+        try await bench.type("uno")
+        w.set("Migrá la API de pagos a la v2", .waiting, unseen: true)
+        w.set(stock, .working)
+        w.set("Notificaciones push", .working)
+        try await bench.pause()
+        try await bench.type(" dos")
+        #expect(await waitUntil { w.store.homeReplies.text == "uno dos" })
+        // La propia pasa a trabajar: se queda en su grupo y tampoco pierde el teclado.
+        w.set("Revisá los tests de pagos", .working)
+        try await bench.pause()
+        try await bench.type(" tres")
+        #expect(await waitUntil { w.store.homeReplies.text == "uno dos tres" })
+        #expect(w.store.homeReplies.heldStatus == .waiting)
+    }
+
+    @Test("Si mientras escribís pasa a pedir permiso, Enter no manda nada y el texto queda")
+    func permissionWhileTyping() async throws {
+        let w = try HomeWorld.busy()
+        let sent = w.record(stock)
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        try await bench.type("dale")
+        w.set(stock, .attention, unseen: true, notice: "Pide permiso para Bash: rm -rf storage/logs")
+        try await bench.pause()
+        try await bench.enter()
+        try await bench.pause()
+        #expect(sent().isEmpty && w.store.homeReplies.text == "dale")
+        #expect(w.runtime(stock).status == .attention)
+        // Podés seguir escribiendo donde estabas.
+        try await bench.type(" ya")
+        #expect(await waitUntil { w.store.homeReplies.text == "dale ya" })
+        // No salta un aviso ni te cambia de pantalla.
+        #expect(w.store.alert == nil && w.store.selection == nil)
+        try await bench.picture("inicio-responder-permiso")
+        // Contestado el permiso y de nuevo tu turno, sigue ahí para mandarlo.
+        w.set(stock, .waiting)
+        w.store.sendHomeReply()
+        #expect(await waitUntil { sent().last == 13 })
+    }
+
+    @Test("A quién se le puede contestar: ni sin proceso, ni a medio escribir en la terminal, ni a Gemini, ni a una Terminal")
+    func gates() throws {
+        let w = try HomeWorld([
+            HomeWorld.Entry(project: "a", session: "claude"), HomeWorld.Entry(project: "a", session: "gemini", kind: .gemini),
+            HomeWorld.Entry(project: "a", session: "terminal", kind: .shell), HomeWorld.Entry(project: "a", session: "cerrada", reply: "Listo"),
+        ])
+        #expect(w.store.replyGate(w.id("claude")) == .closed)
+        for name in ["claude", "gemini", "terminal"] { w.set(name, .waiting) }
+        #expect(w.store.replyGate(w.id("claude")) == .open)
+        #expect(w.store.replyGate(w.id("gemini")) == .unsure)
+        #expect(w.store.replyGate(w.id("terminal")) == .closed)
+        #expect(w.store.replyGate(w.id("cerrada")) == .closed)
+        w.runtime("claude").hooksSeen = false
+        #expect(w.store.replyGate(w.id("claude")) == .unsure)
+        w.runtime("claude").hooksSeen = true
+        w.runtime("claude").draft.type(Array("hola".utf8)[...])
+        #expect(w.store.replyGate(w.id("claude")) == .unsent)
+        // Ninguna se abre ni recibe nada.
+        #expect(w.store.reply("dale", to: Array(w.ids.values)).isEmpty)
+        #expect(w.store.selection == nil && w.store.alert == nil)
+    }
+
+    @Test("El botón de la tarjeta: responder si se puede, seguir si dejaste algo, leer si está cerrada, nada si trabaja o pide permiso")
+    func actions() {
+        #expect(HomeCardAction.of(gate: .open, hasReply: false, hasDraft: false) == .reply)
+        #expect(HomeCardAction.of(gate: .permission, hasReply: true, hasDraft: true) == .resume)
+        #expect(HomeCardAction.of(gate: .closed, hasReply: true, hasDraft: false) == .read)
+        #expect(HomeCardAction.of(gate: .closed, hasReply: false, hasDraft: false) == nil)
+        for gate in [ReplyGate.permission, .paused, .working] { #expect(HomeCardAction.of(gate: gate, hasReply: true, hasDraft: false) == nil) }
+    }
+
+    @Test("Un borrador por sesión: sobrevive a cambiar de tarjeta y a salir del Inicio, y avisa antes de reiniciar")
+    func drafts() throws {
+        let w = try HomeWorld.busy()
+        let replies = w.store.homeReplies
+        w.store.openHomeReply(w.id(stock))
+        replies.text = "para la primera"
+        w.store.openHomeReply(w.id("Cambiá el hero"))
+        #expect(replies.text.isEmpty && replies.hasDraft(w.id(stock)) && !replies.hasDraft(w.id("Cambiá el hero")))
+        replies.text = "  \n"
+        #expect(w.store.restartSummary().unsent == [stock])
+        replies.close()
+        #expect(replies.openId == nil && !replies.hasDraft(w.id("Cambiá el hero")))
+        w.store.openHomeReply(w.id(stock))
+        #expect(replies.text == "para la primera")
+        // Vacía no manda nada.
+        replies.text = " "
+        w.store.sendHomeReply()
+        #expect(replies.openId == w.id(stock) && w.store.restartSummary().unsent.isEmpty)
+    }
+
+    @Test("Desplegada ocupa dos columnas si entra, y su grupo no salta de fila")
+    func layout() throws {
+        func cards(_ block: HomeLayout.Block) -> [[Int]] { HomeLayout.lines(block).map { $0.map(\.card) } }
+        #expect(cards(.init(span: 3, cards: 5)) == [[0, 1, 2], [3, 4]])
+        #expect(cards(.init(span: 3, cards: 3, expanded: 0)) == [[0, 1], [2]])
+        #expect(cards(.init(span: 3, cards: 3, expanded: 2)) == [[0, 1], [2]])
+        #expect(HomeLayout.lines(.init(span: 3, cards: 1, expanded: 0))[0][0].span == 2)
+        #expect(HomeLayout.lines(.init(span: 1, cards: 2, expanded: 0)).map { $0[0].span } == [1, 1])
+        #expect(HomeLayout.lines(.init(span: 2, cards: 0)).isEmpty)
+
+        let w = try HomeWorld.busy()
+        func spans(_ expanded: String?) -> [[Int]] {
+            HomeSessionGroups.rows(w.groups, columns: 5, expanded: expanded.map(w.id)).map { $0.placements.map(\.span) }
+        }
+        #expect(spans(nil) == [[1, 1, 3], [2, 1], [5]])
+        #expect(spans(stock) == [[1, 1, 3], [2, 1], [5]])
+        #expect(spans("Plantillas") == [[1, 1, 3], [2, 2], [5]])
+    }
+
+    @Test("Pocas y muchas sesiones, a 1920 y a 1100, con una desplegada")
+    func snapshots() async throws {
+        let many = try HomeWorld((0..<34).map { index in
+            HomeWorld.Entry(project: ["tienda", "panel", "api", "landing", "correo", "mapas"][index % 6], session: "Tarea \(index + 1): \(["revisá los pagos", "actualizá la guía", "agregá filtros"][index % 3])",
+                            kind: [SessionKind.claude, .codex, .grok][index % 3], reply: "Listo, quedó en la rama y los tests pasan.")
+        })
+        for index in 0..<16 {
+            let name = try #require(many.ids.keys.first { $0.hasPrefix("Tarea \(index + 1):") })
+            many.set(name, index < 9 ? .waiting : index < 15 ? .working : .attention, unseen: index % 2 == 0, notice: index == 15 ? "Pide permiso para Bash: npm publish" : nil)
+        }
+        let few = try HomeWorld([HomeWorld.Entry(project: "tienda", session: stock, reply: "Listo."), HomeWorld.Entry(project: "api", session: "Claude 1", reply: "Hecho.")])
+        few.set(stock, .waiting, unseen: true)
+        for (world, name, label) in [(many, try #require(many.ids.keys.first { $0.hasPrefix("Tarea 4:") }), "muchas"), (few, stock, "pocas")] {
+            world.log(name, [(.assistant, HomeWorld.longReply)])
+            for (width, size) in [(CGFloat(1848), "1920"), (1028, "1100")] {
+                let bench = try await HomeBench(world, size: CGSize(width: width, height: 1000))
+                try await bench.picture("inicio-\(label)-\(size)")
+                world.store.openHomeReply(world.id(name))
+                #expect(await waitUntil { bench.isWriting && world.store.homeReplies.answerHeight > 200 })
+                try await bench.picture("inicio-\(label)-\(size)-responder")
+            }
+        }
+    }
+}

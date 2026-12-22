@@ -76,6 +76,17 @@ struct ReplySenderTests {
         #expect(f.store.alert == nil)
     }
 
+    @Test("Si pide permiso justo entre el texto y el Enter, el Enter no va")
+    func holdsEnterOnLatePermission() async throws {
+        let f = try ReplyFixture()
+        let (_, sent) = try f.launch()
+        ReplySender.send("dale", sessionId: f.session.id, store: f.store, pasteboard: f.pasteboard, submitDelay: 0.05, activateApp: {})
+        f.store.runtimes[f.session.id]?.status = .attention
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(sent() == Array("dale".utf8))
+        #expect(f.store.runtimes[f.session.id]?.status == .attention)
+    }
+
     @Test("Si el programa pidió pegado entre corchetes, el texto va entre corchetes")
     func bracketedWhenEnabled() async throws {
         let f = try ReplyFixture()

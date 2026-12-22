@@ -463,8 +463,11 @@ extension AppStore {
     func restartSummary() -> RestartSummary {
         var summary = RestartSummary()
         for session in projects.flatMap(\.allSessions) {
-            guard let rt = runtimes[session.id], rt.isRunning else { continue }
-            if rt.kind.isAgent && rt.draft.hasText { summary.unsent.append(session.name) }
+            let rt = runtimes[session.id]
+            if homeReplies.hasDraft(session.id) || (rt?.isRunning == true && rt?.kind.isAgent == true && rt?.draft.hasText == true) {
+                summary.unsent.append(session.name)
+            }
+            guard let rt, rt.isRunning else { continue }
             if !rt.kind.isAgent {
                 if let job = rt.terminal?.foregroundJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention {

@@ -1,7 +1,7 @@
 import AppKit
 import HiveCore
 
-/// Escribe en una sesión lo que le respondiste desde un aviso, como si lo hubieras tipeado.
+/// Escribe en una sesión lo que le respondiste desde un aviso o desde el Inicio, como si lo hubieras tipeado.
 @MainActor
 enum ReplySender {
     /// Cómo terminó el envío.
@@ -66,7 +66,9 @@ enum ReplySender {
             }
             let bracketed = terminal.terminalStateSnapshot().bracketedPasteMode
             terminal.sendInput(payload(text, bracketed: bracketed)[...])
-            DispatchQueue.main.asyncAfter(deadline: .now() + submitDelay) { [weak terminal] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + submitDelay) { [weak terminal, weak rt] in
+                // Si justo ahí pidió permiso o entró en pausa, el Enter elegiría por vos: el texto queda escrito.
+                guard let rt, rt.status != .attention, rt.status != .paused else { return }
                 terminal?.sendInput([13])
             }
             return .typed

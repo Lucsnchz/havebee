@@ -4,12 +4,14 @@ import SwiftUI
 /// Tarjeta del Inicio: de qué proyecto es, qué pasó o qué está haciendo, y hace cuánto. El estado ya lo dice
 /// el título de su grupo, así que acá pesa distinto en lugar de repetirse: con fondo y borde de color si
 /// necesita permiso o se cortó, con un punto verde si te espera y no la viste, y gris lo demás.
+/// Tocarla abre la sesión; «Responder» la despliega con la respuesta entera (ver `HomeReplyView`).
 struct HomeSessionCard: View {
     @Environment(AppStore.self) private var store
     @Environment(\.hiveNow) private var fixedNow
     let project: Project
     let branch: Branch
     let session: Session
+    @State private var hovering = false
 
     var body: some View {
         let rt = store.runtimes[session.id]
@@ -19,12 +21,20 @@ struct HomeSessionCard: View {
             ? SessionCard.Summary(text: store.interruptedState(session, branch: branch, project: project).text, isNotice: true)
             : SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
-        Button {
-            SessionCard.open(session.id, in: store)
-        } label: {
+        let expanded = store.homeReplies.openId == session.id
+        let action = expanded ? nil : HomeCardAction.of(gate: store.replyGate(session.id), hasReply: session.lastMessage?.isEmpty == false,
+                                                        hasDraft: store.homeReplies.hasDraft(session.id))
+        // Abrir la sesión es un botón debajo de todo, no la tarjeta: dentro de un botón no puede haber otro ni
+        // un campo donde escribir. Lo que solo se lee deja pasar los clics.
+        let open = Button { SessionCard.open(session.id, in: store) } label: { Color.clear }
+            .buttonStyle(HomeCardOpenStyle())
+            .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)")
+            .accessibilityHint("Abre la sesión")
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 ProjectTile(project: project, size: 30)
                     .overlay(alignment: .bottomTrailing) { agentBadge }
+                    .justForReading()
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         if Self.marks(style.glyph) { StatusGlyphView(glyph: style.glyph, size: 10) }
@@ -34,29 +44,46 @@ struct HomeSessionCard: View {
                         Spacer(minLength: 6)
                         time(rt).font(HiveFont.meta).fixedSize()
                     }
-                    Text(summary.text)
-                        .font(HiveFont.secondary)
-                        .foregroundStyle(SessionCard.alertColor(style) == nil ? Theme.secondaryText : .primary)
-                        // Lo que pide tiene que leerse sin entrar.
-                        .lineLimit(summary.isNotice ? 3 : 1)
-                        .multilineTextAlignment(.leading)
-                    Text(place)
-                        .font(HiveFont.meta)
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    .justForReading()
+                    // Desplegada, la respuesta va entera más abajo.
+                    if !expanded || summary.isNotice {
+                        Text(summary.text)
+                            .font(HiveFont.secondary)
+                            .foregroundStyle(SessionCard.alertColor(style) == nil ? Theme.secondaryText : .primary)
+                            // Lo que pide tiene que leerse sin entrar.
+                            .lineLimit(summary.isNotice ? 3 : 1)
+                            .multilineTextAlignment(.leading)
+                            .justForReading()
+                    }
+                    HStack(spacing: 8) {
+                        Text(place)
+                            .font(HiveFont.meta)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .justForReading()
+                        Spacer(minLength: 0)
+                        if let action {
+                            HomeReplyButton(action: action) { store.openHomeReply(session.id) }
+                                .accessibilityLabel("\(action.title): \(session.name)")
+                                .opacity(action.isAlwaysShown || hovering ? 1 : 0)
+                        }
+                    }
+                    // El mismo alto con o sin botón, para que los renglones de una fila queden parejos.
+                    .frame(minHeight: 18)
                 }
             }
-            .padding(12)
-            // Todas las de una fila, del alto de la más alta.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .hiveCard(interactive: true, tint: SessionCard.alertColor(style))
+            .background { if expanded { open } }
+            if expanded { HomeReplyView(session: session) }
         }
-        .buttonStyle(.plain)
+        .padding(12)
+        // Todas las de una fila, del alto de la más alta.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { if !expanded { open } }
+        .hiveCard(interactive: !expanded, tint: SessionCard.alertColor(style))
+        .onHover { hovering = $0 }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
-        .help("\(session.name) · \(style.text)\n\(session.kind.label) en \(place)")
-        .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)")
-        .accessibilityHint("Abre la sesión")
+        .help(expanded ? "" : "\(session.name) · \(style.text)\n\(session.kind.label) en \(place)")
     }
 
     /// Los estados que te esperan llevan su marca también en la tarjeta; de los demás alcanza con el título del grupo.
@@ -84,4 +111,77 @@ struct HomeSessionCard: View {
                 .foregroundStyle(Theme.secondaryText)
         }
     }
+}
+
+/// Lo que ofrece la tarjeta además de abrir la sesión.
+enum HomeCardAction: Equatable {
+    case reply
+    /// Dejaste una respuesta por la mitad.
+    case resume
+    /// No se le puede contestar, pero su respuesta se puede leer sin abrirla.
+    case read
+
+    static func of(gate: ReplyGate, hasReply: Bool, hasDraft: Bool) -> HomeCardAction? {
+        if hasDraft { return .resume }
+        return switch gate {
+        case .open: .reply
+        case .closed, .starting, .unsent, .unsure: hasReply ? .read : nil
+        // Lo último que respondió es de otro pedido.
+        case .permission, .paused, .working: nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .reply: "Responder"
+        case .resume: "Seguir escribiendo"
+        case .read: "Leer"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .reply, .resume: "Leer la respuesta entera y contestar sin salir del Inicio"
+        case .read: "Leer la última respuesta entera sin abrir la sesión"
+        }
+    }
+
+    /// Las que te esperan lo muestran siempre; en las demás aparece al pasar el puntero.
+    var isAlwaysShown: Bool { self != .read }
+}
+
+private struct HomeCardOpenStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Color.primary.opacity(configuration.isPressed ? 0.06 : 0)
+            .contentShape(Rectangle())
+            .clipShape(RoundedRectangle(cornerRadius: HiveCard.cardRadius, style: .continuous))
+    }
+}
+
+/// «Responder», chico y con su nombre, en el renglón del proyecto.
+private struct HomeReplyButton: View {
+    let action: HomeCardAction
+    let perform: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: perform) {
+            Text(action.title)
+                .font(HiveFont.meta.weight(.medium))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(hovering ? 0.16 : 0.08), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(action.help)
+    }
+}
+
+private extension View {
+    /// Los clics pasan de largo y VoiceOver no lo repite: ya lo dice el botón que abre la sesión.
+    func justForReading() -> some View { allowsHitTesting(false).accessibilityHidden(true) }
 }

@@ -59,6 +59,9 @@ final class HomeWorld {
 
     func set(_ name: String, _ status: SessionStatus, unseen: Bool = false, notice: String? = nil, doing: String? = nil) {
         let rt = runtime(name)
+        // Con su proceso, como cualquier sesión en uno de esos estados.
+        if !status.isExited && status != .dormant && rt.terminal == nil { rt.terminal = HiveTerminalView(frame: .zero) }
+        rt.hooksSeen = true
         rt.status = status
         rt.unseen = unseen
         rt.statusNotice = notice

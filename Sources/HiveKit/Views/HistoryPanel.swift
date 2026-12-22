@@ -603,7 +603,7 @@ private struct HistoryCopyButton: View {
 }
 
 /// Un bloque ``` aparte, en monoespaciada, con su propio botón de copiar.
-private struct HistoryCodeBlock: View {
+struct HistoryCodeBlock: View {
     let language: String?
     let code: String
 

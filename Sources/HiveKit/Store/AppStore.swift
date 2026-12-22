@@ -120,6 +120,8 @@ public final class AppStore {
     @ObservationIgnored var lastHandoffScan = Date.distantPast
     /// Sesiones que se están guardando para otro dispositivo: mientras tanto no se vuelven a lanzar.
     @ObservationIgnored var sendingAway: Set<UUID> = []
+    /// Lo que estás contestando desde el Inicio.
+    let homeReplies = HomeReplies()
     /// Lo que aparece escrito en ⌘K al abrirlo («?validación» desde el panel de historial). Vuelve a
     /// quedar vacío al cerrarlo.
     public var switcherQuery = ""
