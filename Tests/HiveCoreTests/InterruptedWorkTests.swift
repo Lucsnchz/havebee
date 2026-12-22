@@ -187,6 +187,33 @@ struct InterruptedWorkTests {
         #expect(!InterruptedWork.isPrompt("seguí"))
     }
 
+    @Test("Lo que se lee dice Havebee, y lo que guardó con el nombre viejo se sigue reconociendo")
+    func previousName() throws {
+        let dir = TempDir()
+        let old = InterruptedWork.prompt.replacingOccurrences(of: "[Havebee:", with: "[Hive:")
+        #expect(old != InterruptedWork.prompt && InterruptedWork.isPrompt(old))
+        // No pasa por un pedido tuyo.
+        let user: JSONValue = ["type": "user", "uuid": "u-1", "message": ["role": "user", "content": .string(old)]]
+        let transcript = dir.write("viejo.jsonl", try line(user, at: since))
+        #expect(TranscriptReader.read(transcript, agent: .claude).map(\.role) == [.system])
+
+        for marker in ["Hive retoma la tarea que quedó interrumpida", InterruptedWork.marker] {
+            #expect(HistoryStore.markerTitle(marker).title == "Havebee retoma la tarea que quedó interrumpida")
+            #expect(HistoryStore.markerMeaning(marker).hasSuffix("Lo de arriba sigue en su memoria."))
+        }
+        #expect(HistoryStore.markerMeaning("/clear").hasSuffix("Lo de arriba ya no está en su memoria."))
+
+        // El historial guardado y lo que se le dice a la IA.
+        let store = HistoryStore(directory: dir.subdir("history")), session = Session(name: "Chat", kind: .codex)
+        store.ensureMarkdown(session: session, place: "tienda › main")
+        let texts = [try String(contentsOf: store.markdownURL(session.id), encoding: .utf8), InterruptedWork.prompt,
+                     HistoryStore.agentHint(markdown: URL(fileURLWithPath: "/h.md")),
+                     AgentHandoff.instructions(from: .claude, markdown: URL(fileURLWithPath: "/h.md"), entries: []),
+                     AgentHandoff.recoveryInstructions(markdown: URL(fileURLWithPath: "/h.md"), entries: []),
+                     AgentHandoff.secondOpinionInstructions(on: session, markdown: URL(fileURLWithPath: "/h.md"), entries: [])]
+        for text in texts { #expect(text.contains("Havebee") && !text.contains("Hive"), "\(text)") }
+    }
+
     @Test("Un evento auxiliar o de otro proceso no resuelve ni crea un pendiente")
     func eventOwnership() {
         var session = Session(name: "Chat", kind: .codex)

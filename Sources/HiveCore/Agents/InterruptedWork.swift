@@ -68,9 +68,11 @@ public struct ResumeReport: Equatable, Sendable {
 }
 
 public enum InterruptedWork {
-    public static let marker = "Hive retoma la tarea que quedó interrumpida"
+    public static let marker = "Havebee retoma la tarea que quedó interrumpida"
+    /// Como lo guardó la app cuando se llamaba Hive.
+    static let previousMarker = "Hive retoma la tarea que quedó interrumpida"
     public static let prompt = """
-    [Hive: reanudación de trabajo interrumpido]
+    [Havebee: reanudación de trabajo interrumpido]
     Esta conversación tenía trabajo pendiente cuando se cortó la sesión. Revisá el historial de esta misma conversación (también HIVE_HISTORY_FILE, si está disponible) y el estado actual del proyecto. Continuá únicamente la tarea ya autorizada que quedó pendiente, conservando sus objetivos y restricciones.
     Si había un workflow o subagentes, comprobá sus resultados y si siguen activos antes de retomarlos; no dupliques procesos ni repitas acciones ya realizadas. Los comandos que corrían en segundo plano (tests, builds, servidores) se cortaron con la sesión: si la tarea esperaba el resultado de alguno, volvé a correrlo; no relances los que la tarea ya no necesita. Si la tarea ya terminó, no la vuelvas a ejecutar: decilo en una línea. Este mensaje automático no responde preguntas pendientes ni concede permisos: si necesitabas una respuesta o aprobación del usuario, seguí esperando y explicá qué falta.
     """
@@ -79,8 +81,14 @@ public enum InterruptedWork {
     static let previousPrompts = ["""
     [Hive: reanudación de trabajo interrumpido]
     Esta conversación tenía trabajo pendiente cuando se cortó la sesión. Revisá el historial de esta misma conversación (también HIVE_HISTORY_FILE, si está disponible) y el estado actual del proyecto. Continuá únicamente la tarea ya autorizada que quedó pendiente, conservando sus objetivos y restricciones.
+    Si había un workflow o subagentes, comprobá sus resultados y si siguen activos antes de retomarlos; no dupliques procesos ni repitas acciones ya realizadas. Los comandos que corrían en segundo plano (tests, builds, servidores) se cortaron con la sesión: si la tarea esperaba el resultado de alguno, volvé a correrlo; no relances los que la tarea ya no necesita. Si la tarea ya terminó, no la vuelvas a ejecutar: decilo en una línea. Este mensaje automático no responde preguntas pendientes ni concede permisos: si necesitabas una respuesta o aprobación del usuario, seguí esperando y explicá qué falta.
+    """, """
+    [Hive: reanudación de trabajo interrumpido]
+    Esta conversación tenía trabajo pendiente cuando se cortó la sesión. Revisá el historial de esta misma conversación (también HIVE_HISTORY_FILE, si está disponible) y el estado actual del proyecto. Continuá únicamente la tarea ya autorizada que quedó pendiente, conservando sus objetivos y restricciones.
     Si había un workflow o subagentes, comprobá sus resultados y si siguen activos antes de retomarlos; no dupliques procesos ni repitas acciones ya realizadas. Si la tarea ya terminó, no la vuelvas a ejecutar. Este mensaje automático no responde preguntas pendientes ni concede permisos: si necesitabas una respuesta o aprobación del usuario, seguí esperando y explicá qué falta.
     """]
+
+    static func isMarker(_ text: String) -> Bool { text == marker || text == previousMarker }
 
     public static func isPrompt(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)

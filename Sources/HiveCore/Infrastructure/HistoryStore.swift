@@ -53,7 +53,7 @@ public struct HistoryStore: Sendable {
         let header = """
         \(Self.heading(session, place: place))
 
-        Generado por Hive. Tiene todas las conversaciones de esta sesión, incluidas las anteriores a cada /clear.
+        Generado por Havebee. Tiene todas las conversaciones de esta sesión, incluidas las anteriores a cada /clear.
 
         """
         try? header.write(to: url, atomically: true, encoding: .utf8)
@@ -267,7 +267,7 @@ public struct HistoryStore: Sendable {
         for entry in cleaned { log.append(try Self.encoder.encode(entry)); log.append(10) }
         let timeline = fullTimeline(session.id, agent: session.kind)
         let markdown = Self.heading(session, place: place) + "\n\n"
-            + "Generado por Hive. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
+            + "Generado por Havebee. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
             + timeline.map { Self.markdown($0, agentName: session.kind.label) }.joined()
         try Self.tombstones.withLock { deleted in
             guard !deleted.contains(tombstoneKey(session.id)) else { throw CancellationError() }
@@ -392,7 +392,7 @@ public struct HistoryStore: Sendable {
 
     /// Lo que le decimos a la IA al arrancar para que sepa que el historial existe.
     public static func agentHint(markdown: URL) -> String {
-        "Hive guarda el historial compartido de esta misma conversación, incluidos los cambios de IA y lo anterior a cada /clear, "
+        "Havebee guarda el historial compartido de esta misma conversación, incluidos los cambios de IA y lo anterior a cada /clear, "
             + "en este archivo Markdown: \(markdown.path). La variable HIVE_HISTORY_FILE apunta al mismo archivo. No lo leas por defecto. "
             + "Si el usuario dice «revisá el historial», «leé el historial» o «seguí», o menciona algo anterior que no está en tu contexto, "
             + "buscá ahí los objetivos, restricciones y decisiones previas (usá rg para encontrar la parte relevante). "
@@ -420,6 +420,7 @@ public struct HistoryStore: Sendable {
     /// y se muestra con una frase clara («⚠︎ Se cortó: llegaste al límite de uso»), con el código aparte
     /// como detalle. Los demás marcadores («/clear», «Nueva conversación») quedan como están.
     public static func markerTitle(_ text: String) -> (title: String, code: String?) {
+        if InterruptedWork.isMarker(text) { return (InterruptedWork.marker, nil) }
         let prefix = AgentEventInterpreter.stopFailureMarker
         guard text.hasPrefix(prefix) else { return (text, nil) }
         let raw = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
@@ -441,6 +442,9 @@ public struct HistoryStore: Sendable {
         }
         if text.hasPrefix(AgentEventInterpreter.stopFailureMarker) {
             return "El turno se cortó por un error. Lo de arriba sigue en la memoria de la IA."
+        }
+        if InterruptedWork.isMarker(text) {
+            return "La IA reabrió esta conversación y siguió con lo que quedó a medias. Lo de arriba sigue en su memoria."
         }
         return "Desde acá la IA arrancó con el contexto limpio. Lo de arriba ya no está en su memoria."
     }

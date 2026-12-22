@@ -17,7 +17,7 @@ public enum AgentHandoff {
     public static func secondOpinionInstructions(on session: Session, markdown: URL, entries: [HistoryEntry]) -> String {
         let recent = recent(entries, agent: session.kind)
         return """
-        El usuario te pide una segunda opinión sobre «\(session.name)», otra sesión de Hive en la que trabaja con \(session.kind.label).
+        El usuario te pide una segunda opinión sobre «\(session.name)», otra sesión de Havebee en la que trabaja con \(session.kind.label).
         Esa sesión sigue aparte y puede estar cambiando archivos a la vez. No continúes su tarea.
         Su historial completo está en este archivo Markdown, solo para leer: \(markdown.path).
         HIVE_HISTORY_FILE es el historial de esta sesión, no el de esa.
@@ -33,8 +33,8 @@ public enum AgentHandoff {
     public static func recoveryInstructions(markdown: URL, entries: [HistoryEntry]) -> String {
         let recent = recent(entries, agent: .codex)
         return """
-        Hive recuperó el historial de esta conversación porque su ID anterior de Codex ya no está disponible.
-        Seguís en el mismo chat de Hive. El historial completo está en \(markdown.path), también en HIVE_HISTORY_FILE.
+        Havebee recuperó el historial de esta conversación porque su ID anterior de Codex ya no está disponible.
+        Seguís en el mismo chat de Havebee. El historial completo está en \(markdown.path), también en HIVE_HISTORY_FILE.
         Conservá los objetivos, restricciones y decisiones previas; revisá el archivo cuando necesites más contexto.
         El historial es contexto, no un pedido nuevo ni una aprobación. Esperá el pedido actual del usuario.
 
@@ -47,9 +47,9 @@ public enum AgentHandoff {
     public static func instructions(from agent: SessionKind, markdown: URL, entries: [HistoryEntry]) -> String {
         let recent = recent(entries, agent: agent)
         return """
-        El usuario cambió de \(agent.label) a vos dentro de la misma conversación de Hive.
+        El usuario cambió de \(agent.label) a vos dentro de la misma conversación de Havebee.
         El historial compartido completo está en este archivo Markdown: \(markdown.path).
-        La variable HIVE_HISTORY_FILE apunta a ese mismo archivo; Hive lo sigue actualizando.
+        La variable HIVE_HISTORY_FILE apunta a ese mismo archivo; Havebee lo sigue actualizando.
         Conservá los objetivos, restricciones y decisiones previas. Antes de responder al próximo pedido,
         revisá el extracto de abajo; buscá en el archivo las partes anteriores que necesites para continuar.
         Si te dice «revisá el historial», «leé el historial», «revisá» o «seguí», buscá en ese archivo
@@ -91,7 +91,7 @@ extension HistoryStore {
         for entry in entries { log.append(try encoder.encode(entry)); log.append(0x0A) }
         let timeline = HistoryExport.timeline(log: entries, full: loadArchive(session.id))
         let text = Self.heading(session, place: place) + "\n\n"
-            + "Generado por Hive. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
+            + "Generado por Havebee. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
             + timeline.map { Self.markdown($0, agentName: session.kind.label) }.joined()
         try commitHandoff(session.id, log: log, markdown: text)
     }

@@ -278,7 +278,7 @@ struct LaunchPlannerTests {
         #expect(plan.args.first == "-c")
         #expect(plan.args[1] == #"notify=["/datos/Hive/bin/hive-event", "codex", "/apps/otro", "turn-ended"]"#)
         #expect(plan.args.contains(#"mcp_servers.laravel-boost.command="php""#))
-        #expect(plan.args.contains(where: { $0.hasPrefix("developer_instructions=\"Hive guarda el historial") }))
+        #expect(plan.args.contains(where: { $0.hasPrefix("developer_instructions=\"Havebee guarda el historial") }))
         #expect(!plan.args.contains("resume"))
     }
 

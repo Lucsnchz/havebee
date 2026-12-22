@@ -306,7 +306,7 @@ struct StoreHandoffTests {
         let there = try #require(d.houseStore.sessionContext(id)?.session)
         #expect(there.recoveredDraft == nil && SessionTitle.canRename(there))
         let markdown = try String(contentsOf: d.houseStore.history.markdownURL(id), encoding: .utf8)
-        #expect(markdown.hasPrefix("# Historial de «\(there.name)» (tienda › main)\n\nGenerado por Hive.") && markdown.contains("Hola"))
+        #expect(markdown.hasPrefix("# Historial de «\(there.name)» (tienda › main)\n\nGenerado por Havebee.") && markdown.contains("Hola"))
         await d.send(from: d.houseStore, [id])
         try await d.receive(on: d.officeStore)
         let back = try #require(d.officeStore.sessionContext(id)?.session)
