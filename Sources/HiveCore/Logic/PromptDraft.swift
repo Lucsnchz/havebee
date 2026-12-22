@@ -4,21 +4,24 @@ import Foundation
 /// dónde está el cursor ni lo que completa el agente: ante la duda dice que sí, porque lo peor que pasa es
 /// esperar de más.
 public struct PromptDraft: Equatable, Sendable {
-    /// Lo escrito, sin las letras: un espacio, un salto de línea o una «x» por carácter.
+    /// Lo escrito, sin las letras: un espacio, un salto de línea o una «x» por carácter. Una «@» es el signo que
+    /// abre el menú de archivos o de comandos de Codex.
     private var shape: [UInt8] = []
     private var inPaste = false
 
-    private static let letter = UInt8(ascii: "x"), space = UInt8(ascii: " "), newline = UInt8(ascii: "\n")
+    private static let letter = UInt8(ascii: "x"), space = UInt8(ascii: " "), newline = UInt8(ascii: "\n"), menu = UInt8(ascii: "@")
 
     public init() {}
 
     /// Una o dos letras suelen ser la respuesta a un menú («1», «y»), no un pedido.
-    public var hasText: Bool { shape.lazy.filter { $0 == Self.letter }.prefix(3).count == 3 }
+    public var hasText: Bool { shape.lazy.filter(Self.isLetter).prefix(3).count == 3 }
 
     /// Si quedó cualquier letra: lo que se escriba ahora se le pegaría («no» y «dale» llegarían como «nodale»).
-    public var hasAnyLetter: Bool { shape.contains(Self.letter) }
+    public var hasAnyLetter: Bool { shape.contains(where: Self.isLetter) }
 
-    public mutating func type(_ bytes: ArraySlice<UInt8>) {
+    /// `tabSends`: Tab manda lo escrito o, si está trabajando, lo deja en cola (Codex).
+    public mutating func type(_ bytes: ArraySlice<UInt8>, tabSends: Bool = false) {
+        if tabSends, !inPaste, TerminalInput.isLoneTab(bytes) { return tab() }
         guard inPaste || !TerminalInput.isSubmit(bytes) else {
             shape = []
             return
@@ -54,6 +57,8 @@ public struct PromptDraft: Equatable, Sendable {
         case 0x17: deleteWord()                             // Ctrl+W
         case 0x7F, 0x08: _ = shape.popLast()
         case 0x20: shape.append(Self.space)
+        case UInt8(ascii: "/") where shape.isEmpty: shape.append(Self.menu)
+        case UInt8(ascii: "@"), UInt8(ascii: "$"): shape.append(word.isEmpty ? Self.menu : Self.letter)
         case 0x21...0x7E, 0xC0...: shape.append(Self.letter)
         default: break                                      // lo que sigue de un carácter UTF-8, y otros controles
         }
@@ -77,9 +82,19 @@ public struct PromptDraft: Equatable, Sendable {
         }
     }
 
+    /// Si estabas eligiendo un archivo o un comando («@check», «/mo»), Tab lo completa y deja un espacio.
+    private mutating func tab() {
+        if word.first == Self.menu { shape.append(Self.space) } else { shape = [] }
+    }
+
+    /// La última palabra; vacía si después hay un espacio.
+    private var word: ArraySlice<UInt8> { shape[(shape.lastIndex { !Self.isLetter($0) }.map { $0 + 1 } ?? 0)...] }
+
+    private static func isLetter(_ byte: UInt8) -> Bool { byte == letter || byte == menu }
+
     private mutating func deleteWord() {
-        while let last = shape.last, last != Self.letter { shape.removeLast() }
-        while shape.last == Self.letter { shape.removeLast() }
+        while let last = shape.last, !Self.isLetter(last) { shape.removeLast() }
+        while let last = shape.last, Self.isLetter(last) { shape.removeLast() }
     }
 
     private mutating func deleteLine() {

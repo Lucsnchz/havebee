@@ -263,7 +263,8 @@ struct StoreCodexSignalTests {
         rt.lastOutput = .distantFuture // mientras trabaja anima el título
         w.store.userInput(session.id, Array("el primero\r".utf8)[...])
         signal(.working)
-        w.store.userInput(session.id, Array("el segundo\r".utf8)[...])
+        w.store.userInput(session.id, Array("el segundo".utf8)[...])
+        w.store.userInput(session.id, [9][...]) // Tab: queda en cola
         // Pasa al segundo sin dejar de decir que trabaja.
         turnEnded(w, session, "Listo el primero.")
         w.wait(seconds: 60)
@@ -288,6 +289,34 @@ struct StoreCodexSignalTests {
         w.wait(seconds: 10)
         #expect(w.world.notifier.posts.map(\.body) == ["Listo el segundo."] && rt.status == .waiting)
         #expect(w.store.history.load(session.id).filter { $0.role == .assistant }.map(\.text) == ["Listo el primero.", "Listo el segundo."])
+    }
+
+    @Test("Lo que dejaste en cola con Tab ya salió: al terminar se contesta desde el aviso y salir no pregunta")
+    func queuedWithTab() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        func signal(_ state: AgentSignal.State) { w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: session.id) }
+        w.store.userInput(session.id, Array("hacé el checkout\r".utf8)[...])
+        signal(.working)
+        w.store.userInput(session.id, Array("y después los tests".utf8)[...])
+        #expect(w.store.restartSummary().unsent == [session.name])
+        w.store.userInput(session.id, [9][...])
+        turnEnded(w, session, "Listo el checkout.")
+        turnEnded(w, session, "Pasan los tests.")
+        signal(.done)
+        #expect(rt.status == .waiting && w.store.replyGate(session.id) == .open)
+        #expect(w.store.restartSummary() == RestartSummary())
+        #expect(HiveAppDelegate.terminateReply(store: w.store) { _ in false } == .terminateNow)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("hive-tab-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        #expect(ReplySender.send("dale", sessionId: session.id, store: w.store, pasteboard: pasteboard, activateApp: {}) == .typed)
+
+        // Sin nada en marcha, Tab manda como Enter.
+        rt.draft = PromptDraft()
+        w.store.userInput(session.id, Array("otra cosa".utf8)[...])
+        w.store.userInput(session.id, [9][...])
+        #expect(!rt.draft.hasAnyLetter)
     }
 
     @Test("Un turno solo: el aviso que llega un instante antes que la señal vale apenas llega ella")

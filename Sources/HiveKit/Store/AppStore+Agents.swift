@@ -16,7 +16,8 @@ extension AppStore {
         }
         rt.closeRequest.typed(data, at: environment.now())
         // Con un permiso pendiente las teclas lo contestan: no son parte de un pedido.
-        if rt.status != .attention { rt.draft.type(data) }
+        // En Codex, Tab manda lo escrito o lo deja en cola; de uno viejo, que no manda la señal, no se sabe.
+        if rt.status != .attention { rt.draft.type(data, tabSends: rt.turnSignal != nil) }
         // Un pedido se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
         if data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
             if rt.turnSignal == .blocked { rt.answeredAt = environment.now() }

@@ -43,12 +43,17 @@ public enum TerminalInput {
     }
 
     /// Si la entrada es solo la tecla Esc: el byte ESC suelto o, con el protocolo de kitty, ESC[27u.
-    public static func isLoneEscape(_ bytes: ArraySlice<UInt8>) -> Bool {
-        if bytes.count == 1 { return bytes.first == esc }
+    public static func isLoneEscape(_ bytes: ArraySlice<UInt8>) -> Bool { isLone(esc, bytes) }
+
+    /// Si la entrada es solo la tecla Tab, sin Mayúsculas ni otro modificador.
+    static func isLoneTab(_ bytes: ArraySlice<UInt8>) -> Bool { isLone(0x09, bytes) }
+
+    private static func isLone(_ key: UInt8, _ bytes: ArraySlice<UInt8>) -> Bool {
+        if bytes.count == 1 { return bytes.first == key }
         guard bytes.count > 3, bytes.first == esc, bytes[bytes.index(after: bytes.startIndex)] == UInt8(ascii: "["),
               let csi = parseCSI(bytes, from: bytes.index(bytes.startIndex, offsetBy: 2)),
               csi.end == bytes.endIndex, csi.final == UInt8(ascii: "u") else { return false }
-        return isUnmodifiedKittyKey(csi.parameters, code: 27)
+        return isUnmodifiedKittyKey(csi.parameters, code: Int(key))
     }
 
     /// Si la entrada es solo Ctrl y esa letra: el byte de control o, con el protocolo de kitty, ESC[99;5u.

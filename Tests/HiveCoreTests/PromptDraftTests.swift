@@ -50,6 +50,29 @@ struct PromptDraftTests {
         #expect(!draft.hasAnyLetter)
     }
 
+    @Test("En Codex, Tab manda lo escrito, salvo que esté completando un archivo o un comando")
+    func tab() {
+        func leaves(_ sends: String..., tabSends: Bool = true) -> Bool {
+            var draft = PromptDraft()
+            for send in sends { draft.type(Array(send.utf8)[...], tabSends: tabSends) }
+            return draft.hasText
+        }
+        #expect(!leaves("y después los tests", "\t"))
+        #expect(!leaves("y después los tests", "\u{1B}[9u"), "Tab en el protocolo de kitty")
+        #expect(leaves("y después los tests", "\t", tabSends: false))
+        #expect(leaves("y después", "\t", "los tests"))
+        // ⇧Tab cambia el modo, soltar la tecla no hace nada y un Tab pegado es texto.
+        #expect(leaves("y después", "\u{1B}[Z") && leaves("y después", "\u{1B}[9;2u") && leaves("y después", "\u{1B}[9;1:3u"))
+        #expect(leaves("\u{1B}[200~uno", "\t", "\u{1B}[201~"))
+        // Con el menú de «@», «$» o «/» abierto elige y deja un espacio: el Tab siguiente sí lo manda.
+        for text in ["mirá @check", "usá $revisar", "/model"] {
+            #expect(leaves(text, "\t") && !leaves(text, "\t", "\t"), "\(text)")
+        }
+        #expect(!leaves("mirá @check y arreglalo", "\t"))
+        #expect(!leaves("escribile a ana@example.com", "\t") && !leaves("mirá src/check", "\t"))
+        #expect(!leaves("mirá @check", "\u{17}", "\u{17}"))
+    }
+
     @Test("Borrarlo entero lo saca, de a letras, de a palabras o de a renglones")
     func deleting() {
         #expect(!leavesText("añoñ", "\u{7F}", "\u{7F}", "\u{7F}", "\u{7F}"))
