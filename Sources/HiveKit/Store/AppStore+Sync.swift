@@ -190,6 +190,7 @@ extension AppStore {
                 }
             }
             sync.problem = nil
+            account.syncAnswered()
             do {
                 try await syncLeases(sync)
                 try await syncFiles(sync)
@@ -204,7 +205,9 @@ extension AppStore {
             sync.problem = (error as? AccountAPIError)?.message ?? error.localizedDescription
             account.syncFailed(error)
         }
+        let rejected = await sync.objects.rejectedCount
         guard accountSync === sync else { return }
+        account.rejectedItems = rejected
         account.syncStatus = sync.problem.map { .problem($0) } ?? .upToDate(environment.now())
         sync.save()
     }
@@ -402,7 +405,7 @@ extension AppStore {
                 // No pasó la verificación: no se usa.
                 continue
             }
-            guard let data = fetched.value, let remote = try? SyncDocument.decode(data) else { continue }
+            guard let data = fetched.value, let remote = try? SyncDocument.decode(data), ProjectSync.isPlainId(change.ref) else { continue }
             arrived.append((change.ref, remote))
         }
         let settings = changes.contains { $0.kind == .settings && $0.ref == Self.settingsRef && $0.head != nil && !$0.isDeleted }
@@ -443,8 +446,9 @@ extension AppStore {
             }
             return
         }
-        guard let updated = ProjectSync.apply(values, to: local, id: id, path: local.path, home: environment.home.path,
+        guard let applied = ProjectSync.apply(values, to: local, id: id, path: local.path, home: environment.home.path,
                                               device: sync.device) else { return }
+        let updated = ProjectSync.withoutRepeated(applied, local: local, others: projects.filter { $0.id != id })
         replaceSyncedProject(local, with: updated)
         sync.state.known[ref] = ProjectSync.entities(in: localValues(updated, sync))
     }
@@ -730,7 +734,18 @@ extension AppStore {
             guard let value = merged.values[key] else { continue }
             let local = environment.defaults.object(forKey: key).map(JSONValue.init(any:))
             guard local != value else { continue }
-            if value == .null { environment.defaults.removeObject(forKey: key) } else { environment.defaults.set(value.anyValue, forKey: key) }
+            if value == .null { environment.defaults.removeObject(forKey: key) } else { Self.setting(value).map { environment.defaults.set($0, forKey: key) } }
+        }
+    }
+
+    /// Un ajuste que se puede guardar: los de Havebee son un texto, un número o un sí o no. Con una lista que trae un
+    /// vacío adentro, `UserDefaults` cierra la app.
+    static func setting(_ value: JSONValue) -> Any? {
+        switch value {
+        case .string(let text): text.utf8.count <= 4096 ? text : nil
+        case .number(let number): number.isFinite ? number : nil
+        case .bool(let flag): flag
+        case .array, .object, .null: nil
         }
     }
 
@@ -740,8 +755,8 @@ extension AppStore {
         let synced = Set(Self.syncedSettings)
         guard sync.state.settingsRead != synced else { return }
         for key in synced.subtracting(sync.state.settingsRead ?? []) where environment.defaults.object(forKey: key) == nil {
-            guard let value = sync.state.settings?.values[key], value != .null else { continue }
-            environment.defaults.set(value.anyValue, forKey: key)
+            guard let value = sync.state.settings?.values[key].flatMap(Self.setting) else { continue }
+            environment.defaults.set(value, forKey: key)
         }
         sync.state.settingsRead = synced
     }
@@ -1026,9 +1041,9 @@ extension AppStore {
         guard let away = awayProjects.first(where: { $0.id == id }), let remote = away.remote, !cloningAway.contains(id) else { return }
         let folder = away.folder
         // El remoto y la carpeta vienen de otra computadora: nada que git lea como opción, y adentro de tu carpeta.
-        guard Handoff.isSafeRemote(remote), Handoff.isProjectFolder(folder, home: environment.home.path) else {
+        guard Handoff.isClonable(remote, allowsLocal: environment.allowsLocalRemotes), Handoff.isProjectFolder(folder, home: environment.home.path) else {
             alert = AppAlert(title: String(localized: "No pude clonar «\(away.name)»"),
-                             message: String(localized: "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta."))
+                             message: String(localized: "Havebee clona solo por https o ssh, y adentro de tu carpeta personal. Clonalo vos, usá «Ya lo tengo…» y elegí la carpeta."))
             return
         }
         if FileManager.default.fileExists(atPath: folder) {

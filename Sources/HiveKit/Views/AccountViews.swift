@@ -318,6 +318,15 @@ private struct AccountSyncSections: View {
     var body: some View {
         Section {
             status
+            if account.rejectedItems > 0 {
+                Label {
+                    Text("Algo de tu cuenta llegó cambiado o viejo y no se usó (\(account.rejectedItems)). Lo de esta computadora sigue como estaba. Si no se va solo, revisá que todas tengan la última versión de Havebee.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .foregroundStyle(Theme.danger)
+                }
+            }
         } header: {
             Text("Cómo va")
         }

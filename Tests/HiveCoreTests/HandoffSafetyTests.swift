@@ -199,4 +199,109 @@ struct HandoffSafetyTests {
         let fine = try ObjectVault.replace(Data("hola".utf8), object: object, after: nil, meta: [:], key: key, random: Vault.random)
         #expect(try ObjectVault.openHead(fine.head, object: object, last: nil, key: key).size == 4)
     }
+
+    @Test("Solo se clona por https o ssh: lo demás se puede cambiar en el camino o leer de esta computadora")
+    func clonable() {
+        for good in ["https://github.com/ana/tienda.git", "git@github.com:ana/tienda.git", "ssh://git@host:2222/x.git",
+                     "HTTPS://host/x", "ana@mi-servidor:repos/x.git"] {
+            #expect(Handoff.isClonable(good), "\(good)")
+        }
+        for bad in ["http://host/x.git", "git://host/x", "file:///Users/ana/privado", "/Users/ana/privado", "../privado", "privado",
+                    "C:\\x", "./a:b", "/a/b:c", "https://", "https:///x", "ssh://-oProxyCommand=touch/x", "ssh://ana@-oProxyCommand=x/y",
+                    "-oProxyCommand=x@host:y", "git@-oProxyCommand=x:y", "@host:x", "git@host:", "ext::sh -c x"] {
+            #expect(!Handoff.isClonable(bad), "\(bad)")
+        }
+        #expect(Handoff.isClonable("/Users/ana/repos/x.git", allowsLocal: true) && !Handoff.isClonable("--x", allowsLocal: true))
+    }
+
+    @Test("Una sesión que llega con un remoto que no es https ni ssh no se clona")
+    func importRejectsLocalRemote() throws {
+        let world = HandoffWorld()
+        let (package, item) = try package(world)
+        var importer = world.house.importer
+        importer.allowsLocalRemotes = false
+        #expect(throws: HandoffError.self) {
+            try importer.importItem(item, from: package.url, placement: .init(repository: .clone(url: world.remote, path: world.house.path("Herd/tienda"))))
+        }
+        #expect(!FileManager.default.fileExists(atPath: world.house.path("Herd/tienda")))
+    }
+
+    @Test("Si falla la instalación a la mitad, vuelve lo que había y no queda nada nuevo")
+    func failedInstallRestores() throws {
+        let world = HandoffWorld()
+        let (package, original) = try package(world)
+        let house = world.house
+        let directory = house.path("Herd/tienda")
+        let conversation = try #require(original.session.agentSessionId)
+        let mine = house.claudeTranscript(conversation, directory: directory)
+        writeText(mine.path, "lo de casa\n")
+        var item = original
+        let first = try #require(item.files.first { $0.place == .claude })
+        // El segundo archivo no está en el paquete.
+        var missing = first
+        missing.path = "\(conversation)/tool-results/x.txt"
+        missing.stored = "no-esta"
+        item.files = [first, missing]
+        let folder = package.url.appendingPathComponent(item.session.id.uuidString)
+        #expect(throws: (any Error).self) { try house.importer.install(item, from: folder, directory: directory) }
+        #expect(readText(mine.path) == "lo de casa\n")
+        #expect(!FileManager.default.fileExists(atPath: mine.deletingLastPathComponent().appendingPathComponent(missing.path).path))
+
+        item.files = [first]
+        try house.importer.install(item, from: folder, directory: directory)
+        #expect(readText(mine.path)?.contains("\"cwd\"") == true)
+    }
+
+    @Test("La lista de transcripts que llega de otra computadora no puede nombrar otros archivos")
+    func segmentsOnlyNameTranscripts() throws {
+        let dir = TempDir("hive-segments")
+        let history = HistoryStore(directory: dir.url)
+        let id = UUID()
+        let secret = dir.url.appendingPathComponent("privado.jsonl")
+        writeText(secret.path, #"{"type":"user","message":{"role":"user","content":"secreto"},"uuid":"1","sessionId":"c-1"}"# + "\n")
+        func segment(_ conversation: String, _ path: String) -> HistoryStore.TranscriptSegment {
+            .init(agent: .claude, conversationId: conversation, path: path, since: Date(timeIntervalSince1970: 0))
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([segment("c-1", secret.path), segment("c-1", "/x/../c-1.jsonl"), segment("c-1", "/x/c-1.json"),
+                            segment("", "/x/c-1.jsonl"), segment("../c", "/x/../c.jsonl"), segment("c-1", "/x/c-1.jsonl")])
+            .write(to: history.segmentsURL(id))
+        #expect(history.transcriptSegments(id).map(\.path) == ["/x/c-1.jsonl"])
+        #expect(history.fullTimeline(id, agent: .claude).isEmpty)
+    }
+
+    @Test("Un pedido de «Seguir acá» con una hora adelantada no vale para siempre")
+    func leaseFromTheFuture() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func pending(_ offset: TimeInterval) -> Bool {
+            SessionLease(holder: "a", request: "b", requestedAt: Int64((now.timeIntervalSince1970 + offset) * 1000)).pendingRequest(now: now) != nil
+        }
+        #expect(pending(0) && pending(-14 * 60) && pending(4 * 60))
+        #expect(!pending(-16 * 60) && !pending(6 * 60) && !pending(365 * 86_400))
+        #expect(SessionLease(holder: "a", request: "b", requestedAt: .max).pendingRequest(now: now) == nil)
+        #expect(SessionLease(holder: "a", request: "b", requestedAt: .min).pendingRequest(now: now) == nil)
+    }
+
+    @Test("Ids repetidos con otras mayúsculas o en dos proyectos no duplican nada")
+    func repeatedIds() {
+        let branch = UUID(), session = UUID()
+        let low = session.uuidString.lowercased(), b = branch.uuidString.lowercased()
+        var values: [String: JSONValue] = ["name": "x", "branch/\(b)/name": "main", "branch/\(b.uppercased())/name": "main"]
+        for id in [low, low.uppercased()] {
+            values["session/\(id)/branch"] = .string(b)
+            values["session/\(id)/name"] = "s"
+            values["session/\(id)/kind"] = "claude"
+        }
+        let project = ProjectSync.apply(values, to: nil, id: UUID(), path: "/x", home: "/h", device: "d", exists: { _ in true })
+        #expect(project?.branches.map(\.id) == [branch])
+        #expect(project?.allSessions.map(\.id) == [session])
+        guard let project else { return }
+
+        var other = Project(name: "otro", path: "/y")
+        other.branches = [Branch(name: "main", mode: .main, sessions: [Session(id: session, name: "s", kind: .claude)])]
+        #expect(ProjectSync.withoutRepeated(project, local: nil, others: [other]).allSessions.isEmpty)
+        #expect(ProjectSync.withoutRepeated(project, local: project, others: [other]).allSessions.map(\.id) == [session], "la de acá se queda")
+        #expect(ProjectSync.withoutRepeated(project, local: nil, others: []) == project)
+    }
 }

@@ -2239,6 +2239,16 @@
         }
       }
     },
+    "Algo de tu cuenta llegó cambiado o viejo y no se usó (%lld). Lo de esta computadora sigue como estaba. Si no se va solo, revisá que todas tengan la última versión de Havebee.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something in your account came back changed or out of date and wasn't used (%lld). What's on this computer stays as it was. If this doesn't go away on its own, check that all your computers have the latest version of Havebee."
+          }
+        }
+      }
+    },
     "Alto": {
       "localizations": {
         "en": {
@@ -5590,16 +5600,6 @@
         }
       }
     },
-    "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote or the folder stored in the account isn't valid. Use “I Already Have It…” and choose the folder."
-          }
-        }
-      }
-    },
     "El repo no tiene remotos.": {
       "localizations": {
         "en": {
@@ -6156,6 +6156,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Production errors and performance. The first time, it asks you to sign in with your account."
+          }
+        }
+      }
+    },
+    "Es demasiado grande para guardarlo en la cuenta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's too big to store in the account."
           }
         }
       }
@@ -7256,6 +7266,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Havebee notifies you when something you're not looking at is waiting for you, finishes or is interrupted, and when you get close to the usage limit."
+          }
+        }
+      }
+    },
+    "Havebee clona solo por https o ssh, y adentro de tu carpeta personal. Clonalo vos, usá «Ya lo tengo…» y elegí la carpeta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Havebee only clones over https or ssh, and inside your home folder. Clone it yourself, use “I Already Have It…” and choose the folder."
           }
         }
       }
@@ -8830,6 +8850,26 @@
         }
       }
     },
+    "Lo que llegó de la cuenta no pasó la verificación de seguridad. No se usó.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What came from the account didn't pass the security check. It wasn't used."
+          }
+        }
+      }
+    },
+    "Lo que mandó la otra computadora ya no está en la cuenta. Con «Seguir igual» sigue acá con la última conversación que se guardó, sin lo que tenía sin commitear.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the other computer sent is no longer in the account. With “Continue Anyway” it goes on here with the last saved conversation, without its uncommitted changes."
+          }
+        }
+      }
+    },
     "Lo que pide": {
       "localizations": {
         "en": {
@@ -9590,12 +9630,12 @@
         }
       }
     },
-    "No clono %@: no parece un remoto de git.": {
+    "No clono %@: clono solo por https o ssh. Cloná el repo vos, agregalo a Havebee y volvé a intentar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not cloning %@: it doesn't look like a git remote."
+            "value": "Not cloning %@: only https and ssh are allowed. Clone the repo yourself, add it to Havebee and try again."
           }
         }
       }

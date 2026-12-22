@@ -119,13 +119,14 @@ public enum ProjectSync {
         number(values["session/\(name(session.id))/tab"])
     }
 
-    /// Las cosas (comandos, ramas y sesiones) que hay en unos campos, sin las borradas: `session/<id>/`.
+    /// Las cosas (comandos, ramas y sesiones) que hay en unos campos, sin las borradas: `session/<id>/`. Solo con el
+    /// id como lo escribe Havebee: con otras mayúsculas sería la misma cosa dos veces.
     public static func entities(in values: [String: JSONValue]) -> Set<String> {
         var found: Set<String> = []
         var removed: Set<String> = []
         for (key, value) in values {
             let parts = key.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 3, ["command", "branch", "session"].contains(parts[0]) else { continue }
+            guard parts.count == 3, ["command", "branch", "session"].contains(parts[0]), isPlainId(String(parts[1])) else { continue }
             let prefix = "\(parts[0])/\(parts[1])/"
             found.insert(prefix)
             if parts[2] == "removed", value == .bool(true) { removed.insert(prefix) }
@@ -133,9 +134,27 @@ public enum ProjectSync {
         return found.subtracting(removed)
     }
 
+    /// Un id tal como lo escribe `name`.
+    public static func isPlainId(_ text: String) -> Bool { UUID(uuidString: text).map(name) == text }
+
     /// Los campos que marcan como borradas esas cosas (`session/<id>/` → `session/<id>/removed` = true).
     public static func removals(_ gone: Set<String>) -> [String: JSONValue] {
         Dictionary(uniqueKeysWithValues: gone.map { ($0 + "removed", JSONValue.bool(true)) })
+    }
+
+    /// El proyecto sin lo que ya está en otros: una rama, sesión o comando es de un solo proyecto, y dos con el mismo
+    /// id no se pueden mostrar. Lo de `local` se queda.
+    public static func withoutRepeated(_ project: Project, local: Project?, others: [Project]) -> Project {
+        func ids(_ projects: [Project]) -> Set<UUID> {
+            Set(projects.flatMap { $0.branches.map(\.id) + $0.allSessions.map(\.id) + $0.commands.map(\.id) })
+        }
+        let taken = ids(others).subtracting(local.map { ids([$0]) } ?? [])
+        guard !taken.isEmpty else { return project }
+        var project = project
+        project.commands.removeAll { taken.contains($0.id) }
+        project.branches.removeAll { taken.contains($0.id) }
+        for index in project.branches.indices { project.branches[index].sessions.removeAll { taken.contains($0.id) } }
+        return project
     }
 
     /// El proyecto de esta computadora según los campos. Lo de cada computadora sale de `local`; un
