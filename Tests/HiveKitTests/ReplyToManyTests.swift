@@ -152,6 +152,24 @@ struct ReplyToManyTests {
         #expect(w.store.restartSummary() == RestartSummary() && !w.store.isBusyForRestart)
     }
 
+    @Test("Sin sesiones en el Inicio, lo que quedó escrito ahí se puede ver y borrar; sin proyectos no hay dónde, y no cuenta")
+    func unsentTextWithoutSessions() async throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "a", session: "Uno", reply: "Listo.")])
+        w.set("Uno", .waiting)
+        w.store.homeReplies.manyText = "Dale, seguí."
+        w.store.archive(w.id("Uno"))
+        #expect(w.groups.isEmpty && w.store.restartSummary().unsent == ["Responder a varias"])
+        let bench = try await HomeBench(w)
+        try await bench.picture("inicio-vacio-con-texto-1920")
+        try await bench.click(285, 189)
+        #expect(await waitUntil { w.store.homeReplies.showsMany })
+        w.store.homeReplies.showsMany = false
+
+        let project = try #require(w.store.repoProjects.first)
+        #expect(await w.store.performRemove(.project(project.id)))
+        #expect(w.store.repoProjects.isEmpty && w.store.restartSummary() == RestartSummary() && !w.store.isBusyForRestart)
+    }
+
     @Test("La hoja y la lista de guardadas")
     func snapshots() async throws {
         let w = try HomeWorld.busy()

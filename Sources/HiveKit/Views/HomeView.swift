@@ -270,10 +270,28 @@ struct HomeView: View {
                 .font(.headline)
             Text("Elegí un proyecto o una rama en la barra lateral y abrí Claude, Codex, Gemini, Grok o una terminal.")
                 .foregroundStyle(.secondary)
+            // Archivaste las que quedaban: igual lo tenés que poder ver o borrar.
+            if store.homeReplies.hasManyText {
+                HStack(spacing: 8) {
+                    Text("Quedó un texto sin mandar.")
+                    ReplyToManyButton()
+                }
+                .padding(.top, 4)
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private struct ReplyToManyButton: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        Button("Responder a varias") { store.homeReplies.showsMany = true }
+            .controlSize(.small)
+            .help("Mandar la misma respuesta a varias sesiones; antes ves a cuáles va")
     }
 }
 
@@ -303,12 +321,7 @@ private struct HomeGroupTitle: View {
                 .padding(.vertical, 1)
                 .background(.quaternary, in: Capsule())
             if group.isInterrupted { resumeControls }
-            if offersReplyToMany {
-                Button("Responder a varias") { store.homeReplies.showsMany = true }
-                    .controlSize(.small)
-                    .padding(.leading, 5)
-                    .help("Mandar la misma respuesta a varias sesiones; antes ves a cuáles va")
-            }
+            if offersReplyToMany { ReplyToManyButton().padding(.leading, 5) }
         }
         // El lugar lo da `HomeLayout`: el mismo alto con cualquier ícono, para que las tarjetas empiecen parejas.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

@@ -577,7 +577,9 @@ extension AppStore {
             guard let rt = runtimes[session.id] else { return false }
             return rt.isRunning && rt.kind.isAgent && rt.draft.hasText
         }
-        return sessions.map(\.name) + (homeReplies.hasManyText ? ["Responder a varias"] : []) + unsentPrompts
+        // Sin proyectos no hay Inicio (ver `EmptyDetailView`), así que tampoco cuenta.
+        let many = homeReplies.hasManyText && !repoProjects.isEmpty
+        return sessions.map(\.name) + (many ? ["Responder a varias"] : []) + unsentPrompts
     }
 
     /// Los pedidos que esperan un checkout que no se hizo. No cuentan el de una segunda opinión sin cambiar, que ya
