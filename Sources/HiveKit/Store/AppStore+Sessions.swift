@@ -656,6 +656,22 @@ extension AppStore {
     public func archive(_ id: UUID) {
         // Una ya archivada no se vuelve a archivar (le cambiaría la fecha y el deshacer la restauraría).
         guard let ctx = sessionContext(id), !ctx.session.isArchived else { return }
+        stopArchived(id)
+        // Con otra al lado, queda ella a todo el ancho.
+        let neighbor = openPair?.other(than: id) ?? ctx.project.neighborSession(of: id)
+        let pair = pairs[ctx.project.id].flatMap { $0.contains(id) ? $0 : nil }
+        let now = environment.now()
+        projects.updateSession(id) { $0.archivedAt = now }
+        scheduleSave()
+        let wasOpen = selection == .session(id)
+        if wasOpen {
+            select(neighbor.map { .session($0) } ?? .branch(ctx.branch.id))
+        }
+        offerUndo("Archivaste «\(ctx.session.name)»") { [weak self] in self?.restoreArchived(id, select: wasOpen, beside: pair) }
+    }
+
+    /// Una archivada deja de correr y ya no te espera.
+    func stopArchived(_ id: UUID) {
         clearPendingWork(id)
         if let rt = runtimes[id] {
             rt.isStopping = true
@@ -668,17 +684,6 @@ extension AppStore {
         }
         environment.notifier.clear(id)
         updateBadge()
-        // Con otra al lado, queda ella a todo el ancho.
-        let neighbor = openPair?.other(than: id) ?? ctx.project.neighborSession(of: id)
-        let pair = pairs[ctx.project.id].flatMap { $0.contains(id) ? $0 : nil }
-        let now = environment.now()
-        projects.updateSession(id) { $0.archivedAt = now }
-        scheduleSave()
-        let wasOpen = selection == .session(id)
-        if wasOpen {
-            select(neighbor.map { .session($0) } ?? .branch(ctx.branch.id))
-        }
-        offerUndo("Archivaste «\(ctx.session.name)»") { [weak self] in self?.restoreArchived(id, select: wasOpen, beside: pair) }
     }
 
     public func unarchive(_ id: UUID) {

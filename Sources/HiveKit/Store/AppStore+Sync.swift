@@ -559,11 +559,19 @@ extension AppStore {
         for session in new.allSessions where runtimes[session.id] == nil {
             runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
         }
-        let survivor = besideSurvivor(removing: goneSessions)
+        // Lo que se archivó en otra computadora también se cierra acá: sin pestaña, seguiría corriendo escondido.
+        let wereOpen = Set(old.allSessions.filter { !$0.isArchived }.map(\.id))
+        let archived = new.allSessions.filter { $0.isArchived && wereOpen.contains($0.id) }.map(\.id)
+        let survivor = besideSurvivor(removing: goneSessions + archived)
         projects.updateProject(new.id) { $0 = new }
+        for id in archived { stopArchived(id) }
         keepDrafts(of: old, gone: Set(goneSessions))
         switch selection {
         case .session(let id)? where goneSessions.contains(id): select(survivor.map { .session($0) } ?? .project(new.id))
+        case .session(let id)? where archived.contains(id):
+            let name = sessionContext(id)?.session.name ?? ""
+            select(survivor.map { .session($0) } ?? sessionContext(id).map { .branch($0.branch.id) })
+            showNotice("Archivaste «\(name)» en otra computadora")
         case .branch(let id)? where goneBranches.contains(id): select(.project(new.id))
         default: break
         }

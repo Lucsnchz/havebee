@@ -188,6 +188,32 @@ struct StoreBesideTests {
         #expect(panes(w) == "A|C*")
     }
 
+    @Test("Si archivás una desde otra computadora, acá también se cierra y queda la otra")
+    func archivedElsewhere() throws {
+        for (name, left) in [("A", "B*"), ("B", "A*")] {
+            let w = try opened()
+            w.store.viewBeside(w.id("B"))
+            for name in ["A", "B"] { w.store.launch(w.id(name)) }
+            var new = w.project
+            new.branches[0].sessions[name == "A" ? 0 : 1].archivedAt = .reference
+            w.store.replaceSyncedProject(w.project, with: new)
+            #expect(panes(w) == left && w.store.pairs.isEmpty)
+            #expect(w.store.runtimes[w.id(name)]?.terminal == nil && w.store.runtimes[w.id(name)]?.isRunning == false)
+            #expect((w.store.undoAction?.message == "Archivaste «A» en otra computadora") == (name == "A"))
+        }
+        // Sola: el resumen de su rama, no otra sesión que no elegiste.
+        let w = try opened()
+        var new = w.project
+        new.branches[0].sessions[0].archivedAt = .reference
+        w.store.replaceSyncedProject(w.project, with: new)
+        #expect(w.store.selection == .branch(w.branch("main").id))
+        // Una que ya estaba archivada no cambia nada.
+        w.store.select(.session(w.id("B")))
+        new.color = .purple
+        w.store.replaceSyncedProject(w.project, with: new)
+        #expect(panes(w) == "B*")
+    }
+
     @Test("Hacer el checkout que esperaban las dos lanza las dos, no solo la que tocaste")
     func checkout() async throws {
         for creates in [false, true] {
