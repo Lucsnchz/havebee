@@ -121,6 +121,24 @@ struct ReplySenderTests {
         #expect(f.store.alert?.title == "La sesión está pidiendo permiso")
     }
 
+    @Test("En pausa por el límite tampoco escribe: el Enter elegiría en el menú de Claude")
+    func holdsWhilePaused() async throws {
+        let f = try ReplyFixture()
+        let (_, sent) = try f.launch()
+        let rt = try #require(f.store.runtimes[f.session.id])
+        f.store.handle([HiveEvent(sessionId: f.session.id, source: "claude", name: "StopFailure", payload: ["error": "rate_limit"])])
+        #expect(rt.status == .paused)
+        var activated = false
+        let outcome = ReplySender.send("seguí", sessionId: f.session.id, store: f.store, pasteboard: f.pasteboard,
+                                       submitDelay: 0, activateApp: { activated = true })
+        #expect(outcome == .heldForLimit)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(sent().isEmpty && rt.status == .paused && activated)
+        #expect(f.pasteboard.string(forType: .string) == "seguí")
+        #expect(f.store.selection == .session(f.session.id))
+        #expect(f.store.alert?.title == "Claude está en pausa por el límite de uso")
+    }
+
     @Test("Una sesión que ya no existe no hace nada")
     func missingSession() throws {
         let f = try ReplyFixture()

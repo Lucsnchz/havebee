@@ -13,6 +13,9 @@ enum ReplySender {
         /// La sesión está pidiendo permiso: escribir ahí (y mandar Enter) podría aprobar el pedido
         /// sin querer. Se abrió y el texto quedó en el portapapeles.
         case heldForPermission
+        /// Está en pausa por el límite de uso: puede tener abierto el menú de Claude, y el Enter elegiría
+        /// algo ahí. Se abrió y el texto quedó en el portapapeles.
+        case heldForLimit
         /// La sesión ya no existe.
         case missing
     }
@@ -54,6 +57,12 @@ enum ReplySender {
                          alert: AppAlert(title: "La sesión está pidiendo permiso",
                                          message: "No escribí tu respuesta para no contestar el pedido sin querer. Fijate qué pide; tu respuesta quedó en el portapapeles."))
                 return .heldForPermission
+            }
+            guard rt.status != .paused else {
+                handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
+                         alert: AppAlert(title: "Claude está en pausa por el límite de uso",
+                                         message: "No escribí tu respuesta: Claude puede estar preguntando qué hacer hasta que se libere. Quedó en el portapapeles."))
+                return .heldForLimit
             }
             let bracketed = terminal.terminalStateSnapshot().bracketedPasteMode
             terminal.sendInput(payload(text, bracketed: bracketed)[...])
