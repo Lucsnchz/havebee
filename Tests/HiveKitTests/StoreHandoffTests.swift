@@ -66,6 +66,12 @@ private struct TwoDevices {
         await store.sendToOtherMac(ids)
     }
 
+    /// Todos los archivos que quedaron en la carpeta compartida.
+    func packageFiles() throws -> [URL] {
+        try FileManager.default.subpathsOfDirectory(atPath: root.path).map { root.appendingPathComponent($0) }
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+    }
+
     /// Cambia a mano, en el paquete que está en la carpeta compartida, con qué arranca la sesión.
     func tamper(start: [String: Any]) throws {
         let file = try #require(Handoff.packages(in: root).first).url.appendingPathComponent(Handoff.manifestName)
@@ -226,13 +232,11 @@ struct StoreHandoffTests {
 
         await d.send(from: d.officeStore, [id])
         #expect(d.officeStore.handoffProgress?.phase == .done)
-        let files = try #require(FileManager.default.enumerator(at: d.root, includingPropertiesForKeys: [.isRegularFileKey]))
-        var checked = 0
-        for case let file as URL in files where try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+        let files = try d.packageFiles()
+        #expect(files.contains { $0.lastPathComponent == Handoff.manifestName })
+        for file in files {
             #expect(try Data(contentsOf: file).range(of: Data("SECRETO".utf8)) == nil, "\(file.lastPathComponent)")
-            checked += 1
         }
-        #expect(checked > 0)
         #expect(d.officeStore.sessionContext(id)?.session.recoveredDraft == prompt)
 
         try await d.receive(on: d.houseStore)
