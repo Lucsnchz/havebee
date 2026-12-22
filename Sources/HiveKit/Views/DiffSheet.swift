@@ -195,7 +195,7 @@ struct DiffSheet: View {
     private func conflictBar(_ file: DiffTarget.File) -> some View {
         let operation = store.dirStatus[target.directory]?.operation
         let done = resolved[file.change.path]
-        let prompt = done == nil ? pendingChoice.flatMap { prompt(for: $0, file: file, operation: operation) } : nil
+        let prompt = done == nil ? pendingChoice.flatMap { self.prompt(for: $0, file: file, operation: operation) } : nil
         return HStack(spacing: 8) {
             Image(systemName: done == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(done == nil ? Theme.danger : ChangeColors.color(for: "A"))
