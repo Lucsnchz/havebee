@@ -699,6 +699,7 @@ struct SessionTab: View {
         let selected = store.selection == .session(session.id)
         let rt = store.runtimes[session.id]
         let drift = store.agentDrift(session.id)
+        let hasStatus = rt.map { $0.status != .dormant } ?? false
         Button {
             withAnimation(.snappy) { store.select(.session(session.id)) }
         } label: {
@@ -715,16 +716,20 @@ struct SessionTab: View {
                         .font(.system(size: 10.5))
                         .layoutPriority(1)
                 }
-                Spacer(minLength: 0)
-                // Reserva el cierre aunque la sesión duerma: el título no salta al pasar el mouse.
-                statusSlot(rt: rt)
-                    .frame(width: 16)
             }
             .font(.system(size: 12, weight: selected ? .semibold : .regular))
             .foregroundStyle(selected ? .primary : .secondary)
             .padding(.leading, 12)
-            .padding(.trailing, 8)
-            .frame(minWidth: 96, minHeight: 30)
+            // Sin estado, todo el lugar es del título, y la ✕ aparece encima.
+            .padding(.trailing, hasStatus ? 30 : 12)
+            .mask { TitleFade(active: hovering && !hasStatus) }
+            // Todo el ancho que le toca: un título cortado mide unos puntos menos.
+            .frame(minWidth: 96, maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .overlay(alignment: .trailing) {
+                statusSlot(rt: rt)
+                    .frame(width: 16)
+                    .padding(.trailing, 8)
+            }
             .background { TabPill(selected: selected, hovering: hovering) }
             .contentShape(Rectangle())
         }
@@ -787,6 +792,21 @@ struct SessionTab: View {
         if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
         if let rt, rt.status != .dormant { parts.append(rt.status.label(for: session.kind)) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Difumina el final del título para que se lea la ✕ que aparece encima.
+private struct TitleFade: View {
+    let active: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.black
+            if active {
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20)
+                Color.clear.frame(width: 26)
+            }
+        }
     }
 }
 

@@ -117,6 +117,21 @@ final class TabBarBench {
         window.appearance = nil
     }
 
+    /// Cuánta tinta hay entre dos columnas de la barra: los píxeles que contrastan con su fondo de cerca.
+    func ink() throws -> (CGFloat, CGFloat) -> Int {
+        let rep = try #require(Snapshot.bitmap(for: host))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        func light(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0 }
+        return { from, to in
+            (Int(from * scale)..<Int(to * scale)).reduce(0) { sum, x in
+                // Sin el fondo de la pestaña, que cambia al pasar el puntero: contra el píxel de arriba del texto.
+                let ground = light(x, Int(8 * scale))
+                return sum + (Int(12 * scale)..<Int(28 * scale)).filter { abs(light(x, $0) - ground) > 0.25 }.count
+            }
+        }
+    }
+
     /// Un punto de una pestaña, en la ventana. `along`: 0 es su borde izquierdo y 1 el derecho.
     func point(_ name: String, along: CGFloat = 0.4) throws -> NSPoint {
         let frame = try #require(strip.frames[tabs.id(name)])
@@ -585,6 +600,45 @@ struct TabStripDragTests {
         try await b.click(cross("C"))
         #expect(b.tabs.tabs == "B A X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
         #expect(b.tabs.store.undoAction?.message == "Archivaste «C»")
+    }
+
+    @Test("Sin estado que mostrar, el título ocupa toda la pestaña; la ✕ aparece encima, difumina el final y archiva")
+    func titleUsesFreeSpace() async throws {
+        let names = ["Revisar los tests de pagos que fallan en CI", "Migrar los pagos"]
+        let b = try await TabBarBench(TabsWorld([("main", names)]))
+        let title = ceil((names[0] as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width)
+        // El logo, su separación y 12 puntos de cada lado: nada vacío.
+        let asleep = try #require(b.strip.frames[b.tabs.id(names[0])]).width
+        #expect(abs(asleep - (12 + 14 + 6 + title + 12)) <= 2, "\(asleep) \(title)")
+
+        // La que tiene estado le guarda su lugar al lado.
+        b.tabs.store.activate(b.tabs.id(names[1]))
+        b.tabs.store.runtimes[b.tabs.id(names[1])]?.status = .idle
+        try await b.settle()
+        let other = ceil((names[1] as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width)
+        let idle = try #require(b.strip.frames[b.tabs.id(names[1])]).width
+        #expect(abs(idle - (12 + 14 + 6 + other + 30)) <= 2, "\(idle) \(other)")
+
+        // Con el puntero encima nada cambia de tamaño, el comienzo se ve igual y el final se difumina.
+        let frames = b.strip.frames, before = try b.ink()
+        let cross = NSPoint(x: try b.point(names[0], along: 1).x - 16, y: 20)
+        try await b.hover(cross)
+        try await b.settle()
+        #expect(b.strip.frames == frames && b.strip.crosses[b.tabs.id(names[0])] != nil)
+        let after = try b.ink(), start = try b.point(names[0], along: 0).x, end = try b.point(names[0], along: 1).x
+        let kept = CGFloat(after(start + 32, start + 120)) / CGFloat(before(start + 32, start + 120))
+        #expect(kept > 0.9 && kept < 1.1, "\(kept)")
+        #expect(after(end - 32, end - 25) < before(end - 32, end - 25) / 2)
+        try await b.picture("pestanas-cerrar")
+        try await b.click(cross)
+        #expect(b.tabs.tabs == names[1])
+    }
+
+    @Test("Con el título cortado, la pestaña igual ocupa todo el ancho que le toca")
+    func truncatedTitlesFill() async throws {
+        let names = (1...6).map { "Arreglar el checkout de la tienda de repuestos número \($0)" }
+        let b = try await TabBarBench(TabsWorld([("main", names)]), width: 900)
+        #expect(names.allSatisfy { b.strip.frames[b.tabs.id($0)]?.width == 220 }, "\(b.strip.frames.values.map(\.width))")
     }
 
     @Test("Clic con la rueda archiva la pestaña que tocás, sin abrirla; soltar en otra no hace nada")
