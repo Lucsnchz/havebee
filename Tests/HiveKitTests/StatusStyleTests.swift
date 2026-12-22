@@ -104,6 +104,8 @@ struct StatusStyleTests {
         check(.idle, unseen: false, .idle, nil, "Lista")
         check(.idle, unseen: false, .idle, nil, "Abierta", kind: .shell)
         check(.exited(0), unseen: false, .exited, nil, "Terminada")
+        check(.stopping(restarting: false), unseen: false, .exited, nil, "Deteniendo…")
+        check(.stopping(restarting: true), unseen: false, .exited, nil, "Reiniciando…")
         check(.exited(0), unseen: true, .pending, Theme.pending, "Terminada")
         check(.crashed(1), unseen: true, .failed, Theme.danger, "Se cerró sola")
         check(.crashed(1), unseen: false, .failed, Theme.danger, "Se cerró sola")
@@ -141,7 +143,8 @@ struct StatusStyleTests {
     @Test("Muestrario: los estados en el sidebar, la tarjeta y ⌘K se ven iguales")
     func swatches() async {
         let statuses: [(SessionStatus, Bool)] = [(.attention, false), (.failed, false), (.waiting, true), (.waiting, false), (.working, false),
-                                                 (.paused, false), (.idle, false), (.exited(0), false)]
+                                                 (.paused, false), (.idle, false), (.exited(0), false),
+                                                 (.crashed(1), false), (.stopping(restarting: false), false)]
         let view = VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(statuses.enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 12) {
@@ -164,7 +167,7 @@ struct StatusStyleTests {
         #expect(StatusPill(status: .waiting, unseen: false, kind: .claude).indicator.style.glyph == .seen)
         #expect(StatusPill(status: .waiting, unseen: true, kind: .claude).indicator.style.glyph == .pending)
         let defaults = SnapshotDefaults()
-        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 340), name: "estados-muestrario", defaults: defaults.defaults)
+        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 400), name: "estados-muestrario", defaults: defaults.defaults)
         #expect(reps.count == 2)
         for rep in reps { #expect(Snapshot.distinctColors(rep) > 3) }
     }

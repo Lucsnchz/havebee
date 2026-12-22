@@ -116,7 +116,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
 
   La esquinita de comandos ya no tapa la terminal.
 - **Si falta el agente**, la sesión muestra «No encuentro Gemini», con «Copiar comando de instalación» y «Reintentar».
-- **Detener corta también los shells que ignoran SIGTERM**: manda SIGTERM, después SIGHUP y, al final, SIGKILL.
+- **Detener corta también los shells que ignoran SIGTERM y los agentes colgados**: manda SIGTERM, después SIGHUP y, al final, SIGKILL a todo el grupo. Un agente tiene 8 s, para que guarde la conversación.
 - **Seguridad:** un programa ya no puede leer tu portapapeles por la terminal (OSC 52).
 - **La campana** hace rebotar el Dock si no estás mirando.
 - Claude sigue con `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, y Codex corre en la terminal normal con `tui.alternate_screen="never"`.

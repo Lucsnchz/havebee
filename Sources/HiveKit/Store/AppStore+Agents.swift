@@ -6,7 +6,7 @@ extension AppStore {
     // MARK: - Estado de los agentes
 
     func userInput(_ id: UUID, _ data: ArraySlice<UInt8>) {
-        guard !isShuttingDown, let rt = runtimes[id], !rt.isSwitchingAgent, !rt.isStopping else { return }
+        guard !isShuttingDown, let rt = runtimes[id], !rt.isSwitchingAgent, !rt.status.isStopping, !rt.isStopping else { return }
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else { return }
         rt.closeRequest.typed(data, at: environment.now())
@@ -116,6 +116,11 @@ extension AppStore {
     }
 
     private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime) {
+        guard !rt.status.isStopping else {
+            // Se está reiniciando: solo importa si le quedó algo a medias, para retomarlo.
+            if let status = outcome.status { recordPendingWork(rt, status: status) }
+            return
+        }
         if outcome.status == .paused {
             pause(rt)
         } else if let status = outcome.status {

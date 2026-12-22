@@ -158,33 +158,19 @@ extension AppStore {
         loginPATH ?? LoginShell.fallbackPATH(home: environment.home.path, inherited: environment.inheritedEnvironment["PATH"])
     }
 
-    /// Reinicia una sesión. En un agente con el proceso vivo, primero lo corta y espera a que termine
-    /// (como mucho 2 s): así no retoma la conversación mientras la anterior sigue escribiendo. Un shell
+    /// Reinicia una sesión. En un agente con el proceso vivo, primero lo cierra y espera a que termine
+    /// (ver `closeProcess`): así no retoma la conversación mientras la anterior sigue escribiendo. Un shell
     /// interactivo ignora SIGTERM, así que ahí no se espera: se cierra al soltar su terminal.
     public func relaunch(_ id: UUID) {
-        guard let rt = runtimes[id], !rt.isSwitchingAgent, !relaunching.contains(id) else { return }
+        guard let rt = runtimes[id], !rt.isSwitchingAgent else { return }
         // La estás atendiendo: lo que tenía sin ver ya no te espera.
         if rt.unseen { markSeen(rt) }
-        guard rt.kind.isAgent, rt.isRunning, let old = rt.terminal, old.isProcessRunning else {
+        guard rt.kind.isAgent, rt.isRunning, rt.terminal?.isProcessRunning == true else {
             replaceTerminal(id)
             return
         }
-        relaunching.insert(id)
-        Task { [weak self] in
-            guard let self else { return }
-            defer { relaunching.remove(id) }
-            await waitForExit(old)
-            if old.isProcessRunning {
-                old.hangUp()
-                await waitForExit(old)
-            }
-            guard !isShuttingDown, runtimes[id] === rt, !rt.isStopping else { return }
-            guard !old.isProcessRunning else {
-                alert = AppAlert(title: "No pude reiniciar la sesión", message: "El proceso anterior sigue abierto. Detenelo y volvé a intentar.")
-                return
-            }
-            replaceTerminal(id)
-        }
+        rt.isStopping = false
+        closeProcess(rt, restarting: true)
     }
 
     private func replaceTerminal(_ id: UUID) {
@@ -199,13 +185,35 @@ extension AppStore {
     public func stop(_ id: UUID) {
         guard let rt = runtimes[id] else { return }
         clearPendingWork(id)
+        if rt.unseen { markSeen(rt) }
         rt.isStopping = true
-        rt.isLaunching = false
+        // Un hook atrasado tampoco la vuelve a anotar como pendiente si enseguida la reiniciás.
+        rt.manuallyInterrupted = true
         rt.isSwitchingAgent = false
-        guard let terminal = rt.terminal else { return }
-        // Un agente termina con SIGTERM (y guarda su conversación); el shell interactivo de una sesión
-        // de Terminal lo ignora, así que se corta como al cerrar una ventana.
-        if rt.kind.isAgent { terminal.terminate() } else { terminal.hangUp() }
+        if rt.isLaunching {
+            // Todavía no arrancó nada: queda cerrada, con «Reanudar» a mano.
+            rt.isLaunching = false
+            rt.status = .exited(nil)
+        }
+        closeProcess(rt, restarting: false)
+    }
+
+    /// Pide que el proceso termine y, si no lo hace en el plazo, lo corta. Un agente cierra con SIGTERM y
+    /// guarda su conversación, por eso tiene más tiempo. Lo que sigue lo decide `processExited` según
+    /// `restarting`: si ya se estaba cerrando solo cambia eso, así vale lo último que pediste.
+    private func closeProcess(_ rt: SessionRuntime, restarting: Bool) {
+        guard let terminal = rt.terminal, terminal.isProcessRunning else { return }
+        let closing = rt.status.isStopping
+        setStatus(rt, .stopping(restarting: restarting), quiet: true, recordWork: false)
+        guard !closing else { return }
+        let grace = rt.kind.isAgent ? environment.agentStopGrace : 1
+        terminal.hangUp(grace: grace)
+        Task { [weak self, weak rt, weak terminal] in
+            try? await Task.sleep(nanoseconds: UInt64((grace + 3) * 1_000_000_000))
+            guard let self, !isShuttingDown, let rt, let terminal, rt.terminal === terminal, terminal.isProcessRunning else { return }
+            alert = AppAlert(title: rt.status == .stopping(restarting: true) ? "No pude reiniciar la sesión" : "No pude detener la sesión",
+                             message: "El proceso sigue abierto aunque lo corté. Puede estar esperando un disco o una red que no contesta: se va a cerrar cuando macOS lo suelte.")
+        }
     }
 
     /// Corta el proceso de una terminal y la saca de la pantalla.
@@ -245,10 +253,13 @@ extension AppStore {
                 saveNow()
             }
         }
-        guard !relaunching.contains(id) else { return }
+        if rt.status == .stopping(restarting: true), !isShuttingDown {
+            replaceTerminal(id)
+            return
+        }
         if !isShuttingDown && code == 0 { clearPendingWork(id) }
-        let closedByYou = isShuttingDown || rt.isStopping || rt.isSwitchingAgent
-        if rt.kind.isAgent, !closedByYou,
+        let closedByYou = rt.isStopping || rt.isSwitchingAgent
+        if rt.kind.isAgent, !isShuttingDown, !closedByYou,
            AgentExit.closedByItself(status: rt.status, code: code, requested: rt.closeRequest.explainsExit(at: environment.now())) {
             closedByItself(rt, code: code)
             return
@@ -278,7 +289,7 @@ extension AppStore {
     public func requestSwitchAgent(_ id: UUID, to kind: SessionKind) {
         guard let ctx = sessionContext(id), ctx.session.kind.reportsConversation, kind.reportsConversation,
               ctx.session.kind != kind, !ctx.session.isArchived, let rt = runtimes[id],
-              !rt.isLaunching, !rt.isSwitchingAgent, !relaunching.contains(id),
+              !rt.isLaunching, !rt.isSwitchingAgent, !rt.status.isStopping,
               isActive(ctx.branch, in: ctx.project), !removingBranches.contains(ctx.branch.id) else { return }
         guard let binary = kind.binary, environment.processes.resolve(binary, path: currentPATH) != nil else {
             alert = AgentAvailability.installAlert(for: kind)
@@ -289,7 +300,7 @@ extension AppStore {
 
     private func switchAgent(_ id: UUID, to kind: SessionKind) {
         guard let ctx = sessionContext(id), !ctx.session.isArchived, ctx.session.kind != kind,
-              let rt = runtimes[id], !rt.isSwitchingAgent, !rt.isLaunching, !relaunching.contains(id),
+              let rt = runtimes[id], !rt.isSwitchingAgent, !rt.isLaunching, !rt.status.isStopping,
               isActive(ctx.branch, in: ctx.project), !removingBranches.contains(ctx.branch.id) else { return }
         let directory = ctx.project.directory(for: ctx.branch)
         guard folderExists(directory, project: ctx.project, branch: ctx.branch, warnKey: id) else { return }
@@ -299,6 +310,8 @@ extension AppStore {
             defer { rt.isSwitchingAgent = false }
             if let terminal = rt.terminal {
                 await waitForExit(terminal)
+                // La detuviste mientras tanto.
+                guard rt.isSwitchingAgent else { return }
                 if terminal.isProcessRunning {
                     terminal.hangUp()
                     await waitForExit(terminal)

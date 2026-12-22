@@ -213,11 +213,13 @@ Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc s
 | triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida) o el agente se cerró solo: la tarjeta y una franja en la sesión dicen por qué y qué hacer |
 | reloj gris | En pausa: Claude llegó al límite de uso. Dice cuándo se libera (si Claude lo informó) y si sigue solo |
 | punto gris | Terminal abierta |
-| ⏹ | El proceso terminó; «Reanudar conversación» lo vuelve a abrir |
+| ⏹ | El proceso terminó; «Reanudar conversación» lo vuelve a abrir. Con «Deteniendo…» o «Reiniciando…», todavía se está cerrando |
 
 Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta, pide permiso o se cierra sola y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. Se cierra sola si el agente deja de correr (un error, falta de memoria) mientras trabajaba o te esperaba, sin que la hayas detenido ni salido con `/exit`; «Reanudar conversación» retoma lo que quedó a medias. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
 
 «En pausa» no suma al Dock ni avisa: Claude espera y sigue solo cuando se libera el límite. Si falta más de un día, si apagaste esa espera en Claude o si no se sabe la hora, llega un solo aviso. Si el límite ya se liberó y Claude no siguió (la Mac estuvo dormida, por ejemplo), la sesión pasa a «Tu turno» y la notificación dice cómo seguir. Archivarla o detenerla en ese momento pregunta antes, porque la tarea quedó a medias; reiniciarla (la retoma) o cambiar de IA, no.
+
+Al detener o reiniciar un agente, tiene 8 segundos para guardar la conversación y cerrarse. Si no contesta, Hive lo corta junto con lo que haya lanzado. Si pedís las dos cosas seguidas, vale la última.
 
 ## Cómo sabe Hive qué hace cada agente
 

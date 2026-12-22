@@ -24,7 +24,7 @@ enum StatusGlyph: Equatable, CaseIterable {
     case paused
     /// Punto gris: abierta, sin actividad del agente.
     case idle
-    /// ⏹ gris: terminó.
+    /// ⏹ gris: terminó, o se está cerrando.
     case exited
     /// Nada (dormida, o un grupo sin nada que destacar).
     case none
@@ -51,6 +51,7 @@ struct StatusStyle: Equatable {
         case .working: return StatusStyle(glyph: .working, color: Theme.accent, text: text)
         case .paused: return StatusStyle(glyph: .paused, color: nil, text: text)
         case .idle: return StatusStyle(glyph: .idle, color: nil, text: text)
+        case .stopping: return StatusStyle(glyph: .exited, color: nil, text: text)
         case .exited: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
                                     : StatusStyle(glyph: .exited, color: nil, text: text)
         case .dormant: return StatusStyle(glyph: .none, color: nil, text: text)
@@ -115,7 +116,7 @@ extension SessionStatus {
         case .attention: "exclamationmark.circle.fill"
         case .failed, .crashed: "exclamationmark.triangle.fill"
         case .paused: "clock"
-        case .exited: "stop.circle"
+        case .exited, .stopping: "stop.circle"
         default: nil
         }
     }
@@ -132,6 +133,7 @@ extension SessionStatus {
         case .failed: 6
         case .paused: 7
         case .crashed: 8
+        case .stopping: 9
         }
     }
 

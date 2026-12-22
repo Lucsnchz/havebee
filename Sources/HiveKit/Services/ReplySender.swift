@@ -46,7 +46,7 @@ enum ReplySender {
                      submitDelay: TimeInterval = 0.03,
                      activateApp: (() -> Void)? = nil) -> Outcome {
         guard store.sessionContext(sessionId) != nil else { return .missing }
-        if let rt = store.runtimes[sessionId], rt.isRunning, let terminal = rt.terminal {
+        if let rt = store.runtimes[sessionId], rt.isRunning, !rt.status.isStopping, let terminal = rt.terminal {
             // Un aviso viejo de «Tu turno» puede llegar cuando la sesión ya pide permiso: el Enter
             // elegiría la opción marcada (casi siempre «Sí»). Mejor que lo veas vos.
             guard rt.status != .attention else {

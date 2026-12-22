@@ -149,8 +149,6 @@ public final class AppStore {
     @ObservationIgnored var lastBackgroundRefresh = Date.distantPast
     /// Sesiones y comandos a los que ya avisamos que su carpeta no existe (para no repetirlo).
     @ObservationIgnored var warnedMissing: Set<UUID> = []
-    /// Sesiones que se están reiniciando (esperando a que termine el proceso viejo).
-    @ObservationIgnored var relaunching: Set<UUID> = []
     /// El estado guardado existe pero no se pudo leer: no se guarda nada para no pisarlo.
     @ObservationIgnored var persistenceBlocked = false
     /// El último guardado falló (y ya se avisó).

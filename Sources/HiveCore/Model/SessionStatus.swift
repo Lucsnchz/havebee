@@ -15,6 +15,8 @@ public enum SessionStatus: Equatable, Sendable {
     /// Claude llegó al límite de uso: espera a que se libere (ver `UsagePause`). No te pide nada.
     case paused
     case exited(Int32?)
+    /// La detuviste o la reiniciaste y el proceso todavía no terminó.
+    case stopping(restarting: Bool)
     /// El agente se cerró solo mientras trabajaba o te esperaba (ver `AgentExit`).
     case crashed(Int32?)
 
@@ -27,6 +29,7 @@ public enum SessionStatus: Equatable, Sendable {
         case .attention: "Necesita permiso"
         case .failed: "Se cortó"
         case .paused: "En pausa"
+        case .stopping(let restarting): restarting ? "Reiniciando…" : "Deteniendo…"
         case .crashed: "Se cerró sola"
         case .exited(let code): code == nil || code == 0 ? "Terminada" : "Terminada (código \(code!))"
         }
@@ -38,6 +41,12 @@ public enum SessionStatus: Equatable, Sendable {
         case .exited, .crashed: true
         default: false
         }
+    }
+
+    /// Se está cerrando porque lo pediste vos: lo que diga el agente mientras tanto ya no cambia nada.
+    public var isStopping: Bool {
+        if case .stopping = self { return true }
+        return false
     }
 
     /// Algo salió mal: el turno se cortó por un error o el agente se cerró solo. Va en rojo.

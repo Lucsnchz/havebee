@@ -50,6 +50,9 @@ public struct AppEnvironment {
     public var saveDelay: TimeInterval
     /// Plazo entre el Ctrl+C de «Detener» y cortar el comando si no terminó.
     public var stopGrace: TimeInterval
+    /// Cuánto tiene un agente para cerrarse cuando lo detenés o lo reiniciás, antes de cortarlo por la
+    /// fuerza. Claude se da hasta 5 s para guardar la conversación y correr sus hooks.
+    public var agentStopGrace: TimeInterval = 8
     /// Armar el lanzamiento de las sesiones fuera del hilo principal (en la app, sí; en los tests,
     /// por defecto no, para que lanzar sea inmediato).
     public var launchesInBackground: Bool

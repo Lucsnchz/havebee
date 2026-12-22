@@ -33,7 +33,7 @@ public final class SessionRuntime {
     /// Error reconocido al arrancar Codex; el borrador recuperado se guarda en la sesión.
     var startupFailure: CodexStartupFailure?
     @ObservationIgnored var launchId = UUID()
-    /// Un Stop explícito no puede ser deshecho por hooks que llegan mientras termina el proceso.
+    /// La detuviste: los hooks que llegan mientras termina el proceso no lo deshacen.
     @ObservationIgnored var isStopping = false
     /// Esc/Ctrl+C cancelan la continuación hasta un nuevo envío explícito; pueden llegar hooks tardíos.
     @ObservationIgnored var manuallyInterrupted = false

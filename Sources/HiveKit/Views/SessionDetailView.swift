@@ -227,7 +227,7 @@ struct SessionAgentMenu: View {
             }
         }
         .labelStyle(.titleAndIcon)
-        .disabled(!active || runtime.isLaunching || runtime.isSwitchingAgent)
+        .disabled(!active || runtime.isLaunching || runtime.isSwitchingAgent || runtime.status.isStopping)
         .help("Cambiar de IA y continuar con el historial de esta conversación")
     }
 }

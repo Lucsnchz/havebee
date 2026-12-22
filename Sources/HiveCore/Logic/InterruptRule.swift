@@ -28,7 +28,7 @@ public enum InterruptRule {
     /// un `composer install`).
     /// `foregroundJob`: el nombre de ese proceso ("" si no se sabe), o nil si no hay ninguno.
     public static func needsConfirmation(status: SessionStatus, isAgent: Bool, foregroundJob: String?) -> Bool {
-        if status.isExited || status == .dormant { return false }
+        if status.isExited || status.isStopping || status == .dormant { return false }
         if isAgent { return status == .working || status == .attention || status == .paused }
         return foregroundJob != nil
     }

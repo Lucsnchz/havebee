@@ -6,7 +6,7 @@ import Testing
 
 /// Cuánto esperar a un proceso real. Con todos los tests corriendo, las capturas de vistas ocupan el
 /// hilo principal por varios segundos seguidos y la salida o el fin del proceso llegan tarde.
-private let realProcessTimeout: TimeInterval = 20
+let realProcessTimeout: TimeInterval = 20
 
 /// Registra lo que avisa la terminal.
 @MainActor
@@ -212,8 +212,7 @@ struct TerminalTests {
         #expect(await waitUntil(timeout: realProcessTimeout) { old.fullText().contains("listo") })
         store.relaunch(real.session.id)
         store.archive(real.session.id)
-        #expect(await waitUntil(timeout: realProcessTimeout) { store.relaunching.isEmpty })
-        #expect(!old.isProcessRunning)
+        #expect(await waitUntil(timeout: realProcessTimeout) { !old.isProcessRunning })
         #expect(rt.terminal == nil && !rt.isRunning)
         #expect(store.sessionContext(real.session.id)?.session.isArchived == true)
     }
@@ -231,21 +230,23 @@ struct TerminalTests {
 }
 
 /// Un store que lanza procesos de verdad, con una sesión abierta. Para los agentes usa un «claude»
-/// falso (un script que saluda, espera y se despide con SIGTERM): nunca el de verdad.
+/// falso (un script que, si no le pasás otro, saluda, espera y se despide con SIGTERM): nunca el de verdad.
 @MainActor
-private final class RealSessionStore {
+final class RealSessionStore {
     let world = TestWorld()
     let repo = GitRepo()
     let bin = TempDir("hive-bin")
     let store: AppStore
     let session: Session
 
-    init(kind: SessionKind) async throws {
-        let script = bin.write("claude", "#!/bin/sh\ntrap 'echo chau; exit 0' TERM\necho listo\nwhile :; do sleep 0.05; done\n")
+    init(kind: SessionKind, script: String = "trap 'echo chau; exit 0' TERM\necho listo\nwhile :; do sleep 0.05; done",
+         stopGrace: TimeInterval = 8) async throws {
+        let script = bin.write("claude", "#!/bin/sh\n\(script)\n")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         var real = world.environment
         real.processes = TerminalProcessStarter()
         real.loginShell = "/bin/sh"
+        real.agentStopGrace = stopGrace
         real.cachedLoginPATH = "\(bin.path):/usr/bin:/bin"
         store = AppStore(environment: real)
         await store.addProject(at: repo.path)

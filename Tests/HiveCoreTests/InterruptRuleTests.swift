@@ -4,10 +4,11 @@ import Testing
 
 @Suite("Confirmar antes de cortar una sesión")
 struct InterruptRuleTests {
-    @Test("Un agente pregunta si trabaja, espera permiso o está en pausa; nunca si está listo, te toca, se cortó, duerme, terminó o se cerró solo")
+    @Test("Un agente pregunta si trabaja, espera permiso o está en pausa; nunca si está listo, te toca, se cortó, duerme, terminó, se cerró solo o ya se está cerrando")
     func agentStates() {
         let asks: [SessionStatus] = [.working, .attention, .paused]
-        let silent: [SessionStatus] = [.idle, .waiting, .failed, .dormant, .exited(0), .exited(nil), .exited(1), .crashed(1)]
+        let silent: [SessionStatus] = [.idle, .waiting, .failed, .dormant, .exited(0), .exited(nil), .exited(1), .crashed(1),
+                                       .stopping(restarting: false), .stopping(restarting: true)]
         for status in asks {
             #expect(InterruptRule.needsConfirmation(status: status, isAgent: true, foregroundJob: nil), "\(status)")
         }
@@ -25,6 +26,8 @@ struct InterruptRuleTests {
         // Terminada o dormida no hay nada que cortar.
         #expect(!InterruptRule.needsConfirmation(status: .exited(0), isAgent: false, foregroundJob: "node"))
         #expect(!InterruptRule.needsConfirmation(status: .dormant, isAgent: false, foregroundJob: "node"))
+        // Y si ya la detuviste, no hace falta confirmarlo otra vez.
+        #expect(!InterruptRule.needsConfirmation(status: .stopping(restarting: false), isAgent: false, foregroundJob: "node"))
     }
 
     @Test("Los mismos estados piden confirmación para archivar, reiniciar y detener")
