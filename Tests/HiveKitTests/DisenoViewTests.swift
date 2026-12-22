@@ -63,9 +63,12 @@ struct DisenoViewTests {
         let bench = try await WindowBench(daily, appearance: appearance, panel: panel, theme: theme)
         let rep = try name.map { try bench.snapshot($0) } ?? bench.image()
         return Dictionary(uniqueKeysWithValues: Self.bars.map { bar in
-            let color = WindowBench.color(rep, bar.x, bar.y)
-            return (bar.name, [color.redComponent, color.greenComponent, color.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ","))
+            (bar.name, Self.text(WindowBench.color(rep, bar.x, bar.y)))
         })
+    }
+
+    private static func text(_ color: NSColor) -> String {
+        [color.redComponent, color.greenComponent, color.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",")
     }
 
     @Test("Con una sesión abierta, las barras y la terminal son una sola superficie; el Resumen y el Inicio siguen con su fondo",
@@ -88,11 +91,16 @@ struct DisenoViewTests {
     @Test("Con la terminal en un tema distinto al de la app, las barras quedan con el suyo", arguments: [NSAppearance.Name.darkAqua, .aqua])
     func mismatchedTheme(appearance: NSAppearance.Name) async throws {
         let daily = try DailyWorld()
+        // Una que ya tiene su terminal: su fondo lo pone ella.
+        daily.open(DailyWorld.pending)
+        #expect(daily.store.runtimes[daily.id(DailyWorld.pending)]?.terminal != nil)
         let dark = appearance == .darkAqua
         let mixed = try await colors(daily, appearance, theme: dark ? .light : .dark, name: "diseno-06-otro-tema\(dark ? "" : "-claro")")
         daily.store.select(.project(daily.id("tienda")))
         let window = try await colors(daily, appearance)
-        #expect(mixed["pestañas"] == window["pestañas"] && mixed["herramientas"] == window["herramientas"], "\(mixed) \(window)")
-        #expect(mixed["terminal"] != mixed["pestañas"])
+        for bar in ["pestañas", "herramientas", "abajo"] { #expect(mixed[bar] == window[bar], "\(bar): \(mixed) \(window)") }
+        // La terminal, con el tema que pide el ajuste, y no el de la app.
+        let palette = dark ? TerminalPalette.light : .dark
+        #expect(mixed["terminal"] == Self.text(HiveContrast.resolve(palette.background, in: appearance)))
     }
 }

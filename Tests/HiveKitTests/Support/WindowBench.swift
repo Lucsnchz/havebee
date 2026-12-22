@@ -87,6 +87,8 @@ final class WindowBench: MouseBench {
         preferences.defaults.set(layout.rawValue, forKey: "layout")
         preferences.defaults.set(panel, forKey: "sessionSidePanel")
         preferences.defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
+        // Cada terminal lee sus ajustes por su cuenta: sin esto quedaba con el tema de la app.
+        for terminal in daily.store.runtimes.values.compactMap(\.terminal) { TerminalTheme.apply(to: terminal, defaults: preferences.defaults) }
         let view = ContentView().environment(daily.store).environment(\.hiveNow, daily.world.now)
             .environment(\.floatingMaterial, .translucent).defaultAppStorage(preferences.defaults)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
