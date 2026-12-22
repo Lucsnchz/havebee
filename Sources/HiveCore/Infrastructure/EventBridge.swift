@@ -273,7 +273,9 @@ public final class EventWatcher: @unchecked Sendable {
     }
 
     private static func event(in file: URL) -> HiveEvent? {
-        (try? Data(contentsOf: file)).flatMap { HiveEvent.parse(String(decoding: $0, as: UTF8.self)) }
+        guard let data = try? Data(contentsOf: file), var event = HiveEvent.parse(String(decoding: data, as: UTF8.self)) else { return nil }
+        event.date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return event
     }
 
     /// Lee los `.evt` pendientes. Con confirmación explícita, los conserva hasta `acknowledge`;
@@ -291,11 +293,10 @@ public final class EventWatcher: @unchecked Sendable {
         var events: [HiveEvent] = []
         for file in files {
             if requiresAcknowledgement, lock.withLock({ inFlight[file] != nil }) { continue }
-            guard var event = Self.event(in: file) else {
+            guard let event = Self.event(in: file) else {
                 try? fm.removeItem(at: file)
                 continue
             }
-            event.date = modified(file)
             if requiresAcknowledgement { lock.withLock { inFlight[file] = event } }
             else { try? fm.removeItem(at: file) }
             events.append(event)

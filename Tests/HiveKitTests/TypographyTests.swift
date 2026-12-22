@@ -217,8 +217,9 @@ struct TypographyTests {
     /// Los renglones de cada archivo de la app. Tests/HiveKitTests/TypographyTests.swift → la raíz del paquete.
     private static func sources() throws -> [(name: String, isView: Bool, lines: [String])] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        // El ícono de la barra de menú lleva la letra de la barra, no la de la app.
         let files = try #require(FileManager.default.enumerator(at: root.appendingPathComponent("Sources"), includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "TerminalPreferences.swift" })
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "TerminalPreferences.swift" && !$0.path.contains("/HiveMenu/") })
         return try files.map {
             ($0.lastPathComponent, ["/HiveKit/Views/", "/HiveKit/Services/"].contains(where: $0.path.contains),
              try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n"))

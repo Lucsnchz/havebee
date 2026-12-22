@@ -48,15 +48,15 @@ struct TerminalNote: Codable, Equatable {
     }
 
     /// Cómo se llama, para el ícono de la barra de menú (ver `GuardedWork`).
-    var title: String?
+    var label: String?
     var session: SessionPart?
     var command: CommandPart?
     var screen = TerminalScreen()
 
     var data: Data? { try? JSONEncoder().encode(self) }
 
-    init(title: String? = nil, session: SessionPart? = nil, command: CommandPart? = nil, screen: TerminalScreen = TerminalScreen()) {
-        self.title = title
+    init(label: String? = nil, session: SessionPart? = nil, command: CommandPart? = nil, screen: TerminalScreen = TerminalScreen()) {
+        self.label = label
         self.session = session
         self.command = command
         self.screen = screen
@@ -69,7 +69,7 @@ struct TerminalNote: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        title = c.lenient(.title)
+        label = c.lenient(.label)
         session = c.lenient(.session)
         command = c.lenient(.command)
         screen = c.lenient(.screen) ?? TerminalScreen()
@@ -172,14 +172,14 @@ extension AppStore {
         part.workingSince = rt.workingSince
         part.workingDirectory = rt.workingDirectory
         part.draft = rt.draft
-        return TerminalNote(title: sessionContext(rt.sessionId)?.session.name, session: part, screen: rt.terminal?.screen ?? TerminalScreen())
+        return TerminalNote(label: sessionContext(rt.sessionId)?.session.name, session: part, screen: rt.terminal?.screen ?? TerminalScreen())
     }
 
     func note(of run: CommandRun) -> TerminalNote {
         let part = TerminalNote.CommandPart(projectId: run.projectId, branchId: run.branchId, branchName: run.branchName, commandId: run.commandId,
                                             name: run.name, command: run.command, directory: run.directory, isScript: run.isScript,
                                             startedAt: run.startedAt, stopRequested: run.stopRequested, prepares: preparationRuns[run.branchId] == run.id)
-        return TerminalNote(title: run.name, command: part, screen: run.terminal?.screen ?? TerminalScreen())
+        return TerminalNote(label: run.name, command: part, screen: run.terminal?.screen ?? TerminalScreen())
     }
 
     /// Una vez por segundo, y al salir. Si Havebee se corta, se vuelve a lo de hace un instante.

@@ -43,7 +43,7 @@ public struct GuardedWork: Equatable, Sendable, Identifiable {
             }
         }
         struct Command: Decodable { let name: String? }
-        let title: String?
+        let label: String?
         let session: Session?
         let command: Command?
     }
@@ -87,7 +87,7 @@ public final class GuardedWatch {
             // Un comando trabaja mientras corre; una terminal, mientras corra algo en ella.
             case nil: note?.session == nil || Self.runsSomething(session.pid) ? .working : .waiting
             }
-            return GuardedWork(id: session.id, name: note?.title ?? note?.command?.name ?? note?.session?.kind.label ?? "", state: state)
+            return GuardedWork(id: session.id, name: note?.label ?? note?.command?.name ?? note?.session?.kind.label ?? "", state: state)
         }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
     }
 
