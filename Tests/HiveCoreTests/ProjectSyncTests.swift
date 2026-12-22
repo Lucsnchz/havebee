@@ -134,6 +134,43 @@ struct ProjectSyncTests {
         #expect(values(there, home: "/Users/beto", device: house)["session/\(session.id.uuidString.lowercased())/home"] == .string(office))
     }
 
+    @Test("Una segunda opinión viaja como tal: en la otra queda en solo lectura, y nada de lo que falte o llegue roto se lo saca")
+    func secondOpinions() throws {
+        var project = sample()
+        let original = project.branches[0].sessions[0].id
+        project.branches[1].sessions[0].start = SessionStart(prompt: "PEDIDO", model: "opus", permissions: .readOnly, secondOpinionOf: original)
+        let key = "session/\(project.branches[1].sessions[0].id.uuidString.lowercased())/opinionOf"
+        let fields = values(project)
+        #expect(fields[key] == .string(original.uuidString.lowercased()))
+        #expect(fields.keys.filter { $0.hasSuffix("/opinionOf") } == [key] && !fields.values.contains("PEDIDO"))
+        func start(_ fields: [String: JSONValue], to local: Project?) throws -> SessionStart? {
+            try #require(ProjectSync.apply(fields, to: local, id: project.id, path: "/Users/beto/Herd/tienda", home: "/Users/beto",
+                                           device: house)).branches[1].sessions[0].start
+        }
+        #expect(try start(fields, to: nil) == SessionStart(permissions: .readOnly, secondOpinionOf: original))
+        for broken: JSONValue in [.string("x"), .number(7), .null, .object(["id": .string("x")])] {
+            #expect(try start(fields.merging([key: broken]) { $1 }, to: nil) == SessionStart(permissions: .readOnly, secondOpinionOf: SessionStart.unknownOriginal))
+            // La que ya sabía de cuál es no lo pierde.
+            #expect(try start(fields.merging([key: broken]) { $1 }, to: project) == project.branches[1].sessions[0].start)
+        }
+        var missing = fields
+        missing[key] = nil
+        #expect(try start(missing, to: project) == project.branches[1].sessions[0].start)
+        #expect(try start(missing, to: nil) == nil)
+
+        // La 0.1.4 no conoce el campo: escribe lo suyo sin él y no lo borra del documento.
+        var clock = SyncClock(device: house)
+        var document = SyncDocument()
+        document.set(fields, clock: &clock, now: t0)
+        missing["name"] = "Tienda"
+        document.set(missing, clock: &clock, now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce)
+        #expect(document.values["name"] == "Tienda" && document.values[key] == fields[key])
+        // Al actualizarla, lo toma de ahí; y una computadora que no sabe de cuál es no pisa a la que sí.
+        let old = try #require(ProjectSync.apply(missing, to: nil, id: project.id, path: project.path, home: "/Users/ana", device: house))
+        #expect(ProjectSync.applyOpinions(document.values, to: old).branches[1].sessions[0].start == SessionStart(permissions: .readOnly, secondOpinionOf: original))
+        #expect(!document.set([key: .string(SessionStart.unknownOriginal.uuidString)], clock: &clock, now: t0, once: ProjectSync.isSetOnce))
+    }
+
     @Test("Cambios a la vez en dos computadoras: quedan los dos y las dos terminan iguales")
     func converges() throws {
         var project = sample()

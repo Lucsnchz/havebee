@@ -161,6 +161,28 @@ struct StoreHandoffTests {
         #expect(d.office.processes.launches.last?.args.contains("--resume") == true)
     }
 
+    @Test("Una segunda opinión y «Preguntar antes de cada cambio» siguen restringidas en el otro dispositivo y al volver", arguments: [
+        (SessionStart(model: "opus", effort: "high", permissions: .readOnly, secondOpinionOf: UUID()), "plan"),
+        (SessionStart(effort: "high", permissions: .ask), "manual"),
+    ])
+    func restrictionsTravel(start: SessionStart, mode: String) async throws {
+        let d = try await TwoDevices()
+        d.officeStore.projects.updateSession(d.id) { $0.start = start }
+        func check(_ store: AppStore, _ world: TestWorld) throws {
+            store.activate(d.id)
+            let args = try #require(world.processes.launches.last).args
+            #expect(args.prefix(2) == ["--resume", d.agentId] && args.contains(mode))
+            #expect(args.contains { $0.contains("-read-only") } == (start.secondOpinionOf != nil))
+        }
+        await d.send(from: d.officeStore, [d.id])
+        try await d.receive(on: d.houseStore)
+        try check(d.houseStore, d.house)
+        await d.send(from: d.houseStore, [d.id])
+        try await d.receive(on: d.officeStore)
+        #expect(d.officeStore.sessionContext(d.id)?.session.start == start)
+        try check(d.officeStore, d.office)
+    }
+
     @Test("Un paquete armado a mano no elige el pedido, el modelo ni los permisos con los que arranca el agente", arguments: [false, true])
     func tamperedStart(known: Bool) async throws {
         let d = try await TwoDevices()

@@ -87,8 +87,8 @@ public struct HandoffExporter: Sendable {
         files += try historyFiles(source.session.id, into: folder)
         var session = source.session
         session.sentAway = nil
-        // Un pedido sin mandar no sale de esta computadora.
-        session.start = nil
+        // Un pedido sin mandar no sale de esta computadora. Que va en solo lectura, sí.
+        session.start = .restricting(nil, with: session.start)
         let icon: ProjectIcon? = if case .image = source.project.icon { nil } else { source.project.icon }
         return HandoffItem(
             project: HandoffProject(id: source.project.id, name: source.project.name, path: source.project.path, remotes: remotes,

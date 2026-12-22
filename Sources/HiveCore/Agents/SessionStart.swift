@@ -37,7 +37,8 @@ public struct SessionStart: Codable, Hashable, Sendable {
         // Un permiso que esta versión no conoce: ante la duda, el que no toca nada.
         permissions = (try? c.decodeIfPresent(String.self, forKey: .permissions)).map { AgentPermissions(rawValue: $0) ?? .readOnly }
         promptSent = try? c.decodeIfPresent(Bool.self, forKey: .promptSent)
-        secondOpinionOf = try? c.decodeIfPresent(UUID.self, forKey: .secondOpinionOf)
+        // Si viene rota sigue siendo una segunda opinión: si no, ganaría permisos.
+        secondOpinionOf = c.contains(.secondOpinionOf) ? (try? c.decode(UUID.self, forKey: .secondOpinionOf)) ?? Self.unknownOriginal : nil
     }
 
     /// Lo escrito en una hoja, listo para guardar: sin espacios de más ni caracteres que no pueden ir en un
@@ -93,7 +94,8 @@ public struct SessionStart: Codable, Hashable, Sendable {
             default: args += ["--effort", effort]
             }
         }
-        if let permissions { args += permissions.arguments(for: kind) }
+        // Una segunda opinión va en solo lectura, diga lo que diga lo guardado.
+        if let permissions = secondOpinionOf == nil ? permissions : .readOnly { args += permissions.arguments(for: kind) }
         return args
     }
 
@@ -106,11 +108,13 @@ public struct SessionStart: Codable, Hashable, Sendable {
 
     /// Lo que hay que repetir al retomar: Claude vuelve con su modelo, pero no con el esfuerzo. Con los permisos
     /// vuelve salvo que preguntara antes de cada cambio: ahí les gana el `defaultMode` de sus ajustes, si hay uno.
-    /// Una segunda opinión siempre vuelve en modo plan.
+    /// Una segunda opinión vuelve siempre en solo lectura, con cualquiera: en otra computadora, lo que el agente
+    /// tenga guardado o configurado puede ser otra cosa.
     public func resumeOptions(for kind: SessionKind) -> [String] {
-        guard kind == .claude else { return [] }
-        let repeated = permissions == .ask || secondOpinionOf != nil ? permissions : nil
-        return (effort.map { ["--effort", $0] } ?? []) + (repeated?.arguments(for: kind) ?? [])
+        guard kind.takesPrompt else { return [] }
+        let isClaude = kind == .claude
+        let repeated = secondOpinionOf != nil ? AgentPermissions.readOnly : isClaude && permissions == .ask ? .ask : nil
+        return (isClaude ? effort.map { ["--effort", $0] } ?? [] : []) + (repeated?.arguments(for: kind) ?? [])
     }
 
     /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion

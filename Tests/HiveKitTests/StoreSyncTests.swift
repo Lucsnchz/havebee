@@ -654,6 +654,60 @@ struct StoreFollowTests {
         #expect(c.office.processes.launches.count == launches)
     }
 
+    /// Con qué quedó en solo lectura el último lanzamiento de Claude: el modo plan y los ajustes sin herramientas de edición.
+    func isReadOnly(_ world: TestWorld) -> Bool {
+        let args = world.processes.launches.last?.args ?? []
+        return args.indices.contains { args[$0...].starts(with: ["--permission-mode", "plan"]) } && args.contains { $0.contains("claude-settings-read-only") }
+    }
+
+    @Test("Una segunda opinión sigue en solo lectura en la otra computadora y al volver, con «Seguir acá» o «Seguir igual»", arguments: [false, true])
+    func secondOpinionStaysReadOnly(anyway: Bool) async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id, original = UUID()
+        let start = SessionStart(effort: "high", permissions: .readOnly, secondOpinionOf: original)
+        c.officeStore.projects.updateSession(id) { $0.start = start }
+        await c.sync()
+
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        if anyway {
+            c.houseStore.followAnyway(id)
+        } else {
+            await c.officeStore.syncNow()
+        }
+        await c.houseStore.syncNow()
+        let there = try #require(c.houseStore.sessionContext(id)?.session)
+        // El esfuerzo era de la oficina; de qué charla opina lo sabe por la cuenta.
+        #expect(there.elsewhere == nil && there.start == SessionStart(permissions: .readOnly, secondOpinionOf: original))
+        c.houseStore.activate(id)
+        #expect(c.house.processes.launches.last?.args.contains("--resume") == true && isReadOnly(c.house))
+
+        await c.sync()
+        c.officeStore.followHere(id)
+        await c.officeStore.syncNow()
+        await c.houseStore.syncNow()
+        await c.officeStore.syncNow()
+        let back = try #require(c.officeStore.sessionContext(id)?.session)
+        #expect(back.elsewhere == nil && back.start == start)
+        c.officeStore.activate(id)
+        #expect(isReadOnly(c.office) && c.office.processes.launches.last?.args.contains("high") == true)
+    }
+
+    @Test("Una computadora que se actualiza después de que llegó una segunda opinión también la abre en solo lectura")
+    func secondOpinionAfterUpdate() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        let start = SessionStart(permissions: .readOnly, secondOpinionOf: UUID())
+        c.officeStore.projects.updateSession(id) { $0.start = start }
+        await c.sync()
+        // La versión anterior guardó el campo en su documento, pero no lo aplicó.
+        c.houseStore.projects.updateSession(id) { $0.start = nil }
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.start == start)
+    }
+
     @Test("Una sesión que nadie pidió no se instala aunque la cuenta diga que es de acá; si la pedís, sí")
     func unrequested() async throws {
         let c = try await TwoComputers()

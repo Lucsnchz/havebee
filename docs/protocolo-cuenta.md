@@ -176,10 +176,14 @@ Los objetos `project` y `settings` llevan un documento JSON, siempre entero (se 
   - del proyecto: `name`, `remotes`, `folder`, `color`, `icon`, `pinned`, `scratch`, `manualTabs`, `removed` y `merged`;
   - `command/<id>/`: `name`, `command`, `order`, `removed`;
   - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
-  - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`, `autoNamed`, `handoffFrom`, `home`, `order`, `tab`, `removed`.
+  - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`, `autoNamed`, `handoffFrom`, `opinionOf`, `home`, `order`, `tab`, `removed`.
 - **Orden de las pestañas** (`manualTabs` y `session/<id>/tab`): `manualTabs` es `true` si las ordenaste a mano y `false` si volviste al orden por rama; falta mientras nadie las ordene. `tab` es un número, no siempre entero, y vale solo con `manualTabs` en `true`: si no, aunque esté escrito, las pestañas van por rama. Así, una sesión creada sin red mientras en otra computadora volvías al orden por rama no queda primera y sola. Las pestañas de un proyecto van de menor a mayor, mezcladas entre ramas, y las que no tienen número van al final, por rama. La primera vez se numeran todas, también las archivadas, así al restaurarlas vuelven a su lugar. Una sesión nueva toma el último más 1, después de darle uno a las que no tenían. Mover una cambia solo su número (queda entre los de sus vecinas), salvo que ya no haya lugar: ahí se numeran todas de nuevo. Dos números iguales no son un error: esas van en el orden por rama. Una versión que no conoce estos campos los deja como están.
+- **Segunda opinión** (`session/<id>/opinionOf`): el UUID, en minúsculas, de la sesión sobre la que opina. Está solo en las que lo son, y nunca se borra. Quiere decir que el agente va en solo lectura en cualquier computadora:
+  - si está, aunque no se entienda (o sea `null`), la sesión va en solo lectura;
+  - si falta, no se le saca la restricción a una sesión que acá ya la tiene;
+  - una versión que no lo conoce lo deja como está y abre la sesión con sus permisos de siempre. Al actualizarla, lo lee de lo que ya tenía guardado.
 - **Rutas.** `folder` y `worktree` van relativas a la carpeta personal (`~/Herd/tienda`) cuando están adentro de ella.
-- **Campos de una sola vez.** `folder`, `scratch`, `…/worktree`, `…/created`, `…/kind` y `…/mode` no se cambian una vez escritos, y `remotes` solo mientras esté vacío. Así dos computadoras con carpetas o remotos escritos distinto no se pisan.
+- **Campos de una sola vez.** `folder`, `scratch`, `…/worktree`, `…/created`, `…/kind`, `…/mode` y `…/opinionOf` no se cambian una vez escritos, y `remotes` solo mientras esté vacío. Así dos computadoras con carpetas o remotos escritos distinto no se pisan.
 - **Dos proyectos del mismo repo.** Queda el de UUID menor (comparado en minúsculas). El otro queda con `removed` = `true` y `merged` = el que quedó. Las pestañas quedan en el orden del que queda, y las que se suman van al final.
 - **Ajustes** (`settings`): una clave por ajuste, con el nombre que usa la app (por ejemplo `terminalFontSize`). Solo van los que elegiste a mano.
 
@@ -210,7 +214,7 @@ Siempre se reemplaza entero, con la versión del servidor que se tenía. Si otra
 - **Contenido:** los archivos de la carpeta del paquete, uno detrás del otro, ordenados por ruta.
 - **Meta `files`:** la lista JSON `[{"path": …, "size": …}]` para separarlos. Va en la parte cifrada del head, así que el servidor no ve ni nombres ni tamaños.
 - **Al armarlo de nuevo** se rechazan las rutas absolutas, las que tienen `.` o `..`, y una lista cuyos tamaños no suman el contenido.
-- **Cómo arranca el agente** (`start` de la sesión, en el manifiesto) no lo elige el paquete: la que lo instala toma solo lo que restringe (`permissions` en `readOnly` o `ask`, y que haya un `secondOpinionOf`, sin creerle cuál) e ignora lo demás.
+- **Cómo arranca el agente** (`start` de la sesión, en el manifiesto) no lo elige el paquete. La que lo arma manda solo lo que restringe, y la que lo instala toma solo lo que restringe (`permissions` en `readOnly` o `ask`, y que haya un `secondOpinionOf`, sin creerle cuál) e ignora lo demás.
 - **Se borra del servidor** (`DELETE`) al instalarse. Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
 
 ## 6. Sumar una computadora

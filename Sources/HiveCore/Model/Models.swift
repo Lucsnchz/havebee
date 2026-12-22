@@ -87,7 +87,7 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     /// así mover una cambia solo el suyo (ver `ProjectTabs`).
     public var tabOrder: Double?
     /// El pedido con el que arranca, hasta que el agente lo recibe, y las opciones con las que la creaste. Es
-    /// de esta computadora: no se sincroniza.
+    /// de esta computadora: lo único que se sincroniza es de qué sesión da una segunda opinión.
     public var start: SessionStart?
 
     public init(id: UUID = UUID(), name: String, kind: SessionKind, createdAt: Date = Date(),

@@ -295,6 +295,17 @@ struct HandoffTests {
         let package = try #require(result.package)
         let item = try #require(package.manifest.items.first)
         #expect(item.session.start == nil) // un pedido sin mandar no sale de esta computadora
+        // Lo que restringe sí: si no, una segunda opinión podría editar en la otra.
+        for (start, expected) in [
+            (SessionStart(prompt: "Sin mandar", model: "opus", effort: "max", permissions: .readOnly, secondOpinionOf: UUID()),
+             SessionStart(permissions: .readOnly, secondOpinionOf: SessionStart.unknownOriginal)),
+            (SessionStart(prompt: "Sin mandar", permissions: .ask), SessionStart(permissions: .ask)),
+        ] {
+            var restricted = session
+            restricted.start = start
+            let folder = world.root.appendingPathComponent(UUID().uuidString)
+            #expect(try office.exporter.item(.init(project: project, branch: project.branches[0], session: restricted), into: folder).session.start == expected)
+        }
 
         let houseRepo = world.clone(on: world.house, "Proyectos/tienda")
         let housePlacement = HandoffImporter.Placement(repository: .folder(houseRepo), busyDirectories: [houseRepo])

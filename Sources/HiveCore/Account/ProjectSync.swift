@@ -11,14 +11,15 @@ import Foundation
 /// - `command/<id>/`: `name`, `command`, `order`, `removed`;
 /// - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
 /// - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`,
-///   `autoNamed`, `handoffFrom`, `home`, `order`, `tab` (el lugar de su pestaña: vale solo con `manualTabs`), `removed`.
+///   `autoNamed`, `handoffFrom`, `opinionOf` (de qué sesión da una segunda opinión: va en solo lectura), `home`,
+///   `order`, `tab` (el lugar de su pestaña: vale solo con `manualTabs`), `removed`.
 public enum ProjectSync {
     /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
     /// computadoras con la misma rama en carpetas distintas (o el remoto por ssh y por https) se
     /// pisarían para siempre. Los remotos se escriben mientras no haya ninguno.
     public static func isSetOnce(_ key: String, _ current: JSONValue) -> Bool {
         if key == "remotes" { return !(current.array?.isEmpty ?? true) }
-        return ["folder", "scratch"].contains(key) || ["/worktree", "/created", "/kind", "/mode"].contains { key.hasSuffix($0) }
+        return ["folder", "scratch"].contains(key) || ["/worktree", "/created", "/kind", "/mode", "/opinionOf"].contains { key.hasSuffix($0) }
     }
 
     /// Los campos de un proyecto local. `device`: el id de esta computadora en la cuenta.
@@ -60,6 +61,7 @@ public enum ProjectSync {
                 values[prefix + "archived"] = session.archivedAt.map(date) ?? .null
                 values[prefix + "autoNamed"] = session.autoNamed.map(JSONValue.bool) ?? .null
                 values[prefix + "handoffFrom"] = session.handoffFrom.map { .string($0.rawValue) } ?? .null
+                if let original = session.start?.secondOpinionOf { values[prefix + "opinionOf"] = .string(name(original)) }
                 values[prefix + "home"] = .string(session.elsewhere ?? device)
                 values[prefix + "order"] = .number(Double(index))
                 if let tab = session.tabOrder { values[prefix + "tab"] = .number(tab) }
@@ -90,6 +92,25 @@ public enum ProjectSync {
             }
         }
         return project
+    }
+
+    /// El proyecto con las segundas opiniones que dicen los campos, y nada más.
+    public static func applyOpinions(_ values: [String: JSONValue], to project: Project) -> Project {
+        var project = project
+        for b in project.branches.indices {
+            for s in project.branches[b].sessions.indices { applyOpinion(values, to: &project.branches[b].sessions[s]) }
+        }
+        return project
+    }
+
+    /// Solo suma la restricción: que el campo falte no se la saca a una sesión que ya la tiene, y uno que no se
+    /// entiende también la pone.
+    private static func applyOpinion(_ values: [String: JSONValue], to session: inout Session) {
+        guard session.start?.secondOpinionOf == nil, let original = values["session/\(name(session.id))/opinionOf"] else { return }
+        var start = session.start ?? SessionStart()
+        start.secondOpinionOf = original.string.flatMap(UUID.init(uuidString:)) ?? SessionStart.unknownOriginal
+        start.permissions = .readOnly
+        session.start = start
     }
 
     private static func hasManualTabs(_ values: [String: JSONValue]) -> Bool { values["manualTabs"] == .bool(true) }
@@ -324,6 +345,7 @@ public enum ProjectSync {
         if let value = values[prefix + "archived"] { session.archivedAt = date(value) }
         if let value = values[prefix + "autoNamed"] { session.autoNamed = if case .bool(let named) = value { named } else { nil } }
         if let value = values[prefix + "handoffFrom"] { session.handoffFrom = value.string.flatMap(SessionKind.init(rawValue:)) }
+        applyOpinion(values, to: &session)
         if let home = values[prefix + "home"]?.string { session.elsewhere = home == device ? nil : home }
         return session
     }

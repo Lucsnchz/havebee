@@ -110,6 +110,20 @@ struct SessionStartTests {
         #expect(SessionStart(permissions: .ask).resumeOptions(for: .grok).isEmpty)
     }
 
+    @Test("Una segunda opinión vuelve en solo lectura con cualquiera, digan lo que digan los permisos guardados",
+          arguments: [(SessionKind.claude, ["--permission-mode", "plan"]), (.codex, ["--sandbox", "read-only"]), (.grok, ["--permission-mode", "plan"])])
+    func opinionResumes(kind: SessionKind, restriction: [String]) {
+        for permissions in [AgentPermissions?.none, .auto, .edits, .readOnly] {
+            let start = SessionStart(permissions: permissions, secondOpinionOf: UUID())
+            for resuming in [false, true] {
+                let args = plan(kind, start, agentId: kind == .codex && !resuming ? nil : "a", exists: resuming).args
+                #expect(args.contains { $0 == "--resume" || $0 == "resume" } == resuming)
+                #expect(args.indices.contains { args[$0...].starts(with: restriction) })
+                #expect(!args.contains("--approve-for-me") && !args.contains("acceptEdits") && !args.contains("workspace-write"))
+            }
+        }
+    }
+
     @Test("Lo que dice cada permiso no promete de más: qué borra «Editar sin preguntar» y qué puede hacer Claude al planificar")
     func explanations() throws {
         func text(_ kind: SessionKind, _ permissions: AgentPermissions, opinion: Bool = false) throws -> String {
@@ -230,7 +244,13 @@ struct SessionStartTests {
 
         let opinion = SessionStart(prompt: "Mirá", permissions: .readOnly, secondOpinionOf: UUID())
         #expect(try JSONDecoder().decode(SessionStart.self, from: JSONEncoder().encode(opinion)) == opinion)
-        #expect(try JSONDecoder().decode(SessionStart.self, from: Data(#"{"prompt":"Mirá","secondOpinionOf":"x"}"#.utf8)) == SessionStart(prompt: "Mirá"))
+        // Rota, sigue siendo una segunda opinión: arranca en solo lectura aunque los permisos digan otra cosa.
+        for broken in [#""x""#, "7", "null"] {
+            let json = #"{"prompt":"Mirá","permissions":"auto","secondOpinionOf":\#(broken)}"#
+            let start = try JSONDecoder().decode(SessionStart.self, from: Data(json.utf8))
+            #expect(start.secondOpinionOf == SessionStart.unknownOriginal && start.prompt == "Mirá")
+            #expect(start.options(for: .claude) == ["--permission-mode", "plan"] && start.options(for: .codex) == ["--sandbox", "read-only"])
+        }
     }
 
     @Test("Un pedido sin mandar no se sincroniza con la cuenta, ni el de la sesión ni el de la rama")

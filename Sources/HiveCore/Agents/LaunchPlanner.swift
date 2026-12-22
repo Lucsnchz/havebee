@@ -172,7 +172,8 @@ public enum LaunchPlanner {
             // Por los `-c`, Codex no usa su servidor compartido y en cada arranque lo advierte. Pedírselo
             // con todas las letras es lo mismo (los avisos llegan igual) y no advierte nada.
             if ctx.codexTakesNoDaemon { args.append("--no-daemon") }
-            if let thread { args.append(thread) } else if let start { args += start.options(for: .codex) }
+            args += (thread == nil ? start?.options(for: .codex) : start?.resumeOptions(for: .codex)) ?? []
+            if let thread { args.append(thread) }
             let continuing = ctx.resumeInterruptedWork && thread != nil
             if continuing { args.append(InterruptedWork.prompt) } else if let prompt { args += prompt }
             return LaunchPlan(binary: "codex", args: args, environment: env, agentSessionId: thread,
@@ -189,7 +190,8 @@ public enum LaunchPlanner {
             // Como Claude: le damos el ID al crearla y la retomamos con ese mismo ID. Los avisos llegan
             // por los hooks personales que instala `AgentStorage.installGrokHooks`.
             let agentId = ctx.session.agentSessionId ?? ctx.newAgentId
-            var args = ctx.grokConversationExists ? ["--resume", agentId]
+            var args = ctx.grokConversationExists
+                ? ["--resume", agentId] + (start?.resumeOptions(for: .grok) ?? [])
                 : ["--session-id", agentId] + (start?.options(for: .grok) ?? [])
             // --rules se suma a su prompt de sistema, como --append-system-prompt en Claude.
             if let hint { args += ["--rules", hint] }

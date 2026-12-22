@@ -173,6 +173,7 @@ extension AppStore {
         let saveProjects = saves(AppSettings.saveProjectsKey)
         do {
             if sync.state.tabsRead != true { readTabOrders(sync) }
+            readSecondOpinions(sync)
             if sync.state.reapply == true { reapplyDocuments(sync) }
             await loadRemotes(sync)
             for attempt in 1...3 {
@@ -370,6 +371,18 @@ extension AppStore {
             scheduleSave()
         }
         sync.state.tabsRead = true
+    }
+
+    /// Una versión anterior guarda que una sesión es una segunda opinión, pero no la deja en solo lectura. Se mira en
+    /// cada pasada, así alcanza con actualizarla.
+    func readSecondOpinions(_ sync: AccountSync) {
+        for (ref, document) in sync.state.documents {
+            guard let id = UUID(uuidString: ref), let local = project(id) else { continue }
+            let updated = ProjectSync.applyOpinions(document.values, to: local)
+            guard updated != local else { continue }
+            projects.updateProject(id) { $0 = updated }
+            scheduleSave()
+        }
     }
 
     // MARK: - Bajar y aplicar

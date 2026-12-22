@@ -40,6 +40,7 @@ Cómo quedó S4:
 - **«Seguir acá» usa el mismo exportador e importador que la pieza A.** La otra la corta, sube el paquete y le pasa el lease. Esta lo instala: la rama, el worktree si falta, los cambios sin commitear y la conversación con las rutas de acá. Si estaba trabajando, sigue sola. Se abre si la estabas mirando; si no, cuando la abras.
 - **Si la otra no puede mandarla** (por ejemplo, porque la carpeta ya no existe), lo escribe en el lease y acá aparece el motivo.
 - **«Seguir igual»** arma el paquete acá, con la conversación que quedó en la cuenta y la rama en lo más nuevo que haya acá o en el remoto. Si la rama no está en ninguno de los dos, avisa que hay que hacer push en la otra.
+- **Una segunda opinión sigue en solo lectura** en cualquier computadora (0.2). Lo dice el campo `opinionOf` de la sesión, que viaja cifrado como los demás, y por eso vale también con «Seguir igual». «Preguntar antes de cada cambio» viaja en el paquete, con «Seguir acá». El modelo y el esfuerzo quedan en la computadora donde los elegiste.
 - **Al volver, si la carpeta sigue como la dejaste,** se reemplaza sin stash, como en la pieza A.
 - **Cuando la otra se prende después de un «Seguir igual»,** deja de abrir la sesión y avisa con una notificación.
   - Guarda en un stash lo que tenía sin commitear solo si ninguna otra sesión de esa computadora usa la misma carpeta. Si otra la usa, los cambios pueden ser de esa sesión y quedan en la carpeta; el importador los guarda en un stash si la sesión vuelve.
