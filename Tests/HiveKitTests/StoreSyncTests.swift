@@ -694,6 +694,39 @@ struct StoreFollowTests {
         #expect(isReadOnly(c.office) && c.office.processes.launches.last?.args.contains("high") == true)
     }
 
+    @Test("El pedido que no salió queda como borrador donde lo escribiste, no viaja y no se manda solo al volver", arguments: [false, true])
+    func pendingPromptStays(anyway: Bool) async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        c.officeStore.projects.updateSession(id) {
+            $0.pendingWork = nil
+            $0.recoveredDraft = "Otro borrador"
+            $0.start = SessionStart(prompt: "Borrá las tablas viejas", permissions: .auto)
+        }
+        // «Seguir acá» con la otra prendida, o «Seguir igual» con la otra apagada hasta después.
+        func follow(on here: AppStore, _ world: TestWorld, from there: AppStore) async throws {
+            here.followHere(id)
+            await here.syncNow()
+            if anyway { here.followAnyway(id) } else { await there.syncNow() }
+            await here.syncNow()
+            #expect(here.sessionContext(id)?.session.elsewhere == nil)
+            here.activate(id)
+            let args = try #require(world.processes.launches.last).args
+            #expect(args.contains("--resume") && !args.contains { $0.contains("Borrá las tablas") })
+            await there.syncNow()
+            #expect(there.sessionContext(id)?.session.elsewhere != nil)
+        }
+        try await follow(on: c.houseStore, c.house, from: c.officeStore)
+        let draft = "Otro borrador\n\nBorrá las tablas viejas"
+        let away = try #require(c.officeStore.sessionContext(id)?.session)
+        #expect(away.recoveredDraft == draft && away.start == SessionStart(permissions: .auto))
+        #expect(c.houseStore.sessionContext(id)?.session.recoveredDraft?.contains("tablas") != true)
+
+        try await follow(on: c.officeStore, c.office, from: c.houseStore)
+        #expect(c.officeStore.sessionContext(id)?.session.recoveredDraft == draft)
+    }
+
     @Test("Una computadora que se actualiza después de que llegó una segunda opinión también la abre en solo lectura")
     func secondOpinionAfterUpdate() async throws {
         let c = try await TwoComputers()

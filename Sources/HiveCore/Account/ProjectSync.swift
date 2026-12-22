@@ -347,6 +347,7 @@ public enum ProjectSync {
         if let value = values[prefix + "handoffFrom"] { session.handoffFrom = value.string.flatMap(SessionKind.init(rawValue:)) }
         applyOpinion(values, to: &session)
         if let home = values[prefix + "home"]?.string { session.elsewhere = home == device ? nil : home }
+        if session.elsewhere != nil { session.keepPromptAsDraft() }
         return session
     }
 

@@ -151,7 +151,10 @@ extension AppStore {
             return
         }
         for item in package.manifest.items {
-            projects.updateSession(item.id) { $0.sentAway = SentAway(package: package.id, at: now, tree: item.code?.tree) }
+            projects.updateSession(item.id) {
+                $0.sentAway = SentAway(package: package.id, at: now, tree: item.code?.tree)
+                $0.keepPromptAsDraft()
+            }
         }
         saveNow()
         handoffProgress = HandoffProgress(phase: .uploading(uploaded: 0, total: 0), failures: result.failures,
@@ -496,8 +499,12 @@ extension AppStore {
         var session = item.session
         session.sentAway = nil
         session.elsewhere = nil
+        // Lo que escribiste acá y no salió sigue a la vista: la que llega no lo borra.
+        var mine = old?.session
+        mine?.keepPromptAsDraft()
+        if let draft = mine?.recoveredDraft { session.keepDraft(draft) }
         // Si allá cambió de IA, el modelo de acá ya no sirve.
-        let start = old?.session.kind == item.session.kind ? old?.session.start : old?.session.start?.moving(to: item.session.kind)
+        let start = mine?.kind == item.session.kind ? mine?.start : mine?.start?.moving(to: item.session.kind)
         session.start = .restricting(start, with: item.session.start)
         // El número de su pestaña es el de acá: el que trae vale entre las pestañas de la otra computadora.
         let tabOrder = projects.takeTabOrder(in: projectId)

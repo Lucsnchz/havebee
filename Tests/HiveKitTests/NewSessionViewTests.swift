@@ -114,6 +114,41 @@ struct NewSessionViewTests {
                     defaults: preferences.defaults, settle: 0.8)
     }
 
+    @Test("Si la sesión siguió en otra computadora, el pedido que no salió se ve arriba de dónde está")
+    func draftOfAnAwaySession() async throws {
+        let store = world.makeStore()
+        let repo = GitRepo(name: "tienda")
+        await store.addProject(at: repo.path)
+        let branch = try #require(store.repoProjects.first?.branches.first)
+        for (name, leave) in [("w1-06-borrador-en-otra", { (session: inout Session) in session.elsewhere = "mac-de-casa" }),
+                              ("w1-07-borrador-mandada", { $0.sentAway = SentAway(package: UUID(), at: world.now, tree: nil) })] {
+            world.processes.installed = []
+            store.requestNewSession(branchId: branch.id, kind: .codex, start: SessionStart(prompt: "Agregá validación de stock al checkout"))
+            let id = try #require(store.branchContext(branch.id)?.branch.sessions.last?.id)
+            store.projects.updateSession(id) {
+                leave(&$0)
+                $0.keepPromptAsDraft()
+            }
+            store.runtimes[id]?.status = .dormant
+            store.select(.session(id))
+            // El fondo de la franja: el de la app, para que el texto se lea también con la terminal en otro tema.
+            func band(_ theme: String, _ name: String) async throws -> [NSColor] {
+                let preferences = SnapshotDefaults()
+                preferences.defaults.set("compact", forKey: "layout")
+                preferences.defaults.set(theme, forKey: TerminalPreferences.themeKey)
+                let reps = await Snapshot.render(ContentView().environment(store), size: CGSize(width: 1920, height: 1000), name: name,
+                                                 defaults: preferences.defaults, settle: 0.8)
+                return try reps.map { try #require($0.colorAt(x: 2400, y: 170)) }
+            }
+            let shown = try await band("system", name)
+            for colors in [shown, try await band("dark", name + "-terminal-oscura")] {
+                #expect(colors.count == 2 && colors[0].brightnessComponent < 0.4 && colors[1].brightnessComponent > 0.8)
+            }
+            store.discardRecoveredDraft(id)
+            #expect(try await band("system", name + "-descartado") != shown)
+        }
+    }
+
     @Test("Segunda opinión: la hoja con el pedido ya escrito, y el ítem solo si la otra IA está instalada")
     func secondOpinion() async throws {
         let store = world.makeStore()

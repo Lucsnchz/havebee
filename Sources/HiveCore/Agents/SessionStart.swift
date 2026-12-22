@@ -65,8 +65,8 @@ public struct SessionStart: Codable, Hashable, Sendable {
     }
 
     /// Con qué arranca una sesión que llega de otra computadora. Un paquete se puede armar a mano: de lo que trae
-    /// se toma solo lo que restringe, y lo demás queda como estaba acá. El pedido de acá tampoco sigue: si no, se
-    /// mandaría solo en una charla que ya siguió en otro lado. De qué charla opina no se le cree (elegiría cuál
+    /// se toma solo lo que restringe, y lo demás queda como estaba acá. El pedido de acá tampoco sigue: queda como
+    /// borrador (ver `Session.keepPromptAsDraft`). De qué charla opina no se le cree (elegiría cuál
     /// leer): alcanza con que siga en solo lectura.
     public static func restricting(_ mine: SessionStart?, with theirs: SessionStart?) -> SessionStart? {
         var start = mine ?? SessionStart()
@@ -167,12 +167,25 @@ extension Session {
 
     /// Se cortó sin confirmar que recibió el pedido: queda como borrador, a la vista, sin volver a mandarlo.
     public mutating func recoverUnconfirmedPrompt() {
-        guard start?.promptSent == true, let prompt = start?.prompt else { return }
-        // Codex a veces lo devuelve él: no hace falta guardarlo dos veces.
-        if recoveredDraft?.contains(prompt) != true {
-            recoveredDraft = [recoveredDraft, prompt].compactMap(\.self).joined(separator: "\n\n")
-        }
+        if start?.promptSent == true { keepPromptAsDraft() }
+    }
+
+    /// La sesión sigue en otra computadora: el pedido que no salió queda acá como borrador. Si la sesión vuelve, la
+    /// charla ya siguió con otra cosa y mandarlo solo haría algo que quizás ya no querés.
+    public mutating func keepPromptAsDraft() {
+        guard let prompt = start?.prompt else { return }
+        keepDraft(prompt)
+        start?.promptSent = true
         promptArrived()
+    }
+
+    /// Suma un borrador al que ya había, sin repetirlo: Codex a veces devuelve el mismo pedido.
+    public mutating func keepDraft(_ draft: String) {
+        guard let saved = recoveredDraft, !draft.contains(saved) else {
+            recoveredDraft = draft
+            return
+        }
+        if !saved.contains(draft) { recoveredDraft = saved + "\n\n" + draft }
     }
 }
 

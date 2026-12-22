@@ -183,6 +183,31 @@ struct StoreHandoffTests {
         try check(d.officeStore, d.office)
     }
 
+    @Test("El pedido que no salió queda acá como borrador: no va en el paquete ni se manda al volver o al retomarla acá", arguments: [false, true])
+    func pendingPromptStays(resumed: Bool) async throws {
+        let d = try await TwoDevices()
+        d.officeStore.projects.updateSession(d.id) {
+            $0.pendingWork = nil
+            $0.start = SessionStart(prompt: "Borrá las tablas viejas")
+        }
+        await d.send(from: d.officeStore, [d.id])
+        let manifest = try #require(Handoff.packages(in: d.root).first).url.appendingPathComponent(Handoff.manifestName)
+        #expect(try !String(contentsOf: manifest, encoding: .utf8).contains("tablas"))
+        #expect(d.officeStore.sessionContext(d.id)?.session.recoveredDraft == "Borrá las tablas viejas")
+        if resumed {
+            d.officeStore.resumeHere(d.id)
+        } else {
+            try await d.receive(on: d.houseStore)
+            await d.send(from: d.houseStore, [d.id])
+            try await d.receive(on: d.officeStore)
+            d.officeStore.activate(d.id)
+        }
+        let session = try #require(d.officeStore.sessionContext(d.id)?.session)
+        #expect(session.sentAway == nil && session.recoveredDraft == "Borrá las tablas viejas" && session.start == nil)
+        let args = try #require(d.office.processes.launches.last).args
+        #expect(args.contains("--resume") && !args.contains { $0.contains("tablas") })
+    }
+
     @Test("Un paquete armado a mano no elige el pedido, el modelo ni los permisos con los que arranca el agente", arguments: [false, true])
     func tamperedStart(known: Bool) async throws {
         let d = try await TwoDevices()

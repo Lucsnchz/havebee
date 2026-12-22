@@ -200,7 +200,10 @@ extension AppStore {
             }
             sync.state.transfers = (sync.state.transfers ?? [:]).merging([transfer: now]) { $1 }
             sync.state.sentTrees = (sync.state.sentTrees ?? [:]).merging([ref: tree ?? ""]) { $1 }
-            projects.updateSession(id) { $0.elsewhere = requester }
+            projects.updateSession(id) {
+                $0.elsewhere = requester
+                $0.keepPromptAsDraft()
+            }
             saveNow()
         } catch AccountAPIError.offline {
             // Sin conexión: el pedido sigue ahí y se responde en la próxima pasada.
@@ -216,7 +219,10 @@ extension AppStore {
     func yieldSession(_ id: UUID, to holder: String, _ sync: AccountSync) async {
         guard let ctx = sessionContext(id) else { return }
         await stopForHandoff([id])
-        projects.updateSession(id) { $0.elsewhere = holder }
+        projects.updateSession(id) {
+            $0.elsewhere = holder
+            $0.keepPromptAsDraft()
+        }
         saveNow()
         let name = account.deviceName(for: holder)
         let directory = ctx.project.directory(for: ctx.branch)

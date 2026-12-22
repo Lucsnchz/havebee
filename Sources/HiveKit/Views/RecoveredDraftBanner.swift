@@ -30,7 +30,7 @@ struct RecoveredDraftBanner: View {
             Text(draft)
                 .lineLimit(2)
                 .textSelection(.enabled)
-            Text("Lo guardé porque \(agent.label) se cerró sin confirmar que lo recibió. Si no está en el chat, pegalo cuando esté listo.")
+            Text("Lo guardé porque \(agent.label) no confirmó que lo recibió. Si no está en el chat, pegalo cuando esté listo.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -38,6 +38,8 @@ struct RecoveredDraftBanner: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Theme.info.opacity(0.1))
+        // Con la terminal en un tema distinto al de la app, su fondo no dejaría leer el texto.
+        .surfaceBackground()
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)

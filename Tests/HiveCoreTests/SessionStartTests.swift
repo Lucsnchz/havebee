@@ -217,6 +217,30 @@ struct SessionStartTests {
         }
     }
 
+    @Test("Si la sesión sigue en otra computadora, el pedido que no salió queda como borrador y no se manda más")
+    func leaving() throws {
+        var session = Session(name: "Chat", kind: .codex, start: SessionStart(prompt: "Hacelo", model: "gpt", permissions: .auto))
+        session.keepPromptAsDraft()
+        #expect(session.recoveredDraft == "Hacelo" && session.start == SessionStart(model: "gpt", permissions: .auto))
+        let kept = session
+        session.keepPromptAsDraft()
+        #expect(session == kept)
+        // Se junta con el que ya había, sin repetir ninguno de los dos.
+        for (draft, expected) in [("Otra cosa", "Hacelo\n\nOtra cosa"), ("Hacelo", "Hacelo"), ("Hacelo\n\nOtra cosa", "Hacelo\n\nOtra cosa")] {
+            var other = kept
+            other.keepDraft(draft)
+            #expect(other.recoveredDraft == expected)
+        }
+
+        // También cuando lo dice la cuenta, antes de que esta computadora se entere por otro lado.
+        let pending = Session(name: "Chat", kind: .codex, start: SessionStart(prompt: "Hacelo"))
+        let project = Project(name: "P", path: "/P", branches: [Branch(name: "main", mode: .main, sessions: [pending])])
+        var fields = ProjectSync.values(of: project, remotes: [], home: "/", device: "a")
+        fields["session/\(pending.id.uuidString.lowercased())/home"] = "b"
+        let gone = try #require(ProjectSync.apply(fields, to: project, id: project.id, path: "/P", home: "/", device: "a")).allSessions[0]
+        #expect(gone.elsewhere == "b" && gone.start == nil && gone.recoveredDraft == "Hacelo")
+    }
+
     @Test("El estado guardado: los de antes se leen, y uno de una versión más nueva no lo rompe")
     func persistence() throws {
         let dir = TempDir()

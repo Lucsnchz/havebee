@@ -89,10 +89,18 @@ private struct SessionPane: View {
         }
     }
 
+    @ViewBuilder private func recoveredDraft(_ session: Session) -> some View {
+        if let draft = session.recoveredDraft {
+            RecoveredDraftBanner(sessionId: sessionId, agent: session.kind, draft: draft)
+        }
+    }
+
     @ViewBuilder private func content(_ ctx: (project: Project, branch: Branch, session: Session), _ rt: SessionRuntime) -> some View {
         if rt.status == .dormant, let home = ctx.session.elsewhere {
+            recoveredDraft(ctx.session)
             ElsewherePlaceholder(session: ctx.session, home: home)
         } else if rt.status == .dormant, let sent = ctx.session.sentAway {
+            recoveredDraft(ctx.session)
             SentAwayPlaceholder(sessionId: sessionId, sent: sent)
         } else if rt.status == .dormant && !store.isActive(ctx.branch, in: ctx.project) {
             InactiveBranchPlaceholder(project: ctx.project, branch: ctx.branch) {
@@ -102,9 +110,7 @@ private struct SessionPane: View {
             if let head = store.movedHead(for: sessionId) {
                 MovedHeadBanner(project: ctx.project, branch: ctx.branch, head: head)
             }
-            if let draft = ctx.session.recoveredDraft {
-                RecoveredDraftBanner(sessionId: sessionId, agent: ctx.session.kind, draft: draft)
-            }
+            recoveredDraft(ctx.session)
             TerminalContainer(terminal: rt.terminal, takesFocus: hasKeyboard)
                 .background(terminalBackground)
                 .overlay(alignment: .bottomTrailing) {

@@ -151,11 +151,11 @@ struct ProjectSyncTests {
         for broken: JSONValue in [.string("x"), .number(7), .null, .object(["id": .string("x")])] {
             #expect(try start(fields.merging([key: broken]) { $1 }, to: nil) == SessionStart(permissions: .readOnly, secondOpinionOf: SessionStart.unknownOriginal))
             // La que ya sabía de cuál es no lo pierde.
-            #expect(try start(fields.merging([key: broken]) { $1 }, to: project) == project.branches[1].sessions[0].start)
+            #expect(try start(fields.merging([key: broken]) { $1 }, to: project)?.secondOpinionOf == original)
         }
         var missing = fields
         missing[key] = nil
-        #expect(try start(missing, to: project) == project.branches[1].sessions[0].start)
+        #expect(try start(missing, to: project)?.secondOpinionOf == original)
         #expect(try start(missing, to: nil) == nil)
 
         // La 0.1.4 no conoce el campo: escribe lo suyo sin él y no lo borra del documento.
