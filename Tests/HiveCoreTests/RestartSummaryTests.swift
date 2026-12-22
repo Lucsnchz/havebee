@@ -14,6 +14,9 @@ struct RestartSummaryTests {
         ])
         #expect(summary.lines.map(\.kind) == [.stops, .stops, .resumes])
         #expect(RestartSummary().isEmpty && RestartSummary().lines.isEmpty)
+        let busy = RestartSummary(operations: ["una operación de git", "el clon de «panel»"])
+        #expect(!busy.isEmpty)
+        #expect(busy.lines == [.init(kind: .stops, text: "Queda a medias: una operación de git y el clon de «panel».")])
     }
 
     @Test("Una lista larga se acorta")

@@ -80,10 +80,43 @@ struct AppLifecycleTests {
         #expect(!f.store.isBusyForRestart)
         f.store.runtimes[f.id]?.backgroundCommands = 1
         #expect(f.store.restartSummary() == RestartSummary(resuming: [name]))
-        f.store.runtimes[f.id]?.backgroundCommands = 0
-        // Un checkout en curso tampoco es momento.
-        f.store.gitOperations = 1
-        #expect(f.store.restartSummary().isEmpty && f.store.isBusyForRestart)
+    }
+
+    @Test("Lo que hace Havebee por su cuenta también se dice y se espera: git, un clon, un envío a otra computadora")
+    func restartOperations() throws {
+        let f = try QuitFixture()
+        let store = f.store
+        func expectBusy(_ operations: [String], _ comment: Comment? = nil) {
+            #expect(store.restartSummary() == RestartSummary(operations: operations), comment)
+            #expect(store.isBusyForRestart == !operations.isEmpty, comment)
+        }
+        expectBusy([])
+        // Un checkout y un worktree que se está borrando.
+        store.gitOperations = 1
+        expectBusy(["una operación de git"])
+        store.removingBranches = [UUID()]
+        expectBusy(["2 operaciones de git"])
+        store.gitOperations = 0
+        store.removingBranches = []
+
+        let away = AwayProject(id: UUID(), name: "tienda", color: nil, remote: "git@github.com:a/tienda.git", folder: "/tmp/tienda", sessions: 0)
+        store.awayProjects = [away]
+        store.cloningAway = [away.id]
+        expectBusy(["el clon de «tienda»"])
+        // Lo ocultaste mientras se clonaba: el clon sigue.
+        store.awayProjects = []
+        expectBusy(["un clon"])
+        store.cloningAway = []
+
+        store.sendingAway = [f.id]
+        store.handoffProgress = HandoffProgress(phase: .working("Cerrando las sesiones…"))
+        expectBusy(["un envío a otra computadora"])
+        store.sendingAway = []
+        store.handoffProgress = HandoffProgress(phase: .downloading)
+        expectBusy(["las sesiones que estás trayendo"])
+        // Ya está en la carpeta: la sube iCloud, con Havebee abierto o cerrado.
+        store.handoffProgress = HandoffProgress(phase: .uploading(uploaded: 1, total: 2))
+        expectBusy([])
     }
 
     @Test("Si confirmás, sale")

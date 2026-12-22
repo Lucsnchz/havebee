@@ -469,13 +469,29 @@ extension AppStore {
             }
         }
         summary.lost += commandRuns.filter(\.running).map(\.name)
+        summary.operations = runningOperations()
         return summary
     }
 
-    /// Si reiniciar ahora cortaría algo: también un push, un checkout o un worktree que se está borrando.
-    var isBusyForRestart: Bool {
-        !restartSummary().isEmpty || gitOperations > 0 || !remoteOperations.isEmpty || !removingBranches.isEmpty
+    /// Lo que está haciendo Havebee por su cuenta: git (un push, un checkout, un worktree que se crea o se
+    /// borra), un clon de la cuenta o una sesión que va o viene de otra computadora.
+    private func runningOperations() -> [String] {
+        var operations: [String] = []
+        let git = gitOperations + remoteOperations.count + removingBranches.count
+        if git > 0 { operations.append(git == 1 ? "una operación de git" : "\(git) operaciones de git") }
+        for id in cloningAway {
+            operations.append(awayProjects.first { $0.id == id }.map { "el clon de «\($0.name)»" } ?? "un clon")
+        }
+        if !sendingAway.isEmpty {
+            operations.append("un envío a otra computadora")
+        } else if handoffProgress?.isBusy == true {
+            operations.append("las sesiones que estás trayendo")
+        }
+        return operations
     }
+
+    /// Si reiniciar ahora cortaría algo.
+    var isBusyForRestart: Bool { !restartSummary().isEmpty }
 
     // MARK: - Archivar
 
