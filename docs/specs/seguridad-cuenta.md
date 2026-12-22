@@ -4,6 +4,7 @@ Estado: **aprobado** (23/11/2026), con las decisiones de abajo.
 - **A1, A2 y A3 hechos.** Las revisiones están en `Handoff.validate`, `Handoff.inside` y compañía (`HandoffSafety.swift`), y se usan en el importador, que es por donde pasa todo, en iCloud y en la cuenta. Lo que pediste se guarda en `requested`, con un día de validez. Tests en `HandoffSafetyTests` y `StoreFollowTests.unrequested`.
 - **A4 y A5 hechos.** Con la clave en el llavero, la app recién se sale si el servidor sigue diciendo que esta computadora no está en la cuenta durante 5 minutos; una respuesta buena en el medio vuelve a empezar la cuenta (`signOutConfirmation`, test `confirmsSignOut`). Al salir, o cuando la sacan, se borra del estado de la sincronización todo lo de las otras computadoras: los campos de sus sesiones, los proyectos que no están acá, lo que se bajó y lo anotado de sus archivos. También las copias del historial, las copias del estado y las de `handoff/account-backups`, donde ahora van las copias de lo que pisa una sesión que llega por la cuenta. Lo de esta computadora queda: al volver a entrar se baja lo demás y nada se marca como quitado (tests `signOut` y `roundTrip`).
 - **A6 hecho, menos el llavero.** Los campos con la hora más de un día adelantada no entran al juntar (`SyncDocument.merged(with:now:)`, test `futureStamps`). El pedido de emparejamiento vence en la computadora nueva a los 15 minutos y se cancela en el servidor (test `expiresHere`). La pantalla de aprobar dice «Aprobá solo si estás frente a esa computadora». **El llavero queda como está (D-SEC5):** probado el 23/11/2026 con una app de prueba firmada con el Developer ID, el permiso `keychain-access-groups` sin perfil de aprovisionamiento hace que macOS cierre la app al abrir (código 137), y con `com.apple.security.application-groups` el llavero con protección de datos contesta -34018 (falta el permiso). Hace falta un perfil «Developer ID» con el App ID registrado en la cuenta de desarrollador, metido en la app como `Contents/embedded.provisionprofile`.
+- **A7 hecho** (0.2): `SessionStart.restricting`, que se usa al instalar cualquier sesión que llega, por la cuenta o por iCloud. Tests en `SessionStartTests.restricting` y `StoreHandoffTests.tamperedStart`.
 - **S2 a S7 hechos en el servidor** (commits de `havebee-api` del 23/11/2026, 71 tests):
   - **S2:** en producción no arranca sin `HAVEBEE_EMAIL_PEPPER`. El texto de la página de privacidad queda para C7.
   - **S3:** sacar una computadora o salir borra sus subidas a medias con sus archivos; `havebee:prune --orphans` (cada día a las 4:30) borra los archivos sueltos; cada objeto cuesta 4 KiB fijos mientras exista; topes de 20 computadoras, 32 subidas abiertas y 200.000 objetos por cuenta.
@@ -74,6 +75,14 @@ Estado: **aprobado** (23/11/2026), con las decisiones de abajo.
 - **Llavero:** la clave pasa al llavero con protección de datos, el de iOS, que no viaja con Time Machine ni con el Asistente de migración. Hace falta el permiso `keychain-access-groups` y mover la clave que ya está. Se prueba con un DMG firmado antes de publicar.
 - **Pedido de emparejamiento:** la computadora nueva lo da por vencido sola a los 15 minutos.
 - **Aprobación:** la pantalla de aprobar dice «Aprobá solo si estás frente a esa computadora».
+
+**A7. Una sesión que llega no elige cómo arranca el agente.**
+- **El problema:** desde la 0.2 una sesión guarda con qué arranca (el pedido, el modelo, el esfuerzo y los permisos), y al instalarla se aceptaba lo que trajera el paquete. Uno armado a mano podía mandar un pedido solo, con permisos «Automático», apenas abrías la sesión.
+- **El arreglo:** de lo que llega se toma solo lo que restringe:
+  - los permisos «Solo lectura» y «Preguntar antes de cada cambio», si los de esta computadora dejaban hacer más;
+  - que es una segunda opinión, o sea, que va en solo lectura. No se le cree sobre cuál sesión: elegiría qué otra charla se le pasa al agente.
+
+  El pedido, el modelo, el esfuerzo y los demás permisos se ignoran. Si la sesión ya había estado en esta computadora, valen los que tenía acá.
 
 ### El servidor (havebee-api)
 

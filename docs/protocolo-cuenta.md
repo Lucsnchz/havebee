@@ -210,6 +210,7 @@ Siempre se reemplaza entero, con la versión del servidor que se tenía. Si otra
 - **Contenido:** los archivos de la carpeta del paquete, uno detrás del otro, ordenados por ruta.
 - **Meta `files`:** la lista JSON `[{"path": …, "size": …}]` para separarlos. Va en la parte cifrada del head, así que el servidor no ve ni nombres ni tamaños.
 - **Al armarlo de nuevo** se rechazan las rutas absolutas, las que tienen `.` o `..`, y una lista cuyos tamaños no suman el contenido.
+- **Cómo arranca el agente** (`start` de la sesión, en el manifiesto) no lo elige el paquete: la que lo instala toma solo lo que restringe (`permissions` en `readOnly` o `ask`, y que haya un `secondOpinionOf`, sin creerle cuál) e ignora lo demás.
 - **Se borra del servidor** (`DELETE`) al instalarse. Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
 
 ## 6. Sumar una computadora

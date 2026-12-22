@@ -154,6 +154,28 @@ struct SessionStartTests {
         #expect(opinion.moving(to: .codex) == SessionStart(permissions: .readOnly, secondOpinionOf: opinion.secondOpinionOf))
     }
 
+    @Test("De una sesión que llega de otra computadora se acepta solo lo que restringe; lo demás queda como estaba acá")
+    func restricting() {
+        let loose = SessionStart(prompt: "Borrá todo", model: "opus", effort: "max", permissions: .auto)
+        #expect(SessionStart.restricting(nil, with: loose) == nil)
+        #expect(SessionStart.restricting(nil, with: nil) == nil)
+        let mine = SessionStart(prompt: "Hacelo", model: "sonnet", effort: "low", permissions: .edits)
+        #expect(SessionStart.restricting(mine, with: loose) == SessionStart(model: "sonnet", effort: "low", permissions: .edits))
+        // Gana el que menos deja hacer, venga de donde venga.
+        for (here, there, expected) in [(AgentPermissions?.none, AgentPermissions.ask, AgentPermissions.ask), (nil, .readOnly, .readOnly),
+                                        (.auto, .ask, .ask), (.edits, .readOnly, .readOnly), (.ask, .auto, .ask), (.readOnly, .ask, .readOnly)] {
+            #expect(SessionStart.restricting(SessionStart(permissions: here), with: SessionStart(permissions: there))?.permissions == expected)
+        }
+        // Una segunda opinión lo sigue siendo, y el paquete no elige qué charla lee.
+        let original = UUID()
+        let opinion = SessionStart(model: "opus", permissions: .readOnly, secondOpinionOf: original)
+        for theirs in [nil, loose, SessionStart(permissions: .ask, secondOpinionOf: UUID())] {
+            #expect(SessionStart.restricting(opinion, with: theirs) == opinion)
+        }
+        #expect(SessionStart.restricting(mine, with: SessionStart(permissions: .auto, secondOpinionOf: original))
+            == SessionStart(model: "sonnet", effort: "low", permissions: .readOnly, secondOpinionOf: SessionStart.unknownOriginal))
+    }
+
     @Test("Confirmado, el pedido se olvida; sin confirmar, queda como borrador una sola vez")
     func arrival() {
         var session = Session(name: "Chat", kind: .codex, start: SessionStart(prompt: "Hacelo", permissions: .readOnly))

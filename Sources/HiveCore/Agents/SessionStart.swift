@@ -13,6 +13,9 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// La sesión sobre la que se pide una segunda opinión: recibe un resumen de esa charla, que no se toca.
     public var secondOpinionOf: UUID?
 
+    /// Es una segunda opinión, pero no se sabe sobre cuál: sigue en solo lectura, sin el resumen de la otra charla.
+    public static let unknownOriginal = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
     /// Todo viaja como argumentos del proceso, y macOS les pone un máximo (junto con el entorno).
     public static let maxPromptBytes = 200_000
 
@@ -57,6 +60,23 @@ public struct SessionStart: Codable, Hashable, Sendable {
         let offered = AgentPermissions.offered(by: kind)
         let start = SessionStart(prompt: pendingPrompt, permissions: permissions.map { offered.contains($0) ? $0 : .readOnly },
                                  secondOpinionOf: secondOpinionOf)
+        return start == SessionStart() ? nil : start
+    }
+
+    /// Con qué arranca una sesión que llega de otra computadora. Un paquete se puede armar a mano: de lo que trae
+    /// se toma solo lo que restringe, y lo demás queda como estaba acá. El pedido de acá tampoco sigue: si no, se
+    /// mandaría solo en una charla que ya siguió en otro lado. De qué charla opina no se le cree (elegiría cuál
+    /// leer): alcanza con que siga en solo lectura.
+    public static func restricting(_ mine: SessionStart?, with theirs: SessionStart?) -> SessionStart? {
+        var start = mine ?? SessionStart()
+        start.prompt = nil
+        start.promptSent = nil
+        if theirs?.secondOpinionOf != nil, start.secondOpinionOf == nil { start.secondOpinionOf = unknownOriginal }
+        if start.secondOpinionOf != nil || theirs?.permissions == .readOnly {
+            start.permissions = .readOnly
+        } else if theirs?.permissions == .ask, start.permissions != .readOnly {
+            start.permissions = .ask
+        }
         return start == SessionStart() ? nil : start
     }
 
