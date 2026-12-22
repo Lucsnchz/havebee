@@ -217,7 +217,7 @@ Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc s
 
 Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta o pide permiso y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
 
-«En pausa» no suma al Dock ni avisa: Claude espera y sigue solo cuando se libera el límite. Si falta más de un día, si apagaste esa espera en Claude o si no se sabe la hora, llega un solo aviso. Archivarla o detenerla en ese momento pregunta antes, porque la tarea quedó a medias; reiniciarla (la retoma) o cambiar de IA, no.
+«En pausa» no suma al Dock ni avisa: Claude espera y sigue solo cuando se libera el límite. Si falta más de un día, si apagaste esa espera en Claude o si no se sabe la hora, llega un solo aviso. Si el límite ya se liberó y Claude no siguió (la Mac estuvo dormida, por ejemplo), la sesión pasa a «Tu turno» y la notificación dice cómo seguir. Archivarla o detenerla en ese momento pregunta antes, porque la tarea quedó a medias; reiniciarla (la retoma) o cambiar de IA, no.
 
 ## Cómo sabe Hive qué hace cada agente
 

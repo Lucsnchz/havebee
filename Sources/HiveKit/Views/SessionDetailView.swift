@@ -56,7 +56,8 @@ struct SessionDetailView: View {
                                         .environment(\.colorScheme, terminalIsLight ? .light : .dark)
                                 }
                             }
-                        if rt.status == .failed || rt.status == .paused, let notice = rt.notice {
+                        // El permiso se ve en la terminal misma; lo demás se explica acá.
+                        if rt.status != .attention, let notice = rt.notice {
                             SessionNoticeBar(status: rt.status, notice: notice)
                         }
                         if case .exited(let code) = rt.status {
@@ -406,7 +407,7 @@ extension HiveTerminalView {
 
 // MARK: - Barras de aviso
 
-/// Debajo de la terminal: por qué se cortó el turno y qué hacer. La sesión sigue abierta, así que no
+/// Debajo de la terminal: por qué se cortó el turno y qué hacer, o cuándo se libera el límite. La sesión sigue abierta, así que no
 /// tiene botones: se le escribe ahí mismo.
 struct SessionNoticeBar: View {
     let status: SessionStatus

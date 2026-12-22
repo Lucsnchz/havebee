@@ -41,6 +41,13 @@ struct UsagePauseTests {
         #expect(week.text(now: now.addingTimeInterval(50 * 3600), calendar: calendar).contains("Se libera mañana 11:13: ahí escribile"))
         let off = pause(usage(fiveHours: (100, 2.5)), autoContinues: false)
         #expect(off.text(now: now, calendar: calendar) == "Llegaste al límite de uso. Se libera hoy 13:43: ahí escribile para seguir.")
+        var cancelled = pause(usage(fiveHours: (100, 2.5)))
+        cancelled.stopWaiting()
+        #expect(cancelled == off)
+        var unknown = pause(nil)
+        unknown.stopWaiting()
+        #expect(unknown.text(now: now, calendar: calendar)
+            == "Llegaste al límite de uso. En la terminal dice cuándo se libera: ahí escribile para seguir.")
         #expect(pause(usage(fiveHours: (100, 24))).resumesAlone)
         #expect(!pause(usage(week: (100, 24.1))).resumesAlone)
     }

@@ -137,6 +137,103 @@ struct StoreUsagePauseTests {
         #expect(rt.status == .paused && w.world.notifier.posts.count == 1)
     }
 
+    func quota(_ change: String, in session: Session, _ w: AgentNoticeWorld) {
+        w.event(session, "Notification", ["notification_type": .string("quota_auto_resume_\(change)"), "message": "Usage limit"])
+    }
+
+    @Test("Se liberó con la Mac dormida: avisa que apretes Enter, y la tarea sigue pendiente hasta que la sigas")
+    func needsEnter() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (100, 2))
+        w.hitLimit(session)
+        w.wait(seconds: 30)
+        w.world.advance(9 * 3600) // toda la noche dormida
+        w.wait(seconds: 3)
+        #expect(rt.status == .paused && w.world.notifier.posts.isEmpty)
+
+        quota("stale", in: session, w)
+        let text = "El límite ya se liberó: apretá Enter para seguir."
+        #expect(rt.status == .waiting && rt.unseen && rt.notice == text)
+        #expect(w.world.badge == "1")
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1)
+        #expect(post.body == text && post.subtitle.hasSuffix(" · Tu turno") && post.kind == .turn)
+        #expect(try w.current(session).pendingWork != nil)
+        // Ni se repite ni lo pisa la regla del límite liberado.
+        quota("stale", in: session, w)
+        w.wait(seconds: 400)
+        #expect(w.world.notifier.posts.count == 1 && rt.notice == text)
+
+        w.store.userInput(session.id, [13][...])
+        #expect(rt.status == .working && rt.notice == nil && !rt.unseen)
+    }
+
+    @Test("Si Claude deja de esperar, lo dice una vez y sigue en pausa; al liberarse, avisa que ya podés seguir")
+    func cancelled() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (100, 1))
+        w.hitLimit(session)
+        let text = w.releaseText(hours: 1, alone: false)
+        w.wait(seconds: 30)
+        #expect(w.world.notifier.posts.isEmpty)
+        quota("disabled", in: session, w)
+        #expect(rt.status == .paused && rt.notice == text)
+        w.wait(seconds: 30)
+        #expect(w.world.notifier.posts.map(\.body) == [text])
+
+        w.world.advance(3600)
+        w.wait(seconds: 30)
+        let released = "El límite ya se liberó: escribile para seguir."
+        #expect(rt.status == .waiting && rt.notice == released)
+        #expect(w.world.notifier.posts.map(\.body) == [text, released])
+        #expect(try w.current(session).pendingWork != nil)
+    }
+
+    @Test("Si deja de esperar con el límite ya liberado, avisa una sola vez")
+    func cancelledAfterRelease() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (100, 1))
+        w.hitLimit(session)
+        w.world.advance(3700)
+        quota("disabled", in: session, w)
+        w.wait(seconds: 400)
+        #expect(rt.status == .waiting)
+        #expect(w.world.notifier.posts.map(\.body) == ["El límite ya se liberó: escribile para seguir."])
+    }
+
+    @Test("Si iba a seguir solo y no siguió, también avisa, pero después de darle un rato")
+    func neverResumed() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (100, 1))
+        w.hitLimit(session)
+        w.world.advance(3600)
+        w.wait(seconds: AppStore.resumeGrace - 5)
+        #expect(rt.status == .paused && w.world.notifier.posts.isEmpty)
+        w.wait(seconds: 10)
+        #expect(rt.status == .waiting)
+        #expect(w.world.notifier.posts.map(\.body) == ["El límite ya se liberó: escribile para seguir."])
+    }
+
+    @Test("Esc con el aviso de que se liberó: ya no hay nada que explicar ni pendiente")
+    func dismissReleased() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        w.hitLimit(session)
+        quota("stale", in: session, w)
+        w.store.userInput(session.id, [0x1B][...])
+        #expect(rt.status == .waiting && rt.notice == nil)
+        #expect(try w.current(session).pendingWork == nil)
+    }
+
     @Test("En pausa, Enter no la da por trabajando (puede ser el menú de Claude); Esc cancela la espera")
     func input() throws {
         let w = AgentNoticeWorld()
@@ -171,18 +268,23 @@ struct StoreUsagePauseTests {
         let (paused, rt) = try w.open(.claude)
         let (failed, _) = try w.open(.claude)
         for session in [paused, failed] { w.event(session, "UserPromptSubmit", ["prompt": "Sumá el descuento por cantidad"]) }
+        let (released, releasedRt) = try w.open(.claude)
+        w.event(released, "UserPromptSubmit", ["prompt": "Migrá los pedidos viejos"])
+        w.hitLimit(released)
+        quota("stale", in: released, w)
         try w.reportUsage(paused, fiveHours: (100, 2))
         w.hitLimit(paused)
         w.event(failed, "StopFailure", ["error": "server_error"])
         #expect(SessionCard.borderColor(StatusStyle.of(status: rt.status, unseen: false, kind: .claude)) == nil)
-        let notice = try #require(rt.notice)
+        let notice = try #require(rt.notice), releasedNotice = try #require(releasedRt.notice)
         let view = VStack(spacing: 0) {
             HomeView()
             SessionNoticeBar(status: .paused, notice: notice)
+            SessionNoticeBar(status: .waiting, notice: releasedNotice)
         }
         .environment(w.store)
         let defaults = SnapshotDefaults()
-        for rep in await Snapshot.render(view, size: CGSize(width: 760, height: 420), name: "avisos-02-en-pausa", defaults: defaults.defaults) {
+        for rep in await Snapshot.render(view, size: CGSize(width: 980, height: 460), name: "avisos-02-en-pausa", defaults: defaults.defaults) {
             #expect(Snapshot.distinctColors(rep) > 3)
         }
     }

@@ -42,9 +42,21 @@ struct AgentNotificationTests {
         }
     }
 
+    @Test("La espera del límite de uso que no termina sola solo cuenta en pausa", arguments: [
+        ("quota_auto_resume_stale", QuotaWaitChange.needsEnter), ("quota_auto_resume_disabled", .cancelled),
+    ])
+    func quotaWait(type: String, change: QuotaWaitChange) {
+        for status in Self.states {
+            let o = notify(type, message: "Usage limit reset · press Enter to continue", status: status)
+            // Sin estado: la tarea a medias sigue pendiente aunque esto llegue con Hive cerrado.
+            #expect(o.status == nil && o.quotaWait == (status == .paused ? change : nil), "\(type) en \(status)")
+        }
+    }
+
     @Test("Los avisos del sistema no cambian el estado ni avisan", arguments: [
-        "agent_completed", "push_notification", "computer_use_enter", "computer_use_exit", "quota_auto_resume_scheduled",
-        "quota_auto_resume_done", "model_refusal_fallback", "auth_success", "auth_storage_failure", "plugin_notification",
+        "agent_completed", "push_notification", "computer_use_enter", "computer_use_exit",
+        // Cuando Claude sigue solo manda su propio pedido: eso ya la pone a trabajar.
+        "quota_auto_resume_fired", "model_refusal_fallback", "auth_success", "auth_storage_failure", "plugin_notification",
         "algo_nuevo_que_no_conocemos",
     ])
     func informative(type: String) {

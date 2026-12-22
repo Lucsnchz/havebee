@@ -155,6 +155,10 @@ struct InterruptedWorkTests {
             HiveEvent(sessionId: session.id, source: "claude", name: "StopFailure", payload: ["error": error], launchId: pending.launchId)
         }
         #expect(InterruptedWork.reconcile(session, events: [failure("rate_limit")]) == pending)
+        // Tampoco la termina que Claude deje de esperar.
+        let stale = HiveEvent(sessionId: session.id, source: "claude", name: "Notification",
+                              payload: ["notification_type": "quota_auto_resume_stale"], launchId: pending.launchId)
+        #expect(InterruptedWork.reconcile(session, events: [failure("rate_limit"), stale]) == pending)
         #expect(InterruptedWork.reconcile(session, events: [failure("billing_error")]) == nil)
 
         // El error que Claude anota en su transcript no es el final de la tarea.

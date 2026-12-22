@@ -96,6 +96,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public var permissionRequest: PermissionRequestKey?
     /// El pedido de permiso se resolvió sin vos (se venció o lo rechazó un control automático).
     public var permissionSettled = false
+    /// En pausa por el límite de uso: Claude ya no va a seguir solo. La tarea sigue pendiente.
+    public var quotaWait: QuotaWaitChange?
     /// Subagentes o workflows que siguen trabajando con el agente principal quieto (nil: no cambia).
     /// El Stop dice cuántos quedan; un turno nuevo del agente principal lo vuelve a 0.
     public var backgroundAgents: Int?
@@ -123,6 +125,7 @@ public struct AgentEventOutcome: Equatable, Sendable {
             && a.reply == b.reply && a.touchesActivity == b.touchesActivity
             && a.transcript?.conversationId == b.transcript?.conversationId && a.transcript?.path == b.transcript?.path
             && a.permissionRequest == b.permissionRequest && a.permissionSettled == b.permissionSettled
+            && a.quotaWait == b.quotaWait
             && a.backgroundAgents == b.backgroundAgents
             && a.backgroundCommands == b.backgroundCommands && a.cwd == b.cwd
     }
@@ -206,6 +209,8 @@ public enum AgentEventInterpreter {
         case ("claude", "Notification"):
             let type = payload["notification_type"]?.string ?? ""
             let message = payload["message"]?.string ?? ""
+            // Fuera de la pausa ya es viejo: le escribiste o cancelaste la espera.
+            if status == .paused { outcome.quotaWait = QuotaWaitChange(notificationType: type) }
             switch notificationEffect(type: type, message: message) {
             case .attention:
                 // Si ya pedía permiso (por ejemplo, por PermissionRequest), no hay nada nuevo que avisar.

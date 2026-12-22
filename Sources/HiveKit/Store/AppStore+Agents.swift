@@ -14,6 +14,7 @@ extension AppStore {
             rt.backgroundAgents = 0
             rt.backgroundCommands = 0
             rt.manuallyInterrupted = true
+            rt.statusNotice = nil
             setStatus(rt, .waiting, quiet: true)
             return
         }
@@ -24,9 +25,10 @@ extension AppStore {
                 // Esc no frena a los subagentes ni al workflow en segundo plano: si rechazaste un permiso
                 // de uno de ellos, los demás siguen trabajando.
                 if rt.status == .attention { setStatus(rt, .working) }
-            } else if [.attention, .working, .paused].contains(rt.status) {
+            } else if [.attention, .working, .paused].contains(rt.status) || (rt.status == .waiting && rt.notice != nil) {
                 rt.workingSince = nil
                 rt.manuallyInterrupted = true
+                rt.statusNotice = nil
                 setStatus(rt, .waiting, quiet: true)
             }
             return
@@ -118,6 +120,7 @@ extension AppStore {
         } else if let status = outcome.status {
             setStatus(rt, status, notify: outcome.notification)
         }
+        if let change = outcome.quotaWait { quotaWaitChanged(change, in: rt) }
         // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
         if outcome.permissionSettled, rt.unseen, rt.unseenByPermission { markSeen(rt) }
     }
