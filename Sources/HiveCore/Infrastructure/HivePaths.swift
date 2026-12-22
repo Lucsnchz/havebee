@@ -44,6 +44,8 @@ public struct HivePaths: Sendable, Equatable {
     /// Copias del estado de antes de aplicar cambios de otra computadora (quedan las últimas 10).
     public var backupsDir: URL { root.appendingPathComponent("backups", isDirectory: true) }
     public var iconsDir: URL { root.appendingPathComponent("icons", isDirectory: true) }
+    /// Las copias del guardián y por dónde se le habla (ver `GuardianHost`).
+    public var guardianDir: URL { root.appendingPathComponent("guardian", isDirectory: true) }
     public var geminiDir: URL { root.appendingPathComponent("gemini", isDirectory: true) }
 }
 

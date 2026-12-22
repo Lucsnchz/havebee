@@ -2,6 +2,24 @@ import CGuardian
 import CryptoKit
 import Foundation
 
+/// Cómo llegar al guardián (los tests ponen el suyo).
+public struct GuardianAccess: Sendable {
+    public var trust: GuardianTrust
+    /// Una conexión con el de esta versión. Si no está, lo abre: puede tardar.
+    public var connect: @Sendable () throws -> Int32
+    /// Los que ya están abiertos, de cualquier versión.
+    public var running: @Sendable () -> [@Sendable () throws -> Int32]
+    public var removeUnused: @Sendable () -> Void
+
+    public init(trust: GuardianTrust, connect: @escaping @Sendable () throws -> Int32,
+                running: @escaping @Sendable () -> [@Sendable () throws -> Int32], removeUnused: @escaping @Sendable () -> Void = {}) {
+        self.trust = trust
+        self.connect = connect
+        self.running = running
+        self.removeUnused = removeUnused
+    }
+}
+
 /// Encuentra al guardián de esta versión, o lo abre.
 ///
 /// Corre desde una copia propia: si corriera desde Havebee.app, al actualizarla macOS les sacaría el micrófono y las
@@ -49,6 +67,11 @@ public struct GuardianHost: Sendable {
         defer { close(listener) }
         try launch(address, listener: listener)
         return try GuardianSocket.connect(to: address)
+    }
+
+    /// Lo que usa Havebee.
+    public var access: GuardianAccess {
+        GuardianAccess(trust: trust, connect: { try connect() }, running: { running() }, removeUnused: { removeUnused() })
     }
 
     /// Las conexiones con los guardianes que estén abiertos, de cualquier versión. No abre ninguno.

@@ -43,7 +43,8 @@ extension AppStore {
     /// Un Stop pudo llegar al disco cuando Hive ya no alcanzaba a procesarlo. Se aplica antes de
     /// purgar eventos y de abrir cualquier conversación, sin avisos ni nuevos procesos.
     func reconcileInterruptedWork() {
-        let pending = projects.flatMap(\.allSessions).filter { $0.pendingWork != nil }
+        // La que siguió con el guardián no se interrumpió: lo que falte lo cuentan sus hooks.
+        let pending = projects.flatMap(\.allSessions).filter { $0.pendingWork != nil && runtimes[$0.id]?.isRunning != true }
         guard !pending.isEmpty else { return }
         let events = EventWatcher.pendingEvents(in: environment.paths.eventsDir)
         var changed = false

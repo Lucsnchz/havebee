@@ -1,6 +1,21 @@
 import AppKit
 import HiveCore
+import os
 import SwiftTerm
+
+/// Lo que hace falta para rearmar una pantalla y no está en lo que escribió el programa.
+struct TerminalScreen: Codable, Equatable {
+    /// Las veces que limpiaste con /clear y Havebee guardó lo anterior en el scroll.
+    struct Clear: Codable, Equatable {
+        /// Desde qué byte de la salida.
+        var offset: Int
+        var date: Date
+    }
+
+    /// Cuántas líneas entran, si tiene la charla de antes.
+    var keptLines: Int?
+    var clears: [Clear] = []
+}
 
 /// Avisos de la terminal hacia quien la usa (sesión o comando).
 @MainActor
@@ -14,7 +29,7 @@ protocol HiveTerminalDelegate: AnyObject {
 /// (en lugar de `LocalProcessTerminalView`) para ver cada byte antes de dibujarlo y poder
 /// conservar lo anterior cuando un agente limpia la pantalla con /clear.
 public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalProcessDelegate {
-    private var process: LocalProcess!
+    private var process: TerminalProcess!
     weak var processDelegate: HiveTerminalDelegate?
     /// Lo que escribe el usuario (teclado, pegar, soltar). No incluye las respuestas automáticas.
     /// Lo pegado avisa un instante después de mandarlo (ver `deliverFromTerminal`).
@@ -46,6 +61,11 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// «Limpiar» borra solo lo que se ve y no le manda Ctrl+L al programa (llegaría a su entrada).
     var isCommandOutput = false
     private var preserver = ClearPreserver()
+    /// Adónde va lo que copia un programa (las pruebas no tocan tu portapapeles).
+    var copy: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
     /// Reloj inyectable para las pruebas.
     var now: () -> Date = Date.init
 
@@ -55,7 +75,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Contra qué carpeta se resuelven los enlaces relativos. Si el shell no avisa (zsh sin configurar solo
     /// lo hace en Terminal.app), se le pregunta a macOS en cuál está; terminado el proceso, donde arrancó.
     var workingDirectory: String? { reportedDirectory ?? processDirectory ?? startDirectory }
-    private var processDirectory: String? { process.running ? ProcessDirectory.current(of: process.shellPid) : nil }
+    private var processDirectory: String? { process.isRunning ? ProcessDirectory.current(of: process.pid) : nil }
     /// Qué hacer con un enlace resuelto (⌘clic o «Abrir enlace»). Por defecto, abrirlo.
     var openLinkTarget: ((TerminalLink.Target) -> Void)?
 
@@ -87,7 +107,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     init(frame: NSRect, scrollback: Int) {
         super.init(frame: frame, font: nil, options: TerminalOptions(scrollback: scrollback))
         terminalDelegate = self
-        process = LocalProcess(delegate: self, dispatchQueue: .main)
+        process = OwnProcess(delegate: self)
         // La campana destella; si la terminal no se ve, además pide atención (sin sonido).
         bellStyle = .soundAndVisual
         registerForDraggedTypes(TerminalDrop.types)
@@ -106,7 +126,33 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     func startProcess(executable: String, args: [String], environment: [String], currentDirectory: String) {
         startDirectory = currentDirectory
         reportedDirectory = nil
-        process.startProcess(executable: executable, args: args, environment: environment, currentDirectory: currentDirectory)
+        guard let keeper else {
+            startOwnProcess(executable: executable, args: args, environment: environment, currentDirectory: currentDirectory)
+            return
+        }
+        let size = getWindowSize()
+        let request = GuardianRequest(.start, id: keeper.id, program: .init(executable: executable, arguments: args, environment: environment, directory: currentDirectory),
+                                      size: TerminalSize(columns: size.ws_col, rows: size.ws_row), note: keeper.note)
+        let prologue = restored
+        restored = []
+        outputOffset = prologue.count
+        process = GuardedProcess(request, prologue: prologue, trust: keeper.access.trust, connect: keeper.access.connect) { [weak self] event in
+            guard let self else { return }
+            guard case .unavailable(let error, let typed) = event else { return receive(event) }
+            // Sin guardián, como siempre: se corta al cerrar Havebee.
+            Self.log.error("El guardián no pudo abrir la terminal: \(error.rawValue)")
+            self.keeper = nil
+            startOwnProcess(executable: executable, args: args, environment: environment, currentDirectory: currentDirectory)
+            if !typed.isEmpty { process.send(typed[...]) }
+        }
+    }
+
+    private static let log = Logger(subsystem: "com.lucianosanchez.hive", category: "guardian")
+
+    private func startOwnProcess(executable: String, args: [String], environment: [String], currentDirectory: String) {
+        let own = OwnProcess(delegate: self)
+        process = own
+        own.start(executable: executable, args: args, environment: environment, directory: currentDirectory)
     }
 
     func terminate() { process.terminate() }
@@ -118,31 +164,12 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// `letsItSave`: sin el SIGHUP del medio, que corta a un agente que todavía está guardando la
     /// conversación si no lo maneja; el plazo entero es suyo.
     func hangUp(grace: TimeInterval = 1, letsItSave: Bool = false) {
-        guard process.running else { return }
-        let child = ProcessIdentity(pid: process.shellPid)
-        process.terminate()
-        guard let child else { return }
-        if letsItSave {
-            escalate(child, signals: [SIGKILL], every: grace)
-        } else {
-            escalate(child, signals: [SIGHUP, SIGKILL], every: grace / 2)
-        }
-    }
-
-    private func escalate(_ child: ProcessIdentity, signals: [Int32], every delay: TimeInterval) {
-        guard let signal = signals.first else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            MainActor.assumeIsolated {
-                // Si ya terminó (o la terminal arrancó otro proceso), no se toca nada.
-                guard let self, self.process.running, self.process.shellPid == child.pid else { return }
-                child.send(signal, group: signal == SIGKILL)
-                self.escalate(child, signals: Array(signals.dropFirst()), every: delay)
-            }
-        }
+        guard process.isRunning else { return }
+        process.hangUp(grace: grace, letsItSave: letsItSave)
     }
 
     /// Lo usan el menú de la sesión, el dock y los paneles.
-    var isProcessRunning: Bool { process.running }
+    var isProcessRunning: Bool { process.isRunning }
 
     /// El trabajo en primer plano, si no es el mismo proceso que lanzó la terminal (en una sesión de
     /// Terminal, el shell esperando en el prompt): un `npm run dev`, un build. Devuelve su nombre (""
@@ -156,9 +183,9 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     }
 
     private var foregroundGroup: pid_t? {
-        guard process.running else { return nil }
-        let fd = process.childfd
-        let leader = process.shellPid
+        guard process.isRunning else { return nil }
+        let fd = process.descriptor
+        let leader = process.pid
         guard fd >= 0, leader > 0 else { return nil }
         let group = tcgetpgrp(fd)
         guard group > 0, group != leader else { return nil }
@@ -168,7 +195,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Lo mismo, con la línea para mostrar en la pestaña. De otro usuario (`sudo`) solo se sabe el nombre.
     var foregroundCommand: ForegroundCommand? {
         guard let group = foregroundGroup else { return nil }
-        let shell = process.shellPid
+        let shell = process.pid
         let arguments = ProcessArguments.read(group) ?? foregroundJob.map { [$0] } ?? []
         // Con los argumentos del propio shell es una copia suya: un `( … )`, o todavía no lanzó el programa.
         let label = arguments == ProcessArguments.read(shell) ? nil : CommandLabel.text(arguments)
@@ -190,11 +217,179 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         let dimensions = terminalDimensions
         let rendered = ConversationTerminalRenderer.render(entries, agent: agent, columns: dimensions.cols)
         guard !rendered.ansi.isEmpty else { return }
-        changeScrollback(rendered.lineCount + 10_000)
+        keepScrollback(lines: rendered.lineCount + 10_000)
+        let text = rendered.ansi.replacingOccurrences(of: "\n", with: "\r\n")
+            + String(repeating: "\r\n", count: max(dimensions.rows, 1)) + "\u{1B}[H"
+        if keeper != nil { restored += Array(text.utf8) }
+        feed(text: text)
+    }
+
+    /// El scroll es de toda la conversación: entra entera y el programa no la borra.
+    private func keepScrollback(lines: Int) {
+        keptLines = lines
+        changeScrollback(lines)
         preserver.protectsScrollback = true
         preservesScrollbackOnClear = true
-        feed(text: rendered.ansi.replacingOccurrences(of: "\n", with: "\r\n")
-             + String(repeating: "\r\n", count: max(dimensions.rows, 1)) + "\u{1B}[H")
+    }
+
+    // MARK: - El guardián
+
+    /// Con esto, la terminal es del guardián: sigue cuando Havebee se cierra.
+    struct Keeper {
+        let access: GuardianAccess
+        let id: UUID
+        /// Lo que Havebee necesita saber al volver. Va cambiando (ver `note`).
+        var note: Data?
+    }
+
+    var keeper: Keeper?
+    /// Lo que había antes de arrancar el programa: al volver, va primero.
+    private var restored: [UInt8] = []
+    /// Cuánto escribió el programa hasta ahora, con `restored`.
+    private var outputOffset = 0
+    private var keptLines: Int?
+    private var clears: [TerminalScreen.Clear] = []
+    private var returning: Returning?
+
+    /// Sigue cuando Havebee se cierra.
+    var outlivesHavebee: Bool { process is GuardedProcess && process.isRunning }
+
+    /// Lo que no sale de lo que escribió el programa.
+    var screen: TerminalScreen { TerminalScreen(keptLines: keptLines, clears: clears) }
+
+    func note(_ note: Data) {
+        guard keeper != nil, keeper?.note != note else { return }
+        keeper?.note = note
+        (process as? GuardedProcess)?.note(note)
+    }
+
+    /// Havebee se cierra y el programa sigue.
+    func leaveRunning() { (process as? GuardedProcess)?.leave() }
+
+    /// Havebee se cierra y esto también. A uno del guardián, él lo termina de cerrar.
+    func finishForQuit(grace: TimeInterval, letsItSave: Bool) {
+        if let guarded = process as? GuardedProcess {
+            guarded.finishAndLeave(grace: grace, letsItSave: letsItSave)
+        } else {
+            process.terminate()
+        }
+    }
+
+    /// Rearma la pantalla de un programa que siguió mientras Havebee no estaba.
+    func returnTo(_ session: GuardianSession, screen: TerminalScreen, keeper: Keeper, connect: @escaping @Sendable () throws -> Int32) {
+        startDirectory = session.directory
+        reportedDirectory = nil
+        self.keeper = keeper
+        if let lines = screen.keptLines { keepScrollback(lines: lines) }
+        returning = Returning(clears: screen.clears, grid: measureGrid())
+        alphaValue = 0
+        process = GuardedProcess(GuardianRequest(.attach, id: session.id), trust: keeper.access.trust, connect: connect) { [weak self] in self?.receive($0) }
+    }
+
+    /// La pantalla se está rearmando con lo que ya había pasado: no se contesta, no suena y no se copia nada.
+    var isReturning: Bool { returning != nil }
+
+    private struct Returning {
+        var clears: [TerminalScreen.Clear]
+        /// La hora del último, que es la que dice su divisoria.
+        var date: Date?
+        let grid: Grid
+        var wasTrimmed = false
+        /// El tamaño que le dieron mientras tanto.
+        var wanted: NSSize?
+        var isSizing = false
+    }
+
+    /// Cuánto mide cada letra, y lo que se lleva la barra de desplazamiento del sistema.
+    private struct Grid {
+        let cell: NSSize
+        let margin: CGFloat
+
+        func frame(for size: TerminalSize) -> NSSize {
+            // Media letra de más: el redondeo no puede dejar una columna menos.
+            NSSize(width: cell.width * (CGFloat(size.columns) + 0.5) + margin, height: cell.height * (CGFloat(size.rows) + 0.5))
+        }
+    }
+
+    /// SwiftTerm no dice cuánto mide una letra, pero sí cuánto ocupa la terminal.
+    private func measureGrid() -> Grid {
+        let before = terminalDimensions
+        resize(cols: 10, rows: 10)
+        let small = getOptimalFrameSize().size
+        resize(cols: 110, rows: 110)
+        let large = getOptimalFrameSize().size
+        resize(cols: before.cols, rows: before.rows)
+        let cell = NSSize(width: (large.width - small.width) / 100, height: (large.height - small.height) / 100)
+        return Grid(cell: cell, margin: max(0, small.width - cell.width * 10))
+    }
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        // Lo que ya pasó se dibuja con el tamaño que tenía: el de ahora se le da al terminar.
+        if returning != nil, returning?.isSizing == false {
+            returning?.wanted = newSize
+            return
+        }
+        super.setFrameSize(newSize)
+    }
+
+    private func receive(_ event: GuardedProcess.Event) {
+        switch event {
+        case .returning(let start):
+            outputOffset = start
+            returning?.wasTrimmed = start > 0
+        case .resized(let size):
+            guard let grid = returning?.grid else { return }
+            returning?.isSizing = true
+            setFrameSize(grid.frame(for: size))
+            returning?.isSizing = false
+        case .prologue(let bytes):
+            feed(byteArray: bytes[...])
+        case .output(let bytes):
+            if returning != nil { redraw(bytes) } else { receive(bytes[...]) }
+        case .live:
+            finishReturning()
+        case .ended(let code):
+            if returning != nil { finishReturning() }
+            processDelegate?.terminalProcessTerminated(self, exitCode: code)
+        case .unavailable:
+            break
+        }
+    }
+
+    private func redraw(_ bytes: [UInt8]) {
+        if capturesStartupOutput { startupOutput.append(bytes[...]) }
+        var rest = bytes[...]
+        while let clear = returning?.clears.first, clear.offset < outputOffset + rest.count {
+            returning?.clears.removeFirst()
+            guard clear.offset >= outputOffset else { continue }
+            let before = rest.prefix(clear.offset - outputOffset)
+            draw(before, at: returning?.date ?? now())
+            rest = rest.dropFirst(before.count)
+            // Acá limpiaste la pantalla: la de antes queda en el scroll, como quedó en su momento.
+            preserver.userPressedEnter(at: clear.date)
+            returning?.date = clear.date
+        }
+        draw(rest, at: returning?.date ?? now())
+    }
+
+    private func finishReturning() {
+        guard let done = returning else { return }
+        returning = nil
+        if let wanted = done.wanted { setFrameSize(wanted) }
+        alphaValue = 1
+        reading.update(isAway: isScrolledUp)
+        guard done.wasTrimmed, process.isRunning else { return }
+        // Falta el principio: que el programa la dibuje de nuevo, como si le cambiaran el tamaño.
+        var size = getWindowSize()
+        guard size.ws_row > 2 else { return }
+        size.ws_row -= 1
+        process.resize(size)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.process.resize(self.getWindowSize())
+            }
+        }
     }
 
     /// Todo el texto de la terminal, con el scroll incluido (para copiar o guardar).
@@ -460,12 +655,22 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         // Mientras leés más arriba, un renglón nuevo cambia el lugar que ocupa lo que ves en el total.
         let place = reading.isAway ? [scrollPosition, scrollThumbsize] : nil
         defer { contentChanged(newLines: place.map { $0 != [scrollPosition, scrollThumbsize] } ?? false) }
+        draw(slice, at: now())
+    }
+
+    /// `date`: cuándo salió.
+    private func draw(_ slice: ArraySlice<UInt8>, at date: Date) {
+        defer { outputOffset += slice.count }
         guard preservesScrollbackOnClear else {
             feed(byteArray: slice)
             return
         }
         let dimensions = terminalDimensions
-        feed(byteArray: preserver.process(slice, now: now(), rows: dimensions.rows, cols: dimensions.cols)[...])
+        let kept = preserver.kept
+        // Lo que quedó esperando del bloque anterior también es de esta vez.
+        let start = outputOffset - preserver.pending.count
+        feed(byteArray: preserver.process(slice, now: date, rows: dimensions.rows, cols: dimensions.cols)[...])
+        if preserver.kept > kept { clears = clears.suffix(49) + [TerminalScreen.Clear(offset: start, date: date)] }
     }
 
     // MARK: - Respuestas automáticas
@@ -487,6 +692,8 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
 
     private func deliverFromTerminal(_ data: ArraySlice<UInt8>) {
         guard isPastingAsUser else {
+            // Lo que el programa preguntó en su momento ya se le contestó.
+            guard !isReturning else { return }
             writeToProcess(data)
             return
         }
@@ -512,14 +719,14 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
 
     private func writeToProcess(_ data: ArraySlice<UInt8>) {
         onProcessInput?(data)
-        process.send(data: data)
+        process.send(data)
     }
 
     // MARK: - TerminalViewDelegate
 
     public func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
-        var size = getWindowSize()
-        _ = process.updateWindowSize(&size)
+        guard !isReturning else { return }
+        process.resize(getWindowSize())
         reading.update(isAway: isScrolledUp)
     }
 
@@ -531,6 +738,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// tiene id. Lo que Codex pregunta al arrancar va aparte (`startup/trust`, `startup/update`) y frena
     /// todo: manda hasta que lo contestás, que es cuando lo borra. Los demás son de sus subtareas.
     public func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
+        guard !isReturning else { return }
         let root = records.first { $0.id.isEmpty }.map { AgentSignal($0) }
         let question = records.last { $0.id.hasPrefix("startup/") && $0.state == .blocked }.map { AgentSignal($0, isStartup: true) }
         let answered = question == nil ? startupQuestion : nil
@@ -575,9 +783,8 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// OSC 52: los programas pueden copiar al portapapeles. Leerlo no: queda el nil por defecto
     /// de SwiftTerm, que niega el pedido (si no, cualquier script se llevaría lo que copiaste).
     public func clipboardCopy(source: TerminalView, content: Data) {
-        guard let text = String(data: content, encoding: .utf8) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        guard !isReturning, let text = String(data: content, encoding: .utf8) else { return }
+        copy(text)
     }
 
     /// ⌘clic en un enlace: URLs al navegador, archivos al editor en su línea, carpetas a Finder.
@@ -624,6 +831,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// La campana: SwiftTerm ya destella (bellStyle = .soundAndVisual). Si la terminal no está a
     /// la vista, además rebota el ícono del Dock, sin sonido.
     public func bell(source: TerminalView) {
+        guard !isReturning else { return }
         guard let window, window.isVisible, window.isMainWindow, NSApp?.isActive == true else {
             NSApp?.requestUserAttention(.informationalRequest)
             return

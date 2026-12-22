@@ -18,7 +18,7 @@ struct PermissionOffer: Identifiable, Equatable {
 }
 
 /// Algo que Claude tiene frenado hasta que contestes, se pueda o no desde el Inicio.
-struct WaitingPermission: Equatable {
+struct WaitingPermission: Codable, Equatable {
     /// nil si no dijo para qué herramienta es (un MCP que te pregunta algo).
     let key: PermissionRequestKey?
     let notice: String?

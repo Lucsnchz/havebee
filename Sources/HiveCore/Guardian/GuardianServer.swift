@@ -94,6 +94,7 @@ public final class GuardianServer: @unchecked Sendable {
         var reading: DispatchSourceRead?
         var writing: DispatchSourceWrite?
         var isWaitingToWrite = false
+        var isGone = false
         /// Lo que falta mandar del último mensaje.
         var outbox = Data()
         var prologue: [UInt8] = []
@@ -250,7 +251,7 @@ public final class GuardianServer: @unchecked Sendable {
                 let session = try open(program, id: id, size: request.size ?? TerminalSize(columns: 80, rows: 24),
                                        note: request.note, prologue: client.prologue)
                 client.prologue = []
-                attach(client, to: session)
+                attach(client, to: session, from: session.log.end)
             } catch {
                 answer(client, GuardianWelcome(failure: (error as? POSIXError)?.code.rawValue ?? EIO))
             }
@@ -258,7 +259,7 @@ public final class GuardianServer: @unchecked Sendable {
             guard let session = request.id.flatMap({ sessions[$0] }) else {
                 return answer(client, GuardianWelcome(failure: ESRCH))
             }
-            attach(client, to: session)
+            attach(client, to: session, from: session.log.start)
         }
     }
 
@@ -268,13 +269,15 @@ public final class GuardianServer: @unchecked Sendable {
     }
 
     /// Si ya había alguien mirando esta terminal, es una Havebee que se cortó y todavía no se notó: manda la nueva.
-    private func attach(_ client: Client, to session: Session) {
+    private func attach(_ client: Client, to session: Session, from start: Int) {
         if let previous = session.client, previous !== client { drop(previous) }
         session.client = client
         client.session = session
-        client.offset = session.log.start
+        client.offset = start
         client.liveFrom = session.log.end
-        let welcome = GuardianMessage.welcome.framed(json: GuardianWelcome(session: session.summary))
+        var summary = session.summary
+        summary.start = start
+        let welcome = GuardianMessage.welcome.framed(json: GuardianWelcome(session: summary))
         if session.master >= 0 {
             // Es lo primero que se le manda: entra entero.
             let sent = welcome.withUnsafeBytes { guardian_send_with_descriptor(client.fd, $0.baseAddress!, $0.count, session.master) }
@@ -289,7 +292,7 @@ public final class GuardianServer: @unchecked Sendable {
     // MARK: - Mandar
 
     private func pump(_ client: Client) {
-        guard !client.isWaitingToWrite, clients[ObjectIdentifier(client)] != nil else { return }
+        guard !client.isWaitingToWrite, !client.isGone, clients[ObjectIdentifier(client)] != nil else { return }
         while true {
             while !client.outbox.isEmpty {
                 let count = client.outbox.withUnsafeBytes { write(client.fd, $0.baseAddress!, $0.count) }
@@ -299,7 +302,12 @@ public final class GuardianServer: @unchecked Sendable {
                     client.writing?.resume()
                     return
                 }
-                guard count > 0 else { return drop(client) }
+                guard count > 0 else {
+                    // Se fue, pero puede haber dejado algo dicho (que lo cierre): se lee y recién ahí se la suelta.
+                    client.isGone = true
+                    client.outbox = Data()
+                    return
+                }
                 client.outbox = client.outbox.count == count ? Data() : Data(client.outbox.dropFirst(count))
             }
             guard let next = nextMessage(for: client) else { break }
@@ -320,7 +328,8 @@ public final class GuardianServer: @unchecked Sendable {
         if !client.toldPreamble {
             client.toldPreamble = true
             client.sizedAt = client.offset
-            return GuardianMessage.resized.framed(json: log.size(at: client.offset)) + GuardianMessage.output.framed(log.preamble)
+            let preamble = client.offset == log.start ? log.preamble : []
+            return GuardianMessage.resized.framed(json: log.size(at: client.offset)) + (preamble.isEmpty ? Data() : GuardianMessage.prologue.framed(preamble))
         }
         var limit = 64 << 10
         if !client.toldLive {

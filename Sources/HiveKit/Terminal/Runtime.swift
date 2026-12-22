@@ -68,6 +68,8 @@ public final class SessionRuntime {
     /// Error reconocido al arrancar Codex; el borrador recuperado se guarda en la sesión.
     var startupFailure: CodexStartupFailure?
     @ObservationIgnored var launchId = UUID()
+    /// Lo último que se le anotó al guardián (ver `updateNotes`).
+    @ObservationIgnored var lastNote: TerminalNote?
     /// La detuviste: los hooks que llegan mientras termina el proceso no lo deshacen.
     @ObservationIgnored var isStopping = false
     /// Esc/Ctrl+C cancelan la continuación hasta un nuevo envío explícito; pueden llegar hooks tardíos.
@@ -131,7 +133,7 @@ public final class SessionRuntime {
 }
 
 /// Cómo terminó un comando largo de una Terminal, o que la rama que estabas esperando ya está lista.
-struct SessionNews: Equatable {
+struct SessionNews: Codable, Equatable {
     let text: String
     let date: Date
     var failed = false
@@ -181,6 +183,7 @@ public final class CommandRun: Identifiable {
     public internal(set) var startedAt = Date()
     /// Lo detuviste vos: que no termine bien no es ninguna novedad.
     @ObservationIgnored var stopRequested = false
+    @ObservationIgnored var lastNote: TerminalNote?
     @ObservationIgnored var events: TerminalEvents?
 
     init(projectId: UUID, branchId: UUID, branchName: String, commandId: UUID, name: String, command: String, directory: String,

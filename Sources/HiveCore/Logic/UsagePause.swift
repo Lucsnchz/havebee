@@ -20,7 +20,7 @@ public enum QuotaWaitChange: Equatable, Sendable {
 /// Claude llegó al límite de uso en mitad de una tarea: hasta cuándo queda en pausa y si después
 /// sigue solo. Claude espera y retoma por su cuenta, salvo que falte más de un día o que lo hayas
 /// apagado en su configuración; con una API key no espera, y ahí tampoco informa sus límites.
-public struct UsagePause: Equatable, Sendable {
+public struct UsagePause: Codable, Equatable, Sendable {
     public let since: Date
     /// Cuándo se libera; nil si no se sabe (no se inventa: en la terminal lo dice Claude).
     public private(set) var releasesAt: Date?

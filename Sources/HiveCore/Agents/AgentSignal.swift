@@ -4,7 +4,7 @@ import Foundation
 /// Codex avisa que pide permiso o que se cortó (su `notify` solo cuenta los turnos terminados, y mientras espera hace
 /// parpadear el título, así que tampoco queda en silencio). Claude y Grok avisan con sus hooks.
 public struct AgentSignal: Equatable, Sendable {
-    public enum State: Sendable, CaseIterable { case idle, working, done, blocked, error }
+    public enum State: String, Codable, Sendable, CaseIterable { case idle, working, done, blocked, error }
     /// Qué necesita de vos cuando está frenado.
     public enum Need: Sendable { case permission, question, auth }
 

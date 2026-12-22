@@ -15,14 +15,17 @@ public struct AppSettings: Equatable, Sendable {
     public var notifiesLongCommands: Bool
     /// Contestar permisos de Claude desde el Inicio (apagado por defecto).
     public var answersPermissions: Bool
+    /// Las terminales siguen cuando Havebee se cierra o se actualiza (apagado por defecto).
+    public var keepsAgentsRunning: Bool
 
     public init(claudeInline: Bool = true, historyHint: Bool = true, showClaudeUsage: Bool = true, notifiesLongCommands: Bool = true,
-                answersPermissions: Bool = false) {
+                answersPermissions: Bool = false, keepsAgentsRunning: Bool = false) {
         self.claudeInline = claudeInline
         self.historyHint = historyHint
         self.showClaudeUsage = showClaudeUsage
         self.notifiesLongCommands = notifiesLongCommands
         self.answersPermissions = answersPermissions
+        self.keepsAgentsRunning = keepsAgentsRunning
     }
 
     static let claudeInlineKey = "claudeInlineTerminal"
@@ -33,6 +36,8 @@ public struct AppSettings: Equatable, Sendable {
     static let longCommandsKey = "notifyLongCommands"
     /// Contestar permisos de Claude desde el Inicio (Bool, false por defecto). No viaja con la cuenta.
     static let answersPermissionsKey = "answersPermissionsFromHome"
+    /// Que las terminales sigan sin Havebee (Bool, false por defecto). No viaja con la cuenta.
+    static let keepsAgentsRunningKey = "keepsAgentsRunning"
     /// Uso de Claude en su barra de estado (Bool, true por defecto).
     static let showClaudeUsageKey = "showClaudeUsage"
     /// «Qué se guarda» en la cuenta, en esta computadora (no viajan: cada una elige).
@@ -45,7 +50,8 @@ public struct AppSettings: Equatable, Sendable {
                     historyHint: defaults.object(forKey: historyHintKey) as? Bool ?? true,
                     showClaudeUsage: defaults.object(forKey: showClaudeUsageKey) as? Bool ?? true,
                     notifiesLongCommands: defaults.object(forKey: longCommandsKey) as? Bool ?? true,
-                    answersPermissions: defaults.object(forKey: answersPermissionsKey) as? Bool ?? false)
+                    answersPermissions: defaults.object(forKey: answersPermissionsKey) as? Bool ?? false,
+                    keepsAgentsRunning: defaults.object(forKey: keepsAgentsRunningKey) as? Bool ?? false)
     }
 }
 

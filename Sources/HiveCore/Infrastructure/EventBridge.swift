@@ -170,9 +170,10 @@ public final class EventWatcher: @unchecked Sendable {
     public var queueLabel: String { queue.label }
 
     /// Empieza a mirar la carpeta. Llamarlo otra vez reemplaza lo anterior: nunca quedan dos fuentes.
-    public func start() {
+    /// `keeping`: los lanzamientos que siguieron mientras Havebee no estaba. Lo que avisaron se entrega.
+    public func start(keeping launches: Set<UUID> = []) {
         stop()
-        purge()
+        purge(keeping: launches)
         lock.lock()
         defer { lock.unlock() }
         openSourceLocked()
@@ -226,11 +227,15 @@ public final class EventWatcher: @unchecked Sendable {
     }
 
     /// Se llama después de reconciliar el pendiente de la ejecución anterior.
-    public func purge() {
+    public func purge(keeping launches: Set<UUID> = []) {
         lock.lock()
         defer { lock.unlock() }
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files { try? FileManager.default.removeItem(at: file) }
+        for file in files {
+            // Uno a medio escribir también puede ser de ellos.
+            if !launches.isEmpty, file.pathExtension != "evt" || Self.read(file)?.launchId.map(launches.contains) == true { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
         inFlight.removeAll()
     }
 
@@ -238,7 +243,9 @@ public final class EventWatcher: @unchecked Sendable {
     public func acknowledge(_ events: [HiveEvent]) {
         lock.lock()
         defer { lock.unlock() }
-        let delivered = inFlight.filter { events.contains($0.value) }.map(\.key)
+        // Por fecha primero: pueden ser miles, si los agentes trabajaron con Havebee cerrada.
+        let batch = Dictionary(grouping: events, by: \.date)
+        let delivered = inFlight.filter { batch[$0.value.date]?.contains($0.value) == true }.map(\.key)
         for file in delivered {
             try? FileManager.default.removeItem(at: file)
             inFlight[file] = nil
@@ -255,10 +262,11 @@ public final class EventWatcher: @unchecked Sendable {
         }
         return files.filter { $0.pathExtension == "evt" }
             .sorted { (modified($0), $0.lastPathComponent) < (modified($1), $1.lastPathComponent) }
-            .compactMap { file in
-                guard let data = try? Data(contentsOf: file) else { return nil }
-                return HiveEvent.parse(String(decoding: data, as: UTF8.self))
-            }
+            .compactMap { read($0) }
+    }
+
+    private static func read(_ file: URL) -> HiveEvent? {
+        (try? Data(contentsOf: file)).flatMap { HiveEvent.parse(String(decoding: $0, as: UTF8.self)) }
     }
 
     /// Lee los `.evt` pendientes. Con confirmación explícita, los conserva hasta `acknowledge`;
@@ -276,10 +284,11 @@ public final class EventWatcher: @unchecked Sendable {
         var events: [HiveEvent] = []
         for file in files {
             if requiresAcknowledgement, lock.withLock({ inFlight[file] != nil }) { continue }
-            guard let data = try? Data(contentsOf: file), let event = HiveEvent.parse(String(decoding: data, as: UTF8.self)) else {
+            guard var event = Self.read(file) else {
                 try? fm.removeItem(at: file)
                 continue
             }
+            event.date = modified(file)
             if requiresAcknowledgement { lock.withLock { inFlight[file] = event } }
             else { try? fm.removeItem(at: file) }
             events.append(event)

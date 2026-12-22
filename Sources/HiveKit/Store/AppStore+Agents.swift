@@ -75,6 +75,18 @@ extension AppStore {
         setStatus(rt, .working, recordWork: rt.kind == .codex)
     }
 
+    /// Lo que contaron los agentes que siguieron mientras Havebee no estaba. Avisa una vez por sesión, y solo si lo
+    /// último todavía te espera: un permiso que ya se resolvió no es novedad.
+    func catchUp(on events: [HiveEvent]) {
+        heldNotifications = [:]
+        handle(events)
+        let held = heldNotifications ?? [:]
+        heldNotifications = nil
+        for (id, notification) in held where runtimes[id]?.unseen == true && runtimes[id]?.status == notification.status {
+            postNotification(id, body: notification.body, status: notification.status, label: notification.label)
+        }
+    }
+
     /// Aplica los eventos de los agentes (los decide `AgentEventInterpreter`).
     func handle(_ events: [HiveEvent]) {
         guard !isShuttingDown else { return }
@@ -106,7 +118,7 @@ extension AppStore {
                 history.ensureMarkdown(session: ctx.session, place: place)
                 for entry in outcome.history {
                     let role = entry.role == .user && InterruptedWork.isPrompt(entry.text) ? HistoryEntry.Role.system : entry.role
-                    history.append(HistoryEntry(date: environment.now(), role: role, text: entry.text, agent: ctx.session.kind),
+                    history.append(HistoryEntry(date: heldNotifications == nil ? environment.now() : event.date ?? environment.now(), role: role, text: entry.text, agent: ctx.session.kind),
                                    sessionId: ctx.session.id, agentName: ctx.session.kind.label)
                 }
                 historyVersions[ctx.session.id, default: 0] += 1
@@ -342,6 +354,7 @@ extension AppStore {
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         tickPauses(now: now)
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
+        defer { updateNotes() }
         for rt in runtimes.values where rt.isRunning {
             if rt.heldTurn?.tick(at: now, signal: rt.turnSignal, lastOutput: rt.lastOutput) == true { finishHeldTurn(rt) }
         }
@@ -374,6 +387,10 @@ extension AppStore {
     /// aviso; lo demás solo se abre (un agente recién lanzado puede estar preguntando si confiás en la carpeta).
     /// `label`: para decir en el subtítulo algo que el estado no cuenta.
     func postNotification(_ id: UUID, body: String, status: SessionStatus, label: String? = nil) {
+        if heldNotifications != nil {
+            heldNotifications?[id] = (body, status, label)
+            return
+        }
         guard let ctx = sessionContext(id) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission

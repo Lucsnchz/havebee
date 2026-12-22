@@ -107,24 +107,33 @@ extension AppStore {
         return terminal
     }
 
-    func start(_ run: CommandRun) {
+    /// La terminal de un comando, con todo lo que se escucha de ella.
+    func makeTerminal(for run: CommandRun) -> HiveTerminalView {
         let terminal = Self.makeCommandTerminal()
         let runId = run.id
         let events = TerminalEvents(onExit: { [weak self] terminal, code in self?.commandExited(runId, terminal: terminal, code: code) })
         terminal.processDelegate = events
         terminal.onCapturedDrag = { [weak self, weak terminal] in terminal.map { self?.explainSelection(in: $0) } }
+        run.terminal = terminal
+        run.events = events
+        return terminal
+    }
+
+    func start(_ run: CommandRun) {
+        run.running = true
+        run.stopRequested = false
+        run.exitCode = nil
+        run.startedAt = environment.now()
+        run.lastNote = nil
+        let terminal = makeTerminal(for: run)
+        // Uno distinto cada vez que se corre.
+        keep(terminal, id: UUID(), note: note(of: run))
         let env = SessionEnvironment.base(inherited: environment.inheritedEnvironment, directory: run.directory, path: currentPATH)
             .merging(run.extraEnvironment) { _, extra in extra }
             .sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
         // Shell interactivo de login: así carga nvm, aliases y lo que tengas en tu .zshrc.
         environment.processes.start(terminal, executable: environment.loginShell, args: ["-l", "-i", "-c", run.command],
                                     environment: env, directory: run.directory)
-        run.terminal = terminal
-        run.events = events
-        run.running = true
-        run.stopRequested = false
-        run.exitCode = nil
-        run.startedAt = environment.now()
     }
 
     public func showRun(_ id: UUID) {

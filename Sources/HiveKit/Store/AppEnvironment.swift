@@ -65,6 +65,8 @@ public struct AppEnvironment {
     public var handoff: HandoffEnvironment
     /// La cuenta de Havebee: el servidor y el llavero.
     public var account: AccountEnvironment
+    /// El guardián, dueño de las terminales que siguen cuando Havebee se cierra. nil si esta app no lo trae.
+    public var guardian: GuardianAccess?
     /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
     public var defaults: UserDefaults = .standard
     /// El evento en curso (los tests ponen el suyo).
@@ -117,8 +119,9 @@ public struct AppEnvironment {
             isUsableLogo(path)
         })
         let handoff = HandoffEnvironment.live(home: FileManager.default.homeDirectoryForCurrentUser)
-        return AppEnvironment(
-            paths: .live(environment: env),
+        let paths = HivePaths.live(environment: env)
+        var live = AppEnvironment(
+            paths: paths,
             git: GitCLI(),
             agents: .live(environment: env),
             notifier: SystemNotifier(),
@@ -140,5 +143,7 @@ public struct AppEnvironment {
             directories: FSEventsDirectoryWatcher(),
             handoff: handoff,
             account: .live(deviceName: handoff.machine.name, environment: env))
+        live.guardian = GuardianHost(source: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/guardian.bundle"), directory: paths.guardianDir)?.access
+        return live
     }
 }

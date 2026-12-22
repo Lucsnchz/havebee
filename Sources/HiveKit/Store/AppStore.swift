@@ -68,6 +68,8 @@ public final class AppStore {
     /// Comandos del proyecto corriendo (en la esquina de la ventana).
     public internal(set) var commandRuns: [CommandRun] = []
     var preparationRuns: [UUID: UUID] = [:]
+    /// Mientras se pone al día con lo que pasó sin Havebee: lo último que avisaría cada sesión (ver `catchUp`).
+    @ObservationIgnored var heldNotifications: [UUID: (body: String, status: SessionStatus, label: String?)]?
     var repositoryBranches: [UUID: RepositoryBranches] = [:]
     /// Las ramas de cada proyecto que ya están en la principal, según lo último que se leyó.
     var mergedBranches: [UUID: MergedBranches] = [:]
@@ -243,18 +245,22 @@ public final class AppStore {
         Task.detached(priority: .background) { history.purge() }
         // Los archivos de eventos se leen y se borran en una cola propia; al hilo principal solo se
         // salta para procesarlos, en el mismo orden en que llegaron.
+        let openedAt = Date()
         watcher = EventWatcher(directory: environment.paths.eventsDir, queue: Self.eventsQueue,
                                requiresAcknowledgement: true) { [weak self] events in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, !self.isShuttingDown else { return }
-                    self.handle(events)
+                    let isOld = { (event: HiveEvent) in event.date.map { $0 < openedAt } == true }
+                    if events.contains(where: isOld) { self.catchUp(on: events.filter(isOld)) }
+                    self.handle(events.filter { !isOld($0) })
                     // Si falló el guardado, el hook de fin/permiso sigue en disco para el próximo arranque.
                     if !self.saveFailed && !self.persistenceBlocked { self.watcher?.acknowledge(events) }
                 }
             }
         }
-        watcher?.start()
+        watcher?.start(keeping: Set(runtimes.values.filter(\.isRunning).map(\.launchId)))
+        updateBadge()
         syncPermissionDesk()
         environment.notifier.onOpen = { [weak self] id in self?.openFromNotification(id) }
         environment.notifier.setup()

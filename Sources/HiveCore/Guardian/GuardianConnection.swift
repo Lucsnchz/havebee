@@ -9,6 +9,8 @@ public final class GuardianConnection: @unchecked Sendable {
     public enum Event: Sendable {
         /// Está abierta. `terminal` es para escribirle directo, y pasa a ser de quien la recibe; nil si ya terminó.
         case opened(GuardianSession, terminal: Int32?)
+        /// Cómo estaba la terminal donde empieza lo que sigue, si falta el principio.
+        case prologue([UInt8])
         case output([UInt8])
         /// Lo que sigue se dibujó para este tamaño.
         case resized(TerminalSize)
@@ -27,8 +29,10 @@ public final class GuardianConnection: @unchecked Sendable {
     private var waiting: [Data] = []
     /// Cuántas entregas pueden estar esperando a la cola principal.
     private let room = DispatchSemaphore(value: 8)
-    private let state = NSLock()
+    private let state = NSCondition()
     private var isClosed = false
+    /// Ya está abierta, o se sabe que no se va a abrir.
+    private var isSettled = false
 
     public init(trust: GuardianTrust, deliver: @escaping @MainActor (Event) -> Void) {
         self.trust = trust
@@ -49,8 +53,14 @@ public final class GuardianConnection: @unchecked Sendable {
     /// Ya se leyó cómo terminó.
     public func forget() { send(GuardianMessage.forget.framed()) }
 
-    /// Espera a que salga lo que se mandó (antes de cerrar Havebee).
-    public func flush() { sending.sync {} }
+    /// Espera a que salga lo que se mandó, antes de cerrar Havebee. Si todavía se está abriendo, hasta `patience`.
+    public func flush(patience: TimeInterval = 2) {
+        let deadline = Date().addingTimeInterval(patience)
+        state.lock()
+        while !isSettled, state.wait(until: deadline) {}
+        state.unlock()
+        sending.sync {}
+    }
 
     /// Suelta la terminal sin cortar el programa. Lo que ya se mandó llega.
     public func close() {
@@ -73,7 +83,15 @@ public final class GuardianConnection: @unchecked Sendable {
 
     // MARK: - El hilo que lee
 
+    private func settle() {
+        state.withLock {
+            isSettled = true
+            state.broadcast()
+        }
+    }
+
     private func run(_ request: GuardianRequest, _ prologue: [UInt8], _ connect: @Sendable () throws -> Int32) {
+        defer { settle() }
         // Si el guardián se estaba yendo justo cuando se le pidió, se prueba de nuevo: esta vez abre otro.
         for attempt in 0..<2 {
             do {
@@ -95,6 +113,7 @@ public final class GuardianConnection: @unchecked Sendable {
         var inbox = GuardianInbox()
         var terminal: Int32 = -1
         var isOpen = false
+        var hasEnded = false
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 64 << 10, alignment: 16)
         defer { buffer.deallocate() }
         while true {
@@ -109,7 +128,7 @@ public final class GuardianConnection: @unchecked Sendable {
             }
             guard count > 0 else {
                 if !isOpen, terminal >= 0 { Darwin.close(terminal) }
-                if isOpen, !(state.withLock { isClosed }) { give(.lost(.ECONNRESET)) }
+                if isOpen, !hasEnded, !(state.withLock { isClosed }) { give(.lost(.ECONNRESET)) }
                 return isOpen
             }
             inbox.add(UnsafeRawBufferPointer(rebasing: buffer[0..<count]))
@@ -127,6 +146,8 @@ public final class GuardianConnection: @unchecked Sendable {
                 case .welcome:
                     guard let welcome = GuardianMessage.decode(GuardianWelcome.self, from: payload), let session = welcome.session, trust.accepts(socket) else {
                         if terminal >= 0 { Darwin.close(terminal) }
+                        // No es el nuestro, o no pudo: que no quede nada corriendo ahí.
+                        try? GuardianSocket.sendAll(GuardianMessage.finish.framed(json: GuardianFinish(grace: 0)), to: socket)
                         let failure = GuardianMessage.decode(GuardianWelcome.self, from: payload)?.failure
                         give(.lost(failure.flatMap(POSIXErrorCode.init(rawValue:)) ?? .EPERM))
                         return true
@@ -140,11 +161,15 @@ public final class GuardianConnection: @unchecked Sendable {
                         // La soltaron mientras se abría.
                         if state.withLock({ isClosed }) { shutdown(socket, SHUT_RDWR) }
                     }
+                    settle()
+                case .prologue:
+                    give(.prologue(Array(payload)))
                 case .resized:
                     if let size = GuardianMessage.decode(TerminalSize.self, from: payload) { give(.resized(size)) }
                 case .live:
                     give(.live)
                 case .ended:
+                    hasEnded = true
                     if let ending = GuardianMessage.decode(GuardianEnding.self, from: payload) { give(.ended(ending)) }
                 default: break
                 }
@@ -182,5 +207,26 @@ public final class GuardianConnection: @unchecked Sendable {
             guard trust.accepts(socket) else { throw POSIXError(.EPERM) }
             return GuardianMessage.decode(GuardianWelcome.self, from: payload)?.sessions ?? []
         }
+    }
+
+    /// Cierra una terminal que ya no es de nadie.
+    @MainActor
+    public static func discard(_ id: UUID, trust: GuardianTrust, connect: @escaping @Sendable () throws -> Int32) {
+        // Se retiene sola hasta que termina.
+        var own: GuardianConnection?
+        let connection = GuardianConnection(trust: trust) { event in
+            switch event {
+            case .opened(_, let terminal): if let terminal { Darwin.close(terminal) }
+            case .ended:
+                own?.forget()
+                own?.close()
+                own = nil
+            case .lost: own = nil
+            case .prologue, .output, .resized, .live: break
+            }
+        }
+        own = connection
+        connection.open(GuardianRequest(.attach, id: id), connect: connect)
+        connection.finish(GuardianFinish(grace: 8, letsItSave: true))
     }
 }

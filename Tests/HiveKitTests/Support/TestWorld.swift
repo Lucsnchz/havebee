@@ -100,6 +100,10 @@ final class TestWorld {
     let agents: AgentStorage
     let notifier = FakeNotifier()
     let processes = FakeProcesses()
+    /// Para lanzar de verdad en lugar de anotar qué se lanzaría.
+    var realProcesses: ProcessStarting?
+    /// Sin guardián por defecto: las terminales son de Havebee.
+    var guardian: GuardianAccess?
     var settings = AppSettings()
     var appActive = false
     var now = Date.reference
@@ -139,7 +143,7 @@ final class TestWorld {
     /// git que todavía corre lo retiene) y, al terminarla, recalcular el orden de los proyectos con la hora.
     var environment: AppEnvironment {
         var environment = AppEnvironment(
-            paths: paths, git: git, agents: agents, notifier: notifier, processes: processes,
+            paths: paths, git: git, agents: agents, notifier: notifier, processes: realProcesses ?? processes,
             settings: { [weak self] in self?.settings ?? AppSettings() },
             inheritedEnvironment: ["HOME": home.path, "PATH": "/usr/bin:/bin", "CLAUDECODE": "1"],
             home: home, loginShell: "/bin/zsh", cachedLoginPATH: "/fake/bin:/usr/bin:/bin",
@@ -155,6 +159,7 @@ final class TestWorld {
             handoff: handoff,
             account: account)
         environment.defaults = defaults
+        environment.guardian = guardian
         environment.currentEvent = { [weak self] in self?.currentEvent }
         return environment
     }

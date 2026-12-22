@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SessionStatus: Equatable, Sendable {
+public enum SessionStatus: Codable, Equatable, Sendable {
     /// Todavía no se lanzó en esta ejecución de la app.
     case dormant
     /// Proceso corriendo, sin actividad del agente todavía.

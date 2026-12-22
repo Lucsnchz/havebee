@@ -15,6 +15,8 @@ public struct ClearPreserver: Sendable {
 
     private var carry: [UInt8] = []
     private var lastEnter: Date = .distantPast
+    /// Cuántas veces guardó la pantalla en el scroll.
+    public private(set) var kept = 0
 
     public init() {}
 
@@ -52,6 +54,7 @@ public struct ClearPreserver: Sendable {
             result += push
         }
         result += bytes[scrollbackRange.upperBound...]
+        kept += 1
         lastEnter = .distantPast // un solo /clear por Enter
         return protect(result)
     }

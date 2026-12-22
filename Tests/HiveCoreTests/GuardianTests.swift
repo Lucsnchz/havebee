@@ -40,7 +40,7 @@ private final class Client {
         case .opened(let session, let terminal):
             self.session = session
             self.terminal = terminal ?? -1
-        case .output(let bytes): output += bytes
+        case .prologue(let bytes), .output(let bytes): output += bytes
         case .resized(let size): sizes.append((output.count, size))
         case .live: liveAt = output.count
         case .ended(let ending): self.ending = ending
@@ -126,8 +126,11 @@ struct GuardianTests {
         let client = bench.run("pwd; echo \"$HOLA\"; stty size; tty >/dev/null && echo terminal; exit 7", environment: ["PATH=/usr/bin:/bin", "HOLA=qué tal"],
                                directory: "/usr/lib", size: TerminalSize(columns: 101, rows: 33), prologue: Array("antes\r\n".utf8))
         #expect(await client.eventually { $0.ending != nil })
-        #expect(client.text == "antes\r\n/usr/lib\r\nqué tal\r\n33 101\r\nterminal\r\n")
-        #expect(client.ending == GuardianEnding(code: 7) && client.lost == nil)
+        // Lo de antes ya lo puso Havebee: no se le repite.
+        #expect(client.text == "/usr/lib\r\nqué tal\r\n33 101\r\nterminal\r\n" && client.session?.start == 7)
+        let back = bench.attach(try #require(client.session?.id))
+        #expect(await back.eventually { $0.ending != nil } && back.text == "antes\r\n" + client.text && back.session?.start == 0)
+        #expect(client.ending == GuardianEnding(code: 7))
         #expect(client.sizes.first?.size == TerminalSize(columns: 101, rows: 33))
     }
 
@@ -234,6 +237,7 @@ struct GuardianTests {
         let back = bench.attach(id)
         #expect(await back.eventually { $0.liveAt != nil })
         #expect(back.output.count <= 80 << 10)
+        #expect((back.session?.start ?? 0) > 0)
         #expect(back.text.hasPrefix("\u{1B}[?2004hrenglón ") && back.text.hasSuffix("renglón 19999\r\nfin\r\n"))
         back.type("\n")
         #expect(await back.eventually { $0.ending != nil })
@@ -286,6 +290,22 @@ struct GuardianTests {
         #expect(await shell.eventually { !$0.output.isEmpty })
         shell.connection.finish(GuardianFinish(grace: 3))
         #expect(await shell.eventually(2.5) { $0.ending != nil })
+    }
+
+    @Test("Le llega que lo cierre aunque Havebee se vaya enseguida y el programa no pare de escribir")
+    func finishesWhileWriting() async throws {
+        let bench = try Bench()
+        for _ in 0..<20 {
+            let client = bench.run("trap '' HUP; while :; do echo sigo; done")
+            // A veces ya abrió y a veces todavía no.
+            if Bool.random() { #expect(await client.eventually { !$0.output.isEmpty }) }
+            client.connection.finish(GuardianFinish(grace: 0.2))
+            client.connection.flush()
+            client.connection.close()
+        }
+        let probe = Client()
+        #expect(await probe.eventually { _ in (try? bench.sessions.allSatisfy { $0.ending != nil }) == true })
+        #expect(try bench.sessions.count == 20)
     }
 
     @Test("Lo que un programa deja corriendo no demora saber que terminó")

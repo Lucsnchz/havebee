@@ -6,8 +6,9 @@ import Foundation
 /// (y la terminal ya abierta, para escribirle directo) y después manda lo que salió y lo que va saliendo.
 /// Un guardián viejo atiende a una Havebee nueva: lo que se agregue tiene que ser opcional.
 public enum GuardianMessage: UInt8, Sendable {
-    // De Havebee.
-    /// Lo que va primero en la terminal, antes de lo que escriba el programa. Se manda antes del pedido.
+    // De Havebee (y `prologue`, de los dos).
+    /// Lo que Havebee ya puso en la terminal, antes de lo que escriba el programa. Se manda antes del pedido, y vuelve
+    /// solo al reconectarse. Del guardián: cómo estaba la terminal donde empieza lo que manda, si ya no tiene el principio.
     case prologue = 1
     case request = 2
     case resize = 3
@@ -93,13 +94,16 @@ public struct GuardianSession: Codable, Equatable, Sendable {
     public var note: Data?
     /// nil mientras corre.
     public var ending: GuardianEnding?
+    /// Desde qué byte de todo lo que escribió se manda. Al volver, más que cero es que lo más viejo ya no está.
+    public var start: Int?
 
-    public init(id: UUID, pid: Int32, directory: String, note: Data? = nil, ending: GuardianEnding? = nil) {
+    public init(id: UUID, pid: Int32, directory: String, note: Data? = nil, ending: GuardianEnding? = nil, start: Int? = nil) {
         self.id = id
         self.pid = pid
         self.directory = directory
         self.note = note
         self.ending = ending
+        self.start = start
     }
 }
 

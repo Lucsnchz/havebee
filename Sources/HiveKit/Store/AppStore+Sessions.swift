@@ -225,28 +225,11 @@ extension AppStore {
         rt.longCommand = LongCommandRule()
         var plan = plan
         plan.environment["HIVE_LAUNCH_ID"] = rt.launchId.uuidString
-        let terminal = HiveTerminalView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
-        TerminalTheme.apply(to: terminal)
-        // El cursor toma el color del proyecto: así sabés en cuál estás de un vistazo.
-        terminal.caretColor = ctx.project.tint.nsColor
-        // En los agentes, /clear deja lo anterior en el scroll con una divisoria.
-        terminal.preservesScrollbackOnClear = ctx.session.kind.isAgent
+        let terminal = makeTerminal(for: ctx, runtime: rt)
+        rt.lastNote = nil
+        keep(terminal, id: rt.launchId, note: note(of: rt))
         terminal.capturesStartupOutput = ctx.session.kind == .codex
         terminal.restoreHistory(plan.restoredHistory, agent: ctx.session.kind)
-        let events = TerminalEvents(
-            onTitle: { [weak rt] title in rt?.title = title },
-            onSignal: { [weak self] terminal, signal in self?.handle(signal, from: terminal, session: id) },
-            onExit: { [weak self] terminal, code in self?.processExited(id, terminal: terminal, code: code) })
-        terminal.processDelegate = events
-        terminal.setProcessOutputHandler { [weak rt] in rt?.lastOutput = Date() }
-        terminal.onUserInput = { [weak self, weak rt] data in
-            guard let self, let rt, self.runtimes[id] === rt else { return }
-            self.userInput(id, data)
-        }
-        // Un agente en pantalla completa tiene su propia manera de copiar.
-        if !ctx.session.kind.isAgent {
-            terminal.onCapturedDrag = { [weak self, weak terminal] in terminal.map { self?.explainSelection(in: $0) } }
-        }
 
         var started = true
         if let binary = plan.binary {
@@ -280,8 +263,6 @@ extension AppStore {
         // El pedido ya salió: se sabe de qué trata sin esperar a que el agente avise.
         if started, plan.sendsPrompt, let prompt = ctx.session.start?.prompt { autoName(ctx.session, prompt: prompt) }
         saveNow()
-        rt.terminal = terminal
-        rt.events = events
         rt.hooksSeen = false
         // Al relanzarse, el agente vuelve a arrancar en la carpeta de su rama.
         rt.workingDirectory = nil
@@ -298,6 +279,34 @@ extension AppStore {
             if announces { showNotice(String(localized: "Retomando la tarea interrumpida")) }
         }
         return started ? .started : .missingAgent
+    }
+
+    /// La terminal de una sesión, con todo lo que se escucha de ella.
+    func makeTerminal(for ctx: (project: Project, branch: Branch, session: Session), runtime rt: SessionRuntime) -> HiveTerminalView {
+        let id = ctx.session.id
+        let terminal = HiveTerminalView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        TerminalTheme.apply(to: terminal)
+        // El cursor toma el color del proyecto: así sabés en cuál estás de un vistazo.
+        terminal.caretColor = ctx.project.tint.nsColor
+        // En los agentes, /clear deja lo anterior en el scroll con una divisoria.
+        terminal.preservesScrollbackOnClear = ctx.session.kind.isAgent
+        let events = TerminalEvents(
+            onTitle: { [weak rt] title in rt?.title = title },
+            onSignal: { [weak self] terminal, signal in self?.handle(signal, from: terminal, session: id) },
+            onExit: { [weak self] terminal, code in self?.processExited(id, terminal: terminal, code: code) })
+        terminal.processDelegate = events
+        terminal.setProcessOutputHandler { [weak rt] in rt?.lastOutput = Date() }
+        terminal.onUserInput = { [weak self, weak rt] data in
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            self.userInput(id, data)
+        }
+        // Un agente en pantalla completa tiene su propia manera de copiar.
+        if !ctx.session.kind.isAgent {
+            terminal.onCapturedDrag = { [weak self, weak terminal] in terminal.map { self?.explainSelection(in: $0) } }
+        }
+        rt.terminal = terminal
+        rt.events = events
+        return terminal
     }
 
     var currentPATH: String {

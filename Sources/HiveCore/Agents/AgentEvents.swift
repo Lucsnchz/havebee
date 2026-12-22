@@ -8,6 +8,8 @@ public struct HiveEvent: Equatable, Sendable {
     public let payload: JSONValue
     /// Identifica el proceso que avisó, para descartar hooks tardíos después de cambiar de IA.
     public let launchId: UUID?
+    /// Cuándo avisó, si se sabe.
+    public var date: Date?
 
     public init(sessionId: UUID, source: String, name: String, payload: JSONValue = .object([:]), launchId: UUID? = nil) {
         self.sessionId = sessionId
@@ -32,7 +34,7 @@ public struct HiveEvent: Equatable, Sendable {
 /// La herramienta que pidió permiso (PermissionRequest de Claude). Mientras el diálogo está abierto,
 /// otras herramientas que corren en paralelo pueden terminar: sus hooks no sacan a la sesión de
 /// «Necesita permiso».
-public struct PermissionRequestKey: Equatable, Sendable {
+public struct PermissionRequestKey: Codable, Equatable, Sendable {
     public let toolName: String
     public let input: JSONValue?
     /// El subagente que pidió permiso (`agent_id`); nil si lo pidió el agente principal.

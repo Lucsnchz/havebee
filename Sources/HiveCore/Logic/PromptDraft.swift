@@ -3,7 +3,7 @@ import Foundation
 /// Si a un agente le quedó un pedido a medio escribir, según lo que tecleaste desde el último envío. No sabe
 /// dónde está el cursor ni lo que completa el agente: ante la duda dice que sí, porque lo peor que pasa es
 /// esperar de más.
-public struct PromptDraft: Equatable, Sendable {
+public struct PromptDraft: Codable, Equatable, Sendable {
     /// Lo escrito, sin las letras: un espacio, un salto de línea o una «x» por carácter. Una «@» es el signo que
     /// abre el menú de archivos o de comandos de Codex.
     private var shape: [UInt8] = []
