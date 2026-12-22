@@ -120,6 +120,10 @@ struct HomeViewTests {
         await snapshot(w, width: 1848, name: "inicio-1920")
         await snapshot(w, width: 1200, name: "inicio-1200")
         await snapshot(w, width: 640, height: 1400, name: "inicio-angosto")
+        // Con proyectos y todo archivado, dice cómo empezar.
+        let quiet = try HomeWorld([HomeWorld.Entry(project: "tienda", session: "Claude 1", configure: { $0.archivedAt = Snapshot.now })])
+        #expect(quiet.groups.isEmpty)
+        await snapshot(quiet, width: 1848, height: 420, name: "inicio-sin-sesiones-1920")
     }
 
     @Test("Recién reabierta: las que quedaron a medias van primero, con «Retomar las 3», y dicen cuál no se puede")

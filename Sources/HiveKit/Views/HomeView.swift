@@ -269,7 +269,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Todavía no abriste ninguna sesión.")
                 .font(.headline)
-            Text("Elegí un proyecto o una rama en la barra lateral y abrí Claude, Codex, Gemini, Grok o una terminal.")
+            Text("Elegí un proyecto a la izquierda y abrí Claude, Codex, Gemini, Grok o una terminal.")
                 .foregroundStyle(.secondary)
             // Archivaste las que quedaban: igual lo tenés que poder ver o borrar.
             if store.homeReplies.hasManyText {
