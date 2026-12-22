@@ -202,6 +202,9 @@ struct StoreAccountTests {
         let other = try #require(first.devices.first { !$0.current })
         await first.remove(other)
         #expect(first.devices.count == 1)
+        // El kit de antes se anuló: el nuevo se muestra ahí mismo.
+        let kit = try #require(first.kit)
+        #expect(kit.code != kitCode && !first.kitSaved && !first.kitRevoked)
 
         await second.refresh()
         #expect(second.phase == .signedOut && second.notice != nil && secondSecrets.credentials == nil)

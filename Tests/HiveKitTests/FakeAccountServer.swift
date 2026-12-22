@@ -10,6 +10,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         let email: String
         var recoveryProofHash: String?
         var recoveryWrap: Data?
+        var kitRevoked = false
         var deletionDueAt: Date?
     }
 
@@ -162,7 +163,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
 
         switch (method, path) {
         case ("GET", "account"):
-            return (200, ["id": account.id.uuidString.lowercased(), "email": account.email, "has_key": account.recoveryWrap != nil,
+            return (200, ["id": account.id.uuidString.lowercased(), "email": account.email, "has_key": account.recoveryWrap != nil, "kit_revoked": account.kitRevoked,
                           "approved": me.approved, "usage_bytes": 0, "quota_bytes": 10_737_418_240,
                           "deletion_due_at": account.deletionDueAt.map(iso) as Any? ?? NSNull(), "created_at": iso(now)])
         case ("POST", "account/setup"):
@@ -180,6 +181,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
             guard let wrap = account.recoveryWrap else { return error(409, "no_key") }
             let proof = Vault.unhex(json["proof"] ?? "") ?? Data()
             guard Vault.hex(Data(SHA256.hash(data: proof))) == account.recoveryProofHash else { return error(403, "wrong_proof") }
+            guard !account.kitRevoked else { return error(403, "kit_revoked") }
             if !me.approved {
                 me.approved = true
                 me.approvedVia = "kit"
@@ -231,6 +233,7 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         case ("PUT", "account/recovery"):
             account.recoveryWrap = Data(base64Encoded: json["recovery_wrap"]!)
             account.recoveryProofHash = json["recovery_proof_hash"]
+            account.kitRevoked = false
             accounts[account.id] = account
             return (200, ["updated": true])
         case ("DELETE", "account/deletion"):
@@ -274,6 +277,10 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         }
         if method == "DELETE", parts.first == "devices", parts.count == 2, let id = UUID(uuidString: parts.last!) {
             guard let device = devices[id], device.accountId == account.id else { return error(404, "not_found") }
+            if device.approved {
+                account.kitRevoked = true
+                accounts[account.id] = account
+            }
             remove(device: device.id)
             return (204, [:])
         }

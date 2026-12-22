@@ -88,6 +88,25 @@ struct AccountFlowTests {
         #expect(try await AccountFlows.recover(api: second, accountId: secondLogin.accountId, code: code) == created.key)
     }
 
+    @Test("Una computadora que sacaste no vuelve con un kit que se hizo antes")
+    func removedDeviceKit() async throws {
+        let (first, firstLogin) = try await signIn()
+        let created = try await AccountFlows.createKey(api: first, accountId: firstLogin.accountId)
+        let (stolen, stolenLogin) = try await signIn()
+        _ = try await AccountFlows.recover(api: stolen, accountId: stolenLogin.accountId, code: created.recoveryCode)
+        let kit = try await AccountFlows.newRecoveryKit(api: stolen, accountId: stolenLogin.accountId, key: created.key)
+        try await first.removeDevice(stolenLogin.deviceId)
+        #expect(try await first.account().kitRevoked == true)
+
+        let (back, backLogin) = try await signIn()
+        await #expect(throws: AccountAPIError.server(status: 403, code: "kit_revoked")) {
+            try await AccountFlows.recover(api: back, accountId: backLogin.accountId, code: kit)
+        }
+        let mine = try await AccountFlows.newRecoveryKit(api: first, accountId: firstLogin.accountId, key: created.key)
+        #expect(try await first.account().kitRevoked == false)
+        #expect(try await AccountFlows.recover(api: back, accountId: backLogin.accountId, code: mine) == created.key)
+    }
+
     @Test("Los nombres de las computadoras viajan cifrados")
     func names() async throws {
         let (first, login) = try await signIn()

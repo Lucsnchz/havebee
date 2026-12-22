@@ -221,11 +221,12 @@ private struct AccountReadySections: View {
                         action: ("Cancelar el borrado", { Task { await account.cancelDeletion() } }))
             }
         }
-        if !account.kitSaved {
+        if !account.kitSaved || account.kitRevoked {
             Section {
-                Callout(icon: "key.fill", color: Theme.accent, title: "Todavía no guardaste tu kit de recuperación",
+                Callout(icon: "key.fill", color: Theme.accent,
+                        title: account.kitRevoked ? "Tu kit de recuperación ya no sirve: hace falta uno nuevo" : "Todavía no guardaste tu kit de recuperación",
                         text: "Sin el kit, si perdés tus computadoras perdés tus datos.",
-                        action: ("Crear el kit", { Task { await account.newKit() } }))
+                        action: ("Crear el kit", { Task { await account.newKit(); await account.refresh() } }))
             }
         }
         ForEach(account.invites) { invite in
@@ -288,7 +289,7 @@ private struct AccountReadySections: View {
                 if let removing { Task { await account.remove(removing) } }
             }
         } message: {
-            Text("Deja de sincronizar al instante. Lo que ya tiene en su disco queda ahí.")
+            Text("Deja de sincronizar al instante. Lo que ya tiene en su disco queda ahí. Tu kit de recuperación también se cambia: vas a tener que guardar uno nuevo.")
         }
         .confirmationDialog("¿Crear un kit nuevo?", isPresented: $replacingKit) {
             Button("Crear el kit nuevo") { Task { await account.newKit() } }

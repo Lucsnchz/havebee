@@ -76,6 +76,8 @@ public final class AccountModel {
 
     public var email: String? { credentials?.email ?? info?.email }
     public var kitSaved: Bool { credentials?.kitSaved ?? true }
+    /// Se anuló al sacar una computadora: hace falta uno nuevo.
+    public var kitRevoked: Bool { info?.kitRevoked == true }
     public var deviceName: String { devices.first(where: \.current)?.name ?? environment.deviceName() }
 
     // MARK: - Arrancar
@@ -352,7 +354,13 @@ public final class AccountModel {
 
     public func remove(_ device: Device) async {
         guard !device.current else { return }
-        await perform { try await self.api.removeDevice(device.id) }
+        var removed = false
+        await perform {
+            try await self.api.removeDevice(device.id)
+            removed = true
+        }
+        // El servidor anula el kit (la que sacaste pudo hacerse uno): se muestra el nuevo ahí mismo, para no quedar sin ninguno.
+        if removed, device.approved { await newKit() }
         await refresh()
     }
 
@@ -443,7 +451,7 @@ public final class AccountModel {
                 if let info = self.info {
                     self.info = AccountInfo(id: info.id, email: info.email, hasKey: info.hasKey, approved: info.approved,
                                             usageBytes: info.usageBytes, quotaBytes: info.quotaBytes, deletionDueAt: due,
-                                            createdAt: info.createdAt)
+                                            createdAt: info.createdAt, kitRevoked: info.kitRevoked)
                 }
             } else {
                 // Un servidor de antes de las 72 horas siempre.
