@@ -62,6 +62,8 @@ final class RailModel {
     /// Una vista del mismo tamaño que la lista, para llegar a su desplazamiento.
     @ObservationIgnored weak var anchor: NSView?
     @ObservationIgnored private(set) var rows: [Item: Row] = [:]
+    /// El riel entero, de arriba abajo.
+    @ObservationIgnored var bounds = CGRect.infinite
     /// Lo que se ve de la lista de proyectos.
     @ObservationIgnored private var viewport = CGRect.infinite
     @ObservationIgnored private var pointer: CGPoint?
@@ -199,12 +201,12 @@ final class RailModel {
     }
 
     /// Si un punto de la vista está sobre el riel.
-    func contains(_ point: CGPoint) -> Bool { (0...Self.width).contains(point.x) }
+    func contains(_ point: CGPoint) -> Bool { bounds.contains(point) }
 
     /// Pone el ícono a la altura del puntero, sin salirse de lo que se ve, y busca dónde caería.
     private func follow() {
         guard var next = drag, let home = next.places.first(where: { $0.slot == next.home }) else { return }
-        next.isOutside = !(-Self.margin...(Self.width + Self.margin)).contains(next.pointer.x)
+        next.isOutside = !bounds.insetBy(dx: -Self.margin, dy: 0).contains(next.pointer)
         if next.isOutside {
             (next.y, next.slot) = (home.y, next.home)
         } else {

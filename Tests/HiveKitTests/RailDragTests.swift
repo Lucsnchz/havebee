@@ -65,6 +65,17 @@ struct RailDragTests {
         #expect(b.daily.store.selection == .session(b.daily.id(DailyWorld.working)))
     }
 
+    @Test("Por arriba y por abajo de la ventana también es afuera", arguments: [("bevo", -10.0), ("bevo", 900.0), ("pagos", 900.0)])
+    func dropAboveOrBelow(name: String, y: Double) async throws {
+        let b = try await RailBench(DailyWorld()), state = b.daily.store.projects
+        try await b.press(b.point(name), moveTo: b.at(36, y), steps: 20)
+        #expect(b.rail.drag?.isOutside == true && b.rail.drag?.slot == b.rail.drag?.home)
+        try b.mouse(.leftMouseUp, b.at(36, y))
+        try await b.settle()
+        #expect(b.daily.store.projects == state && b.order == Self.start)
+        #expect(b.daily.store.selection == .session(b.daily.id(DailyWorld.working)))
+    }
+
     @Test("Escape cancela aunque sigas moviendo, no llega a la terminal, y la próxima vez vuelve a andar")
     func escape() async throws {
         let b = try await RailBench(DailyWorld())
@@ -186,19 +197,20 @@ struct RailDragTests {
         #expect(pinned(b) == "plagas")
     }
 
-    @Test("El orden no queda quieto si el arrastre termina con el puntero afuera, tampoco si se quitó el proyecto", arguments: [false, true])
-    func releasesOrder(removed: Bool) async throws {
-        let b = try await RailBench(DailyWorld())
+    @Test("El orden no queda quieto si el arrastre termina con el puntero afuera (al costado, abajo o arriba), tampoco si se quitó el proyecto",
+          arguments: [CGPoint(x: 400, y: 300), CGPoint(x: 36, y: 900), CGPoint(x: 36, y: -40)], [false, true])
+    func releasesOrder(at end: CGPoint, removed: Bool) async throws {
+        let b = try await RailBench(DailyWorld()), end = b.at(end.x, end.y)
         try await b.hover(b.point("bevo"))
         #expect(b.daily.store.heldOrdering != nil)
-        try await b.press(b.point("bevo"), moveTo: b.at(400, 300), steps: 20)
-        try await b.move(b.at(400, 300))
+        try await b.press(b.point("bevo"), moveTo: end, steps: 20)
+        try await b.move(end)
         #expect(b.rail.drag?.isOutside == true && b.daily.store.heldOrdering != nil)
         if removed {
             b.daily.store.projects.removeAll { $0.id == b.daily.id("bevo") }
             #expect(await waitUntil { b.rail.drag == nil })
         }
-        try b.mouse(.leftMouseUp, b.at(400, 300))
+        try b.mouse(.leftMouseUp, end)
         #expect(await waitUntil { b.daily.store.heldOrdering == nil })
     }
 

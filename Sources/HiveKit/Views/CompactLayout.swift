@@ -83,6 +83,7 @@ private struct ProjectRail: View {
             .padding(.vertical, 12)
         }
         .frame(width: RailModel.width)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(RailModel.space)) } action: { rail.bounds = $0 }
         .background(VisualEffectBackground(material: .sidebar))
         .overlay {
             if dropTargeted {
