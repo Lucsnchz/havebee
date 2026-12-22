@@ -1,0 +1,57 @@
+# Spec: Que los agentes sigan trabajando sin Havebee abierta
+
+Estado: **aprobado** (22/12/2026), para después del inglés (`ingles.md`). ⌘Q pregunta (H1). No hay nada programado. Es la idea 1 de `docs/MEJORAS.md`.
+
+## 1. Objetivo
+
+Hoy, cerrar o actualizar Havebee corta a todos los agentes, las terminales y los comandos. Al volver, los agentes retoman la conversación, pero lo que estaba corriendo se pierde.
+
+Con esto:
+- **actualizar o reiniciar Havebee no corta nada**;
+- **si Havebee se cierra por un error**, los agentes ni se enteran;
+- **podés cerrarla** y dejar algo largo trabajando.
+
+## 2. Cómo se usa
+
+- **Al actualizar:** «Reiniciar ahora» deja de tener costo. Se cierra, se abre y cada terminal está como la dejaste.
+- **Al cerrar con ⌘Q** y algo trabajando, pregunta: «Dejarlos trabajando» o «Cortar todo». Se puede recordar la respuesta.
+- **Con Havebee cerrada y algo corriendo**, queda un ícono en la barra de menú con cuántos trabajan y cuántos te esperan. Un clic abre Havebee; desde ahí también se corta todo.
+- **Sin nada corriendo no queda nada prendido.**
+
+**Lo que no cambia:** si apagás la Mac o cerrás tu sesión de macOS, se corta todo y después se retoma como hoy. Si la Mac se duerme, los agentes se pausan con ella.
+
+**A tener en cuenta:** un agente que sigue trabajando sigue gastando tu límite. Por eso el ícono y la pregunta.
+
+## 3. Por dentro
+
+- **El guardián** (`hive-host`), un programa chico adentro de Havebee.app, es el dueño de las terminales. Havebee se conecta a él, y si se va, él sigue.
+- **Un solo lector.** El guardián es el único que lee cada terminal. Guarda lo último que salió (unos 4 MB por sesión, solo en memoria) y se lo manda a Havebee. Al volver, la pantalla se rearma con eso.
+- **Havebee escribe directo.** El guardián le presta la terminal ya abierta, así que el teclado, el tamaño y «qué está corriendo» andan como hoy.
+- **Quién puede conectarse:** solo tu usuario, por un socket en una carpeta privada, y solo un programa firmado por Havebee. No escucha en la red.
+- **Versiones:** si Havebee se actualiza y el guardián viejo todavía tiene sesiones, las sigue atendiendo. Las nuevas van al guardián nuevo, y el viejo se apaga al quedar vacío.
+- **Avisos de los agentes:** hoy ya se escriben en archivos, así que lo que pasó con Havebee cerrada se lee al abrir.
+- **Ensayado el 22/12/2026** con un programa mínimo: la app se cortó de golpe, la terminal siguió 3 segundos sola y la app siguiente recibió las 60 líneas sin perder ninguna. También anduvieron escribir, cambiar el tamaño y saber cómo terminó.
+
+## 4. Decisiones
+
+| # | Decisión | Opciones |
+|---|---|---|
+| H1 | Qué hace ⌘Q con algo trabajando | **Pregunta, y se puede recordar (recomendado).** Siempre los deja. Siempre corta, como hoy |
+| H2 | Con Havebee cerrada | **Ícono en la barra de menú mientras haya algo corriendo (recomendado).** Nada a la vista |
+
+## 5. Etapas
+
+| Etapa | Qué | Se acepta si |
+|---|---|---|
+| 1 | **Los permisos de macOS**, que es la duda más grande: que el micrófono, las carpetas y el llavero sigan andando para un agente cuyo Havebee ya se cerró | Probado con la app firmada. Si macOS no lo permite, se frena acá y te lo cuento |
+| 2 | El guardián y la reconexión, con el ajuste apagado | Con cortes a propósito no se pierde ni se repite nada. Escribir y ver salida es igual de rápido que hoy |
+| 3 | Actualizar y reiniciar sin cortar | Claude, Codex, Grok, una Terminal y un comando siguen después de actualizar de verdad |
+| 4 | ⌘Q, el ícono y la pregunta | No queda ningún proceso suelto después de «Cortar todo» |
+| 5 | Prendido para todos | Una semana de uso tuyo sin problemas |
+
+## 6. Riesgos
+- **Toca el corazón de la app.** Cada sesión pasa por ahí, así que va detrás de un ajuste hasta la etapa 5 y se puede volver al modo de hoy.
+- **Procesos olvidados.** Un guardián que no se apaga gasta batería y límite. Tiene que quedar siempre a la vista y apagarse solo.
+
+## 7. Más adelante
+Es la base para usar Havebee desde el navegador (`control-desde-el-navegador.md`) sin depender de que la ventana esté abierta.
