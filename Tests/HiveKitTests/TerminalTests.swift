@@ -123,6 +123,28 @@ struct TerminalTests {
         #expect(!small.fullText().contains("línea 1\n"))
     }
 
+    @Test("La carpeta se sabe después de un cd aunque el shell no avise; si avisa, vale lo que dice")
+    func directoryWithoutReport() async {
+        let start = TempDir("hive-cwd"), other = TempDir("hive-cwd-otra")
+        other.write("notas.txt")
+        let view = makeTerminal()
+        let probe = TerminalProbe()
+        view.processDelegate = probe
+        // Un zsh sin configurar no manda OSC 7 fuera de Terminal.app.
+        TerminalProcessStarter().start(view, executable: "/bin/zsh", args: ["-f", "-i"],
+                                       environment: ["PATH=/usr/bin:/bin", "TERM=xterm-256color", "TERM_PROGRAM=Hive"], directory: start.path)
+        #expect(await waitUntil(timeout: realProcessTimeout) { view.workingDirectory.map(TempDir.realPath) == TempDir.realPath(start.path) })
+        view.sendInput(Array("cd '\(other.path)'\r".utf8)[...])
+        #expect(await waitUntil(timeout: realProcessTimeout) { view.workingDirectory.map(TempDir.realPath) == TempDir.realPath(other.path) })
+        #expect(view.reportedDirectory == nil)
+        #expect(TerminalLink.resolve("notas.txt", cwd: view.workingDirectory, home: "/") != nil)
+
+        view.receive(Array("\u{1B}]7;file://\(start.path)\u{07}".utf8)[...])
+        #expect(await waitUntil(timeout: realProcessTimeout) { view.workingDirectory == start.path })
+        view.hangUp(grace: 0.4)
+        #expect(await waitUntil(timeout: realProcessTimeout) { probe.exitCode != nil })
+    }
+
     @Test("Terminar el proceso avisa")
     func terminate() async {
         let view = makeTerminal()

@@ -48,8 +48,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Carpeta donde arrancó el proceso, y la que avisó el shell después con OSC 7.
     private(set) var startDirectory: String?
     private(set) var reportedDirectory: String?
-    /// Contra qué carpeta se resuelven los enlaces relativos.
-    var workingDirectory: String? { reportedDirectory ?? startDirectory }
+    /// Contra qué carpeta se resuelven los enlaces relativos. Si el shell no avisa (zsh sin configurar solo
+    /// lo hace en Terminal.app), se le pregunta a macOS en cuál está; terminado el proceso, donde arrancó.
+    var workingDirectory: String? { reportedDirectory ?? processDirectory ?? startDirectory }
+    private var processDirectory: String? { process.running ? ProcessDirectory.current(of: process.shellPid) : nil }
     /// Qué hacer con un enlace resuelto (⌘clic o «Abrir enlace»). Por defecto, abrirlo.
     var openLinkTarget: ((TerminalLink.Target) -> Void)?
 
