@@ -52,7 +52,7 @@ private struct MCPSectionContent: View {
                 MCPInvalidFileNotice(error: loadError)
             } else if data != nil && servers.isEmpty {
                 Text("Este proyecto no tiene MCP. Se guardan en .mcp.json del repo: Claude los lee directo y Havebee se los pasa a Codex y Gemini.")
-                    .font(.callout)
+                    .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -162,13 +162,13 @@ private struct MCPInvalidFileNotice: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.title3)
+                .font(HiveIcon.button)
                 .foregroundStyle(Theme.danger)
             VStack(alignment: .leading, spacing: 2) {
                 Text(".mcp.json tiene un error de sintaxis")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(HiveFont.heading)
                 Text("Corregilo y Havebee lo vuelve a leer. Mientras tanto no se agregan ni se quitan MCP desde acá, así no se pierde ninguno.")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -198,15 +198,15 @@ private struct MCPRow: View {
                 .frame(width: 28, height: 28)
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(server.name).font(.system(size: 13, weight: .medium))
+                Text(server.name).font(HiveFont.name)
                 Text(server.summary)
-                    .font(.caption.monospaced())
+                    .font(HiveFont.monoMeta)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let brokenPath {
                     Label("La ruta no existe en esta Mac: \(brokenPath)", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                        .font(HiveFont.meta)
                         .foregroundStyle(Theme.danger)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -239,7 +239,7 @@ private struct MCPSuggestionChip: View {
     var body: some View {
         Button(action: add) {
             Label(item.name, systemImage: "plus")
-                .font(.caption)
+                .font(HiveFont.meta)
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
@@ -309,10 +309,10 @@ private struct MCPDisclosureStyle: DisclosureGroupStyle {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(HiveIcon.mark)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                     configuration.label
-                        .font(.caption.weight(.semibold))
+                        .font(HiveFont.meta.weight(.semibold))
                 }
                 .foregroundStyle(.secondary)
                 .contentShape(Rectangle())
@@ -338,17 +338,17 @@ private struct GlobalMCPs: View {
                 if let groups {
                     if groups.isEmpty {
                         Text("No hay MCP globales configurados.")
-                            .font(.caption)
+                            .font(HiveFont.meta)
                             .foregroundStyle(Theme.secondaryText)
                     } else {
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(group.title).font(.caption.weight(.semibold))
+                                Text(group.title).font(HiveFont.meta.weight(.semibold))
                                 ForEach(group.servers, id: \.name) { server in
                                     HStack(spacing: 6) {
-                                        Text(server.name).font(.caption)
+                                        Text(server.name).font(HiveFont.meta)
                                         Text(server.summary)
-                                            .font(.caption.monospaced())
+                                            .font(HiveFont.monoMeta)
                                             .foregroundStyle(Theme.secondaryText)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
@@ -360,7 +360,7 @@ private struct GlobalMCPs: View {
                             .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         Text("Se configuran con cada agente (por ejemplo `claude mcp add` o `codex mcp add`). Havebee solo los muestra.")
-                            .font(.caption)
+                            .font(HiveFont.meta)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 } else {
@@ -399,11 +399,9 @@ struct MCPEditorSheet: View {
     @State private var existingNames: [String] = []
     @State private var loadError: MCPConfigError?
 
-    private let monospaced = Font.system(size: 12.5, design: .monospaced)
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(target.serverName == nil ? "Nuevo MCP" : "Editar MCP").font(.headline)
+            Text(target.serverName == nil ? "Nuevo MCP" : "Editar MCP").font(HiveFont.title)
             Form {
                 TextField("Nombre", text: $form.name, prompt: Text("laravel-boost"))
                 LabeledContent("Tipo") {
@@ -415,7 +413,7 @@ struct MCPEditorSheet: View {
                     LabeledContent("Comando") {
                         TextField("Comando", text: $form.commandLine, prompt: Text("php artisan boost:mcp"))
                             .labelsHidden()
-                            .font(monospaced)
+                            .font(HiveFont.mono)
                     }
                     LabeledContent("Entorno") {
                         environmentEditor
@@ -424,12 +422,12 @@ struct MCPEditorSheet: View {
             }
             if let message = problem {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("Se guarda en .mcp.json del repo. Claude lo lee directo; Havebee se lo pasa a Codex y Gemini al abrir cada sesión.")
-                .font(.caption)
+                .font(HiveFont.meta)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -461,7 +459,7 @@ struct MCPEditorSheet: View {
             MCPPlainTextEditor(text: $form.environment)
             if form.environment.isEmpty {
                 Text("CLAVE=valor, una por línea")
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(HiveFont.mono)
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
@@ -514,7 +512,7 @@ struct MCPEditorSheet: View {
 /// SwiftUI no deja apagarlo: por eso va un NSTextView propio, en monoespaciada y sin fondo.
 struct MCPPlainTextEditor: NSViewRepresentable {
     @Binding var text: String
-    var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    var font = NSFont.monospacedSystemFont(ofSize: HiveFont.Size.secondary, weight: .regular)
     /// Lo que lee VoiceOver.
     var label: String?
     /// Toma el teclado al aparecer.
@@ -599,7 +597,7 @@ private struct MCPTypePicker: View {
             remote = value
         } label: {
             Label(title, systemImage: symbol)
-                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Color.primary : Color.secondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)

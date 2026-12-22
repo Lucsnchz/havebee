@@ -105,7 +105,7 @@ struct LaravelKitSection: View {
             }
             .frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(HiveFont.body.weight(.medium))
+                Text(item.title).font(HiveFont.name)
                 Text(item.detail)
                     .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)

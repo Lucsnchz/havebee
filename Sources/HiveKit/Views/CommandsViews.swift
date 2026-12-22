@@ -63,9 +63,9 @@ private struct DockChip: View {
                 Text(title)
                     .lineLimit(1)
                 Image(systemName: store.dockExpanded ? "chevron.down" : "chevron.up")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(HiveIcon.mark)
             }
-            .font(.system(size: 12, weight: .semibold))
+            .font(HiveFont.secondary.weight(.semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .hiveFloating()
@@ -101,7 +101,7 @@ struct CommandRunPanel: View {
                 } else {
                     CommandRunDot(run: run)
                     Text(run.name)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(HiveFont.heading)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -170,12 +170,12 @@ struct CommandRunPanel: View {
     private var footer: some View {
         HStack(spacing: 6) {
             if let project = store.project(run.projectId) {
-                ProjectTile(project: project, size: 14)
+                ProjectTile(project: project, size: 16)
                 Text(project.isScratch ? project.name : "\(project.name) › \(run.branchName)")
                     .lineLimit(1)
             }
             Text(run.command)
-                .font(.caption.monospaced())
+                .font(HiveFont.monoMeta)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -183,7 +183,7 @@ struct CommandRunPanel: View {
             Text(CommandRunDot.label(run))
                 .foregroundStyle(CommandRunDot.color(run))
         }
-        .font(.caption)
+        .font(HiveFont.meta)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
     }
@@ -227,7 +227,7 @@ private struct RunTab: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
             .foregroundStyle(selected ? .primary : .secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -272,7 +272,7 @@ struct CommandsSection: View {
                     }
                     if !suggestions.isEmpty {
                         Text("Sugeridos:")
-                            .font(.caption)
+                            .font(HiveFont.meta)
                             .foregroundStyle(.secondary)
                             .padding(.leading, showsAddButton ? 6 : 0)
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -282,7 +282,7 @@ struct CommandsSection: View {
                                         store.saveCommand(projectId: project.id, commandId: nil, name: suggestion.name, command: suggestion.command)
                                     } label: {
                                         Text(suggestion.command)
-                                            .font(.caption.monospaced())
+                                            .font(HiveFont.monoMeta)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 4)
                                             .background(Color.primary.opacity(0.06), in: Capsule())
@@ -334,7 +334,7 @@ private struct CommandRow: View {
                 if let running { store.stopRun(running.id) } else { store.run(command.id, projectId: project.id, branchId: target?.id) }
             } label: {
                 Image(systemName: running == nil ? "play.fill" : "stop.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(HiveFont.meta.weight(.bold))
                     .foregroundStyle(running == nil ? Theme.running : Theme.danger)
                     .frame(width: 28, height: 28)
                     .background((running == nil ? Theme.running : Theme.danger).opacity(0.14), in: Circle())
@@ -344,9 +344,9 @@ private struct CommandRow: View {
             .accessibilityLabel(running == nil ? "Ejecutar \(command.name)" : "Detener \(command.name)")
             VStack(alignment: .leading, spacing: 2) {
                 Text(command.name)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(HiveFont.name)
                 Text(command.command)
-                    .font(.caption.monospaced())
+                    .font(HiveFont.monoMeta)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -358,11 +358,11 @@ private struct CommandRow: View {
             }
             if let running {
                 Text("corriendo en \(running.branchName)")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.running)
             } else if let target {
                 Text("en \(target.name)")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -388,17 +388,17 @@ struct CommandEditorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(target.commandId == nil ? "Nuevo comando" : "Editar comando")
-                .font(.headline)
+                .font(HiveFont.title)
             Form {
                 TextField("Nombre", text: $name, prompt: Text("Servidor de desarrollo"))
                 LabeledContent("Comando") {
                     TextField("Comando", text: $command, prompt: Text("npm run dev"))
                         .labelsHidden()
-                        .font(.body.monospaced())
+                        .font(HiveFont.mono)
                 }
             }
             Text("Corre en la carpeta de la rama, con tu shell (carga tu .zshrc, nvm, etc.).")
-                .font(.caption)
+                .font(HiveFont.meta)
                 .foregroundStyle(.secondary)
             HStack {
                 if let commandId = target.commandId {

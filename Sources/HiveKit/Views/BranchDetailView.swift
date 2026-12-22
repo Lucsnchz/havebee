@@ -207,7 +207,7 @@ private struct ScratchHeader: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: "terminal.fill")
-                .font(.system(size: 20, weight: .semibold))
+                .font(HiveIcon.header.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 46, height: 46)
                 .background(TintColor.gray.color.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -233,7 +233,7 @@ private struct BranchHeader: View {
         let tint = (branch.color ?? project.tint).color
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 20, weight: .semibold))
+                .font(HiveIcon.header.weight(.semibold))
                 .foregroundStyle(tint)
                 .frame(width: 46, height: 46)
                 .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

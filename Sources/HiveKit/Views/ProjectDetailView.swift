@@ -359,7 +359,7 @@ struct NewBranchCard: View {
     var body: some View {
         Button(action: action) {
             Label("Nueva rama", systemImage: "plus")
-                .font(HiveFont.body.weight(.medium))
+                .font(HiveFont.name)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: branchCardHeight)
                 .hiveCard(interactive: true, dashed: true)

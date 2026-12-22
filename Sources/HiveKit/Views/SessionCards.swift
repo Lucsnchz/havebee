@@ -182,7 +182,7 @@ struct NewSessionCard: View {
                 AgentLogo(kind: kind, size: 26)
                     .opacity(installed ? 1 : 0.5)
                 Text(kind.label)
-                    .font(HiveFont.body.weight(.medium))
+                    .font(HiveFont.name)
                     .lineLimit(1)
                     .opacity(installed ? 1 : 0.5)
                 // Abajo y no en una esquina: con la ventana angosta, la esquina tapaba el logo.
@@ -220,7 +220,7 @@ struct NewSessionPill: View {
             HStack(spacing: 5) {
                 AgentLogo(kind: kind, size: 14)
                 Text(kind.defaultName)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(HiveFont.secondary.weight(.medium))
                     .lineLimit(1)
             }
             .opacity(installed ? 1 : 0.5)
@@ -271,7 +271,7 @@ struct ArchivedSessions: View {
         HStack(spacing: 10) {
             AgentLogo(kind: session.kind, size: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.name).font(HiveFont.body.weight(.medium))
+                Text(session.name).font(HiveFont.name)
                 Text(session.recoveredDraft.map { "Borrador sin enviar: \($0)" } ?? session.lastMessage ?? "Sin respuestas guardadas.")
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
