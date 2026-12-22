@@ -1,0 +1,2 @@
+# Textos del código que no se traducen: no se muestran, o son el formato de otro programa.
+# Debajo de cada archivo, uno por línea.
