@@ -210,4 +210,27 @@ struct UsageReaderTests {
             #expect(limit(minutes).longLabel == long, "\(String(describing: minutes))")
         }
     }
+
+    @Test("Los límites de la cuenta salen de todas sus sesiones: la ventana más nueva, con el uso más alto que se vio")
+    func accountLimits() throws {
+        let now = Date.reference
+        /// Una sesión que informó hace `ago` minutos: porcentaje usado y horas hasta que se reinicia.
+        func session(ago: Double, fiveHours: (Double, Double)? = nil, week: (Double, Double)? = nil) -> UsageSnapshot {
+            let limits = [(300, fiveHours), (10080, week)].compactMap { minutes, limit in
+                limit.map { UsageLimit(windowMinutes: minutes, usedPercent: $0.0, resetsAt: now.addingTimeInterval($0.1 * 3600)) }
+            }
+            return UsageSnapshot(agent: .claude, contextPercent: 40, limits: limits, updatedAt: now.addingTimeInterval(-ago * 60))
+        }
+        func account(_ readings: UsageSnapshot...) -> [Double]? {
+            UsageSnapshot.account(readings, now: now)?.limits.map(\.usedPercent)
+        }
+        #expect(account() == nil)
+        // La que informó último repite un dato viejo de la misma ventana (con unos segundos de diferencia).
+        #expect(account(session(ago: 1, fiveHours: (88, 2), week: (30, 90)), session(ago: 5, fiveHours: (100, 2.001), week: (31, 90))) == [100, 31])
+        // Lo que informó una sesión antes de que se reiniciara ya no cuenta, tampoco si escribió después.
+        #expect(account(session(ago: 1, fiveHours: (97, -1), week: (30, 90)), session(ago: 5, fiveHours: (12, 4))) == [12, 30])
+        // Otra ventana (o la de otra cuenta): vale la última que se informó.
+        #expect(account(session(ago: 1, fiveHours: (3, 5)), session(ago: 60, fiveHours: (100, 0.1))) == [3])
+        #expect(account(session(ago: 60)) == [])
+    }
 }

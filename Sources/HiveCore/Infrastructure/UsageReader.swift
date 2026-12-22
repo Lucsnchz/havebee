@@ -61,6 +61,22 @@ public struct UsageSnapshot: Equatable, Sendable {
     public func activeLimits(now: Date) -> [UsageLimit] {
         limits.filter { ($0.resetsAt ?? .distantFuture) > now }
     }
+
+    /// Los límites de la cuenta, según lo que informó cada una de sus sesiones. Una quieta sigue informando
+    /// lo que vio en su última respuesta: de cada límite vale la ventana más nueva y, entre las que hablan
+    /// de esa misma, el porcentaje más alto (hasta que se reinicia, el uso solo sube).
+    public static func account(_ readings: [UsageSnapshot], now: Date) -> UsageSnapshot? {
+        guard let newest = readings.max(by: { $0.updatedAt < $1.updatedAt }) else { return nil }
+        let reported = readings.sorted { $0.updatedAt < $1.updatedAt }.flatMap { $0.activeLimits(now: now) }
+        let limits = Dictionary(grouping: reported, by: \.windowMinutes).values.compactMap { same -> UsageLimit? in
+            guard let last = same.last, let resetsAt = last.resetsAt else { return same.last }
+            // La hora puede venir con unos segundos de diferencia.
+            return same.filter { $0.resetsAt.map { abs($0.timeIntervalSince(resetsAt)) < 300 } ?? false }
+                .max { $0.usedPercent < $1.usedPercent }
+        }
+        return UsageSnapshot(agent: newest.agent, contextPercent: nil,
+                             limits: limits.sorted { ($0.windowMinutes ?? 0) < ($1.windowMinutes ?? 0) }, updatedAt: newest.updatedAt)
+    }
 }
 
 /// Lee el uso de contexto y los límites de Claude (lo que su statusLine le pasa a Hive) y de Codex

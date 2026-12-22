@@ -120,6 +120,23 @@ struct StoreUsagePauseTests {
         #expect(w.world.notifier.posts.isEmpty)
     }
 
+    @Test("La hora vale aunque la haya informado otra sesión de Claude: el límite es de la cuenta", arguments: [false, true])
+    func reportedByAnotherSession(rewritten: Bool) throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        let (other, _) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (88, 2), week: (30, 100))
+        try w.reportUsage(other, fiveHours: (100, 2), week: (31, 100))
+        // Claude puede volver a escribir lo mismo de antes sin haber preguntado de nuevo.
+        if rewritten { try w.reportUsage(session, fiveHours: (88, 2), week: (30, 100)) }
+        let text = w.releaseText(hours: 2, alone: true)
+        w.hitLimit(session)
+        #expect(rt.notice == text)
+        w.wait(seconds: 60)
+        #expect(rt.status == .paused && w.world.notifier.posts.isEmpty)
+    }
+
     @Test("Sin datos, avisa una vez; si la estás mirando, no hace falta")
     func unknownRelease() throws {
         let w = AgentNoticeWorld()

@@ -11,7 +11,7 @@ extension AppStore {
     func pause(_ rt: SessionRuntime) {
         let now = environment.now()
         let directory = sessionContext(rt.sessionId).map { $0.project.directory(for: $0.branch) }
-        let pause = UsagePause(since: now, usage: usageReading(rt.sessionId),
+        let pause = UsagePause(since: now, usage: claudeUsage(now: now),
                                autoContinues: environment.agents.claudeContinuesAfterLimit(directory: directory ?? ""))
         setStatus(rt, .paused, notify: pause.text(now: now, calendar: environment.calendar))
         rt.pause = pause
@@ -25,7 +25,7 @@ extension AppStore {
         guard var pause = rt.pause else { return }
         rt.pauseTicks += 1
         if rt.pauseTicks.isMultiple(of: Self.pauseRefresh) {
-            pause.update(usageReading(rt.sessionId))
+            pause.update(claudeUsage(now: now))
             showPause(pause, of: rt, now: now)
         }
         // Se liberó y Claude no siguió: con la espera apagada no va a seguir nunca, y si iba a seguir
@@ -73,7 +73,11 @@ extension AppStore {
         rt.statusNotice = text
     }
 
-    private func usageReading(_ id: UUID) -> UsageSnapshot? {
-        UsageReader.claude(usageFile: environment.paths.usageDir.appendingPathComponent("\(id.uuidString).json"))
+    /// El límite es de la cuenta: lo puede haber informado otra sesión de Claude después que esta.
+    private func claudeUsage(now: Date) -> UsageSnapshot? {
+        let readings = projects.flatMap(\.allSessions).filter { $0.kind == .claude }.compactMap {
+            UsageReader.claude(usageFile: environment.paths.usageDir.appendingPathComponent("\($0.id.uuidString).json"))
+        }
+        return UsageSnapshot.account(readings, now: now)
     }
 }
