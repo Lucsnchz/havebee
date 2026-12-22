@@ -260,13 +260,17 @@ public struct GitCLI: GitClient {
             let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
             return BranchMove(commit: parts[0], note: parts.count == 2 ? parts[1] : "")
         }
-        switch BranchWork.of(branch, moves: moves, isIncluded: { run(["merge-base", "--is-ancestor", $0, tip], in: dir).ok }) {
+        lazy var hosts = remotes(dir)
+        switch BranchWork.of(branch, moves: moves, remotes: hosts, isIncluded: { run(["merge-base", "--is-ancestor", $0, tip], in: dir).ok }) {
         case .own: return true
         case .none: return false
         case .unknown:
             // Si entró con un merge, no es uno de los commits por los que pasó la principal: lo que trae es suyo.
-            let line = run(["rev-list", "--first-parent", base, "--not", tip + "^@"], in: dir)
-            return line.ok && !lines(line).contains(tip)
+            let history = run(["log", "--ancestry-path", "--format=%H%x1f%P%x1f%s", tip + ".." + base, "--"], in: dir)
+            let prefix = (["refs/heads/"] + hosts.map { "refs/remotes/\($0)/" }).first { base.hasPrefix($0) } ?? ""
+            let main = String(base.dropFirst(prefix.count))
+            return history.ok && HistoryStep.cameWithMerge(tip, steps: lines(history).compactMap(HistoryStep.init),
+                                                           mainNames: Set([main] + hosts.map { "\($0)/\(main)" }))
         }
     }
 

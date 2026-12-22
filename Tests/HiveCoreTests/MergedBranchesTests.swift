@@ -134,6 +134,41 @@ struct MergedBranchesTests {
         #expect(try #require(r.read(["ajena"])).marks == ["ajena": .merged])
     }
 
+    @Test("Una rama local salida de otra que termina igual no es la copia de una del remoto")
+    func sameEnding() throws {
+        let r = MergeRepo()
+        r.branch("feature/checkout")
+        r.sh("git branch checkout feature/checkout")
+        r.mergeRemotely("feature/checkout")
+        r.sh("git fetch -q")
+        #expect(try #require(r.read(["checkout", "feature/checkout"])).marks == ["feature/checkout": .merged])
+    }
+
+    @Test("La copia de una rama sin commits propios no se marca porque main se haya juntado consigo misma en un pull",
+          arguments: ["git pull -q --no-rebase", "git fetch -q && git merge -q origin/main"])
+    func mainMergedWithItself(update: String) throws {
+        let r = MergeRepo()
+        r.sh("""
+        git commit -q --allow-empty -m suyo && git push -q 2>&1 && git push -q origin main:vacia 2>&1 \
+        && git switch -q -c hecha && git commit -q --allow-empty -m hecha && git push -q origin hecha 2>&1 \
+        && git switch -q main && git merge -q --no-ff hecha && git push -q 2>&1
+        """, in: r.lab)
+        // Vos tenías un commit sin publicar: tu pull deja lo de ellos como segundo padre del merge. Y otra vez.
+        for file in ["a", "b"] {
+            r.repo.write(file, file)
+            r.repo.commit("mío \(file)")
+            r.sh(update)
+            r.sh("git push -q 2>&1")
+            r.sh("git pull -q --ff-only && git commit -q --allow-empty -m 'otro \(file)' && git push -q 2>&1", in: r.lab)
+        }
+        r.repo.write("c", "c")
+        r.repo.commit("mío c")
+        r.sh(update)
+        r.sh("git push -q 2>&1")
+        r.sh("git switch -q vacia && git switch -q hecha && git switch -q main")
+        #expect(try #require(r.read(["vacia", "hecha"])).marks == ["hecha": .merged])
+    }
+
     @Test("Mergeada solo en tu main: lo dice, y al publicar pasa a estar en main")
     func mergedLocally() throws {
         let r = MergeRepo()
@@ -281,7 +316,8 @@ struct MergedBranchesTests {
 @Suite("El trabajo de una rama, según su registro")
 struct BranchWorkTests {
     func work(_ notes: [String], branch: String = "pagos", included: Bool = true) -> BranchWork {
-        BranchWork.of(branch, moves: notes.enumerated().map { BranchMove(commit: "c\($0.offset)", note: $0.element) }, isIncluded: { _ in included })
+        BranchWork.of(branch, moves: notes.enumerated().map { BranchMove(commit: "c\($0.offset)", note: $0.element) }, remotes: ["origin", "mi/copia"],
+                      isIncluded: { _ in included })
     }
 
     @Test("Commits, cherry-picks y reverts son trabajo; adelantarse a otra rama no")
@@ -314,6 +350,10 @@ struct BranchWorkTests {
     func unknown() {
         #expect(work(["branch: Created from origin/pagos"]) == .unknown)
         #expect(work(["branch: Created from refs/remotes/origin/pagos"]) == .unknown)
+        #expect(work(["branch: Created from mi/copia/pagos"]) == .unknown)
+        // Otra rama de acá con un nombre que termina igual.
+        #expect(work(["branch: Created from feature/pagos"]) == .none)
+        #expect(work(["branch: Created from refs/heads/origin/pagos"]) == .none)
         #expect(work(["merge main: Fast-forward"]) == .unknown)
         #expect(work([]) == .unknown)
     }
