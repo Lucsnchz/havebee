@@ -317,6 +317,7 @@ struct MergedBranchesTests {
         let r = MergeRepo()
         r.branch("pagos", files: ["a.txt", "b.txt"])
         r.branch("envios")
+        r.branch("stock")
         r.branch("local", push: false)
         r.mergeRemotely("pagos", "--squash")
         r.sh("git fetch -q --prune")
@@ -327,6 +328,8 @@ struct MergedBranchesTests {
             return WorktreeRemovalReview.inspect(branch: name, path: path, repo: r.repo.path, git: r.repo.git).mergeSummary
         }
         #expect(summary("pagos") == "2 commits no figuran en main. Puede que el MR los haya juntado en uno (squash) o que falte integrarlos: "
+            + "fijate antes de borrar la rama.")
+        #expect(summary("stock") == "1 commit no figura en main. Puede que el MR lo haya integrado como otro commit (squash) o que falte integrarlo: "
             + "fijate antes de borrar la rama.")
         // Lo que no publicaste no puede estar en ningún MR.
         #expect(summary("envios", extraCommit: true) == "2 commits sin integrar en main. Si borrás la rama podés perder ese trabajo.")

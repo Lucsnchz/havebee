@@ -50,8 +50,10 @@ public struct WorktreeRemovalReview: Equatable, Sendable {
                     + "pero la rama remota ya no existe. Pasa cuando el MR junta los commits en uno (squash). Fijate antes de borrar la rama."
             }
             if unmergedCount > 0, published {
-                return "\(unmergedCount == 1 ? "1 commit no figura" : "\(unmergedCount) commits no figuran") en \(baseLabel). "
-                    + "Puede que el MR los haya juntado en uno (squash) o que falte integrarlos: fijate antes de borrar la rama."
+                return (unmergedCount == 1
+                    ? "1 commit no figura en \(baseLabel). Puede que el MR lo haya integrado como otro commit (squash) o que falte integrarlo"
+                    : "\(unmergedCount) commits no figuran en \(baseLabel). Puede que el MR los haya juntado en uno (squash) o que falte integrarlos")
+                    + ": fijate antes de borrar la rama."
             }
             return unmergedCount == 0 ? "Todos los commits están integrados en \(baseLabel)."
                 : "\(unmergedCount) \(unmergedCount == 1 ? "commit sin integrar" : "commits sin integrar") en \(baseLabel). Si borrás la rama podés perder ese trabajo."
