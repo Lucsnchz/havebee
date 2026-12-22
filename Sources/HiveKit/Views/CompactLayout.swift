@@ -79,6 +79,7 @@ private struct ProjectRail: View {
                          shortcut: HiveCommands.Shortcut.project(index))
                     .padding(.top, 10)
             }
+            UpdateReadyButton(compact: true, insets: EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
             // Los límites de las cuentas y el acceso al panel de IAs.
             UsageSummary(compact: true, insets: EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
             Button {

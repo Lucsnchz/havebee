@@ -49,7 +49,13 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Necesario cuando se corre el binario suelto (swift run) en lugar del .app.
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // Si se reinició sola para actualizarse mientras usabas otra app, el teclado queda ahí.
+        if let app = QuietRelaunch.takeApp() {
+            NSApp.yieldActivation(to: app)
+            app.activate(from: .current)
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         MainActor.assumeIsolated {
             let store = AppStore.shared
             store.start()
@@ -60,7 +66,10 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                let handled = MainActor.assumeIsolated { HiveCommands.handleKeyDown(event) }
+                let handled = MainActor.assumeIsolated {
+                    AppUpdates.shared.lastKeyDown = Date()
+                    return HiveCommands.handleKeyDown(event)
+                }
                 return handled ? nil : event
             }
         }
@@ -79,7 +88,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
-            Self.terminateReply(store: AppStore.shared) { message in
+            let restart = AppUpdates.shared.pendingRestart()
+            let reply = Self.terminateReply(store: AppStore.shared, restart: restart) { message in
                 let alert = NSAlert()
                 alert.messageText = message
                 alert.informativeText = "Si salís se cortan. Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."
@@ -87,17 +97,26 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
                 alert.addButton(withTitle: "Cancelar")
                 return alert.runModal() == .alertFirstButtonReturn
             }
+            if reply == .terminateCancel {
+                AppUpdates.shared.restartCancelled()
+            } else if restart == .whenCalm, !NSApp.isActive {
+                QuietRelaunch.remember(NSWorkspace.shared.frontmostApplication)
+            }
+            return reply
         }
     }
 
     /// Si hay sesiones trabajando o comandos corriendo, pregunta con `confirm` antes de salir.
-    /// Si cancelás, no se corta nada.
+    /// Si cancelás, no se corta nada. `restart`: el reinicio para actualizar que pidió la salida, si fue uno.
     @MainActor
-    static func terminateReply(store: AppStore, confirm: (String) -> Bool) -> NSApplication.TerminateReply {
-        if let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
-                                             permission: store.permissionCount, paused: store.pausedCount,
-                                             processes: store.busyTerminalsCount),
-           !confirm(message) {
+    static func terminateReply(store: AppStore, restart: UpdateRestart? = nil, confirm: (String) -> Bool) -> NSApplication.TerminateReply {
+        if restart == .whenCalm {
+            guard !store.isBusyForRestart else { return .terminateCancel }
+        } else if restart != .now,
+                  let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
+                                                    permission: store.permissionCount, paused: store.pausedCount,
+                                                     processes: store.busyTerminalsCount),
+                  !confirm(message) {
             return .terminateCancel
         }
         store.shutdown()
@@ -140,6 +159,26 @@ private final class WindowChromeView: NSView {
 
     private func hideTitleIfCompact(_ window: NSWindow) {
         if compact && window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+    }
+}
+
+/// Qué app estabas usando cuando Havebee se reinició sola: al volver no te saca el teclado.
+enum QuietRelaunch {
+    private static let key = "quietRelaunch"
+    /// Más viejo que esto, la app se abrió por otra cosa.
+    static let window: TimeInterval = 300
+
+    static func remember(_ app: NSRunningApplication?, now: Date = Date(), defaults: UserDefaults = .standard) {
+        guard let app else { return }
+        defaults.set(["pid": Double(app.processIdentifier), "at": now.timeIntervalSince1970], forKey: key)
+    }
+
+    /// Se usa una sola vez.
+    static func takeApp(now: Date = Date(), defaults: UserDefaults = .standard) -> NSRunningApplication? {
+        guard let saved = defaults.dictionary(forKey: key) as? [String: Double] else { return nil }
+        defaults.removeObject(forKey: key)
+        guard let pid = saved["pid"], let at = saved["at"], now.timeIntervalSince1970 - at < window else { return nil }
+        return NSRunningApplication(processIdentifier: pid_t(pid))
     }
 }
 

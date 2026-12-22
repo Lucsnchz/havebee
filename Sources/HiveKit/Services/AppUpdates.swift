@@ -1,4 +1,5 @@
 import Foundation
+import HiveCore
 import Observation
 
 /// Lo que la app sabe hacer para actualizarse. La implementa el ejecutable con Sparkle; HiveKit (y
@@ -13,6 +14,19 @@ public protocol AppUpdating: AnyObject {
     func checkForUpdates()
     /// Avisa cada vez que cambia `canCheckForUpdates`.
     func observeCanCheck(_ change: @escaping @MainActor (Bool) -> Void)
+    /// Avisa cuando una versión ya está bajada y solo falta cerrar la app (nil si esa instalación se cayó).
+    /// Mientras espera, no se puede buscar otra.
+    func observeReady(_ change: @escaping @MainActor (_ version: String?) -> Void)
+    /// Cierra la app, instala la versión lista y la vuelve a abrir. La salida se puede cancelar: queda lista igual.
+    func installAndRelaunch()
+}
+
+/// Un reinicio para actualizar que ya se pidió.
+public enum UpdateRestart: Equatable, Sendable {
+    /// Lo pediste viendo qué se corta: no se pregunta otra vez.
+    case now
+    /// Salió solo, en un momento de calma: si justo arrancó algo, se sigue esperando.
+    case whenCalm
 }
 
 /// Las actualizaciones de la app, para el menú y los ajustes. Sin un `AppUpdating` conectado (al
@@ -22,7 +36,22 @@ public protocol AppUpdating: AnyObject {
 public final class AppUpdates {
     public static let shared = AppUpdates()
 
+    /// Cuánta calma hace falta para reiniciar solo.
+    static let calmNeeded: TimeInterval = 10
+    /// Un reinicio que no llegó a cerrar la app en este tiempo no cuenta: la próxima salida pregunta como siempre.
+    static let restartWindow: TimeInterval = 60
+
     @ObservationIgnored private var updater: AppUpdating?
+    /// La versión bajada que espera a que se cierre la app.
+    public private(set) var readyVersion: String?
+    /// Elegiste «Cuando nadie esté trabajando».
+    public private(set) var waitsForCalm = false
+    /// La última tecla que apretaste en la app: no se reinicia mientras escribís.
+    @ObservationIgnored var lastKeyDown: Date?
+    @ObservationIgnored private var isBusy: @MainActor () -> Bool = { false }
+    @ObservationIgnored private var calm = CalmWatch(needed: AppUpdates.calmNeeded)
+    @ObservationIgnored private var calmTimer: Timer?
+    @ObservationIgnored private var requested: (restart: UpdateRestart, at: Date)?
     public private(set) var canCheck = false
     /// Copias para que la vista se redibuje al cambiarlas; el valor de verdad lo guarda el updater.
     public private(set) var automaticChecks = false
@@ -38,6 +67,66 @@ public final class AppUpdates {
         automaticDownloads = updater.automaticallyDownloadsUpdates
         canCheck = updater.canCheckForUpdates
         updater.observeCanCheck { [weak self] in self?.canCheck = $0 }
+        updater.observeReady { [weak self] version in
+            self?.readyVersion = version
+            guard version == nil else { return }
+            self?.requested = nil
+            self?.stopWaiting()
+        }
+    }
+
+    // MARK: - Versión lista
+
+    /// Desde el menú o los ajustes: la salida pregunta como siempre si hay algo corriendo.
+    public func installAndRelaunch() {
+        guard readyVersion != nil else { return }
+        updater?.installAndRelaunch()
+    }
+
+    /// «Reiniciar ahora».
+    public func restartNow(at now: Date = Date()) { restart(.now, at: now) }
+
+    /// «Cuando nadie esté trabajando»: reinicia después de unos segundos sin nada corriendo.
+    public func restartWhenCalm(isBusy: @escaping @MainActor () -> Bool) {
+        guard readyVersion != nil else { return }
+        self.isBusy = isBusy
+        calm = CalmWatch(needed: Self.calmNeeded)
+        waitsForCalm = true
+        calmTimer?.invalidate()
+        calmTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkCalm() }
+        }
+    }
+
+    /// «Al cerrar» o «Dejar de esperar»: se instala cuando cierres la app.
+    public func stopWaiting() {
+        waitsForCalm = false
+        calmTimer?.invalidate()
+        calmTimer = nil
+    }
+
+    func checkCalm(now: Date = Date()) {
+        guard waitsForCalm, pendingRestart(now: now) == nil,
+              calm.isCalm(busy: isBusy(), lastTouch: lastKeyDown, now: now) else { return }
+        restart(.whenCalm, at: now)
+    }
+
+    private func restart(_ restart: UpdateRestart, at now: Date) {
+        guard readyVersion != nil else { return }
+        requested = (restart, now)
+        updater?.installAndRelaunch()
+    }
+
+    /// El reinicio que está cerrando la app, para que la salida sepa si preguntar.
+    func pendingRestart(now: Date = Date()) -> UpdateRestart? {
+        guard let requested, now.timeIntervalSince(requested.at) < Self.restartWindow else { return nil }
+        return requested.restart
+    }
+
+    /// La salida se canceló.
+    func restartCancelled() {
+        requested = nil
+        calm = CalmWatch(needed: Self.calmNeeded)
     }
 
     public func checkForUpdates() {

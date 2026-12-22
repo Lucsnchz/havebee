@@ -450,6 +450,33 @@ extension AppStore {
         runtimes.values.filter { !$0.kind.isAgent && $0.isRunning && $0.terminal?.foregroundJob != nil }.count
     }
 
+    /// Qué se corta y qué vuelve si Havebee se reinicia ahora.
+    func restartSummary() -> RestartSummary {
+        var summary = RestartSummary()
+        for session in projects.flatMap(\.allSessions) {
+            guard let rt = runtimes[session.id], rt.isRunning else { continue }
+            if !rt.kind.isAgent {
+                if let job = rt.terminal?.foregroundJob { summary.lost.append(job.isEmpty ? session.name : job) }
+            } else if rt.status == .attention {
+                summary.cut.append(session.name)
+            } else if rt.status == .working || rt.backgroundCommands > 0 {
+                // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman.
+                if rt.kind == .gemini || rt.manuallyInterrupted {
+                    summary.cut.append(session.name)
+                } else {
+                    summary.resuming.append(session.name)
+                }
+            }
+        }
+        summary.lost += commandRuns.filter(\.running).map(\.name)
+        return summary
+    }
+
+    /// Si reiniciar ahora cortaría algo: también un push, un checkout o un worktree que se está borrando.
+    var isBusyForRestart: Bool {
+        !restartSummary().isEmpty || gitOperations > 0 || !remoteOperations.isEmpty || !removingBranches.isEmpty
+    }
+
     // MARK: - Archivar
 
     /// Archivar desde un menú, la X de la pestaña o con ⌘W: si cortaría algo en curso, primero pregunta.

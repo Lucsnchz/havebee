@@ -133,6 +133,15 @@ struct SettingsGeneralPane: View {
             }
             if updates.isAvailable {
                 Section {
+                    if let version = updates.readyVersion {
+                        LabeledContent {
+                            Button("Instalar y reiniciar") { updates.installAndRelaunch() }
+                                .help("Cierra Havebee, instala la versión nueva y la vuelve a abrir")
+                        } label: {
+                            Text("Versión \(version) lista")
+                            Text("Si no hacés nada, se instala cuando cierres Havebee.")
+                        }
+                    }
                     Toggle(isOn: Binding(get: { updates.automaticChecks }, set: { updates.setAutomaticChecks($0) })) {
                         Text("Buscar actualizaciones automáticamente")
                         Text("Una vez por día. También desde el menú Havebee → «Buscar actualizaciones…».")

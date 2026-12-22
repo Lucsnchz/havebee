@@ -21,6 +21,8 @@ enum HiveMain {
 @MainActor
 final class SparkleUpdater: AppUpdating {
     private let controller: SPUStandardUpdaterController
+    /// Sparkle no lo retiene.
+    private let ready = ReadyUpdateDelegate()
     private var observation: NSKeyValueObservation?
 
     /// Solo dentro de Havebee.app con un appcast configurado: con `swift run` Sparkle no tiene
@@ -33,7 +35,7 @@ final class SparkleUpdater: AppUpdating {
     }
 
     private init() {
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: ready, userDriverDelegate: nil)
     }
 
     var canCheckForUpdates: Bool { controller.updater.canCheckForUpdates }
@@ -57,5 +59,38 @@ final class SparkleUpdater: AppUpdating {
             let value = updater.canCheckForUpdates
             Task { @MainActor in change(value) }
         }
+    }
+
+    func observeReady(_ change: @escaping @MainActor (String?) -> Void) {
+        ready.onChange = change
+        if let version = ready.version { change(version) }
+    }
+
+    func installAndRelaunch() { ready.install?() }
+}
+
+/// Se queda con la versión que Sparkle bajó sola, para poder elegir cuándo reiniciar. Igual se instala al
+/// cerrar la app. Mientras la retiene, Sparkle no busca otra (`canCheckForUpdates` da false).
+@MainActor
+private final class ReadyUpdateDelegate: NSObject, SPUUpdaterDelegate {
+    private(set) var version: String?
+    /// Se puede llamar más de una vez, si la salida se cancela.
+    private(set) var install: (() -> Void)?
+    var onChange: (@MainActor (String?) -> Void)?
+
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        install = immediateInstallHandler
+        version = item.displayVersionString
+        onChange?(version)
+        return true
+    }
+
+    /// La instalación que esperaba se cayó: ya no hay nada listo y se puede volver a buscar.
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        guard version != nil else { return }
+        install = nil
+        version = nil
+        onChange?(nil)
     }
 }
