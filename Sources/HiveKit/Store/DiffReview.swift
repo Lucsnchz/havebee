@@ -20,6 +20,8 @@ final class DiffReview {
     private(set) var draft: Draft?
     /// Lo que llevás escrito. Aparte de `draft`: cambia con cada tecla, y solo lo miran el campo y la barra de abajo.
     var note = ""
+    /// La sesión elegida en «Para». Queda fija mientras la hoja está abierta, aunque se vaya a otra carpeta.
+    var recipient: UUID?
 
     private var draftComment: DiffComment? {
         guard let draft, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

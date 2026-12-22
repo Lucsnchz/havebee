@@ -230,6 +230,49 @@ struct DiffCommentSheetTests {
         #expect(toClaude().last == 13 && toCodex().isEmpty)
     }
 
+    @Test("⌘↩ manda a la que elegís en «Para», también si la cambiás dos veces")
+    func sendsToChosen() async throws {
+        let f = try await Fixture()
+        let toClaude = try await f.run(f.claude), toCodex = try await f.run(f.codex)
+        try f.comment("app/Order.php", 5, 5, "Sacalo de la configuración")
+        let mouse = await open(f)
+        // Lo mismo que hace el selector.
+        for id in [f.codex, f.claude, f.codex] {
+            f.review.recipient = id
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        #expect(try await mouse.press("\r", code: 0x24, .command))
+        #expect(await waitUntil { f.review.comments.isEmpty })
+        #expect(toCodex().last == 13 && toClaude().isEmpty)
+        #expect(f.store.undoAction?.message == "Le mandé el comentario a «Checkout»")
+    }
+
+    @Test("Si la elegida se va a otra carpeta no se cambia por otra: hay que volver a elegir")
+    func recipientLeaves() async throws {
+        let f = try await Fixture()
+        let project = try #require(f.store.repoProjects.first)
+        #expect(await f.store.createBranch(.init(projectId: project.id, name: "otra", isNew: true, mode: .worktree)) == nil)
+        let worktree = try #require(f.store.project(project.id)?.branches.first { $0.name == "otra" }?.worktreePath)
+        f.store.select(.session(f.claude))
+        let toClaude = try await f.run(f.claude), toCodex = try await f.run(f.codex)
+        try f.comment("app/Order.php", 5, 5, "Sacalo de la configuración")
+        let mouse = await open(f)
+        #expect(f.review.recipient == f.claude)
+        f.store.handle([HiveEvent(sessionId: f.claude, source: "claude", name: "PostToolUse", payload: ["tool_name": "Bash", "cwd": .string(worktree)],
+                                  launchId: f.store.runtimes[f.claude]?.launchId)])
+        #expect(f.store.diffRecipients(in: f.repo.path).map(\.id) == [f.codex])
+        try await Task.sleep(for: .milliseconds(200))
+        mouse.capture("comentar-11-se-fue")
+        try await mouse.press("\r", code: 0x24, .command)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(toClaude().isEmpty && toCodex().isEmpty && f.review.comments.count == 1)
+        f.review.recipient = f.codex
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(try await mouse.press("\r", code: 0x24, .command))
+        #expect(await waitUntil { f.review.comments.isEmpty })
+        #expect(toClaude().isEmpty && toCodex().last == 13)
+    }
+
     @Test("Esc cierra un comentario vacío; con algo escrito, pregunta antes de cerrar la hoja")
     func closing() async throws {
         let f = try await Fixture()

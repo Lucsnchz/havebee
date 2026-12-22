@@ -196,17 +196,18 @@ struct DiffCommentBar: View {
     /// Muestra el archivo de un comentario. Nil si ya no está entre los cambios.
     let open: (DiffComment) -> (() -> Void)?
     let dismiss: () -> Void
-    @State private var chosen: UUID?
     @State private var isSending = false
     /// Lo que salió mal en el último intento.
     @State private var failure: (session: UUID, delivery: ReplySender.Delivery)?
     @State private var showsAll = false
     @State private var copied = false
 
+    /// A quién van. Nil si la elegida ya no está en la lista: no se cambia por otra sin que lo decidas.
+    private var recipient: Session? { store.diffRecipients(in: directory).first { $0.id == review.recipient } }
+
     var body: some View {
         let comments = review.all
         let recipients = store.diffRecipients(in: directory)
-        let recipient = recipients.first { $0.id == chosen } ?? recipients.first
         VStack(alignment: .leading, spacing: 8) {
             if comments.isEmpty {
                 Text("Para comentarle algo a la IA, tocá el número de una línea o arrastrá sobre varias.")
@@ -214,13 +215,16 @@ struct DiffCommentBar: View {
             } else if isClosing {
                 question(comments)
             } else {
-                if let recipient, let warning = warning(recipient) { notice(warning, session: recipient) }
-                if recipients.isEmpty {
+                if let recipient {
+                    if let warning = warning(recipient) { notice(warning) }
+                } else if !recipients.isEmpty {
+                    notice(Warning(text: "\(chosenName) ya no trabaja en esta carpeta. Elegí a quién mandarlos."))
+                } else {
                     Text("No hay ninguna sesión de IA en esta carpeta. Podés copiar los comentarios, o cerrar y guardarlos para después.")
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                controls(comments, recipients: recipients, recipient: recipient)
+                controls(comments, recipients: recipients)
             }
         }
         .font(HiveFont.secondary)
@@ -228,21 +232,23 @@ struct DiffCommentBar: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(isSending)
-        // Queda fija: si otra sesión se mueve mientras comentás, la lista cambia de orden pero no a quién le mandás.
-        .onAppear { chosen = recipient?.id }
+        .onAppear { review.recipient = recipients.first?.id }
+        .onChange(of: recipients.first?.id) { _, first in if review.recipient == nil { review.recipient = first } }
         // Si borraste el último, no queda nada que preguntar.
         .onChange(of: comments.isEmpty) { _, isEmpty in if isEmpty { isClosing = false } }
     }
 
-    private func controls(_ comments: [DiffComment], recipients: [Session], recipient: Session?) -> some View {
-        HStack(spacing: 8) {
+    private func controls(_ comments: [DiffComment], recipients: [Session]) -> some View {
+        @Bindable var review = review
+        return HStack(spacing: 8) {
             Button(Self.summary(comments)) { showsAll = true }
                 .help("Ver todos los comentarios")
                 .popover(isPresented: $showsAll, arrowEdge: .top) { list(comments) }
             Spacer(minLength: 8)
-            if let recipient {
-                Picker("Para", selection: Binding(get: { recipient.id }, set: { chosen = $0 })) {
-                    ForEach(recipients) { Text(Self.title($0)).tag($0.id) }
+            if !recipients.isEmpty {
+                Picker("Para", selection: $review.recipient) {
+                    if recipient == nil { Text("Elegí una sesión").tag(review.recipient) }
+                    ForEach(recipients) { Text(Self.title($0)).tag(Optional($0.id)) }
                 }
                 .frame(maxWidth: 280)
                 .fixedSize(horizontal: false, vertical: true)
@@ -250,14 +256,12 @@ struct DiffCommentBar: View {
             }
             Button(copied ? "Copiado" : "Copiar") { copy(comments) }
                 .help("Copiar los comentarios, con su archivo, línea y código")
-            Button(isSending ? "Mandando…" : comments.count == 1 ? "Mandar comentario" : "Mandar \(comments.count) comentarios") {
-                if let recipient { send(to: recipient) }
-            }
-            .buttonStyle(.hiveProminent)
-            // Mientras escribís uno, ⌘↩ lo agrega.
-            .keyboardShortcut(review.draft == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
-            .disabled(recipient.map { ReplySender.obstacle(to: $0.id, store: store) != nil } ?? true)
-            .help("Van todos juntos, en un solo mensaje" + (review.draft == nil ? " (⌘↩)" : ""))
+            Button(isSending ? "Mandando…" : comments.count == 1 ? "Mandar comentario" : "Mandar \(comments.count) comentarios", action: send)
+                .buttonStyle(.hiveProminent)
+                // Mientras escribís uno, ⌘↩ lo agrega.
+                .keyboardShortcut(review.draft == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
+                .disabled(recipient.map { ReplySender.obstacle(to: $0.id, store: store) != nil } ?? true)
+                .help("Van todos juntos, en un solo mensaje" + (review.draft == nil ? " (⌘↩)" : ""))
         }
     }
 
@@ -332,7 +336,11 @@ struct DiffCommentBar: View {
         return nil
     }
 
-    private func notice(_ warning: Warning, session: Session) -> some View {
+    private var chosenName: String {
+        review.recipient.flatMap { store.sessionContext($0)?.session.name }.map { "«\($0)»" } ?? "La sesión que elegiste"
+    }
+
+    private func notice(_ warning: Warning) -> some View {
         HStack(spacing: 8) {
             Label(warning.text, systemImage: "exclamationmark.circle")
                 .fixedSize(horizontal: false, vertical: true)
@@ -346,7 +354,10 @@ struct DiffCommentBar: View {
 
     // MARK: - Acciones
 
-    private func send(to session: Session) {
+    /// Busca a quién van recién acá: SwiftUI puede quedarse con la primera versión de la acción de un atajo, y ⌘↩
+    /// mandaría a la sesión que estaba elegida antes.
+    private func send() {
+        guard let session = recipient else { return }
         review.saveDraft()
         let comments = review.comments
         isSending = true
