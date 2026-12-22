@@ -578,7 +578,7 @@ struct SessionTab: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Archivar") { store.requestArchive(session.id) }
         .accessibilityAction(named: "Renombrar") { store.beginRename(.session(session.id)) }
-        .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
+        .contextMenu { SessionMenu(project: project, branch: branch, session: session, isTab: true) }
     }
 
     @ViewBuilder private func statusSlot(rt: SessionRuntime?) -> some View {

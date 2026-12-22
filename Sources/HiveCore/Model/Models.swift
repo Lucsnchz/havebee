@@ -183,7 +183,8 @@ public struct Branch: Identifiable, Codable, Hashable, Sendable {
         self.color = color
     }
 
-    public var activeSessions: [Session] { sessions.filter { !$0.isArchived } }
+    /// En el orden de sus pestañas: el árbol y la vista compacta las muestran siempre igual.
+    public var activeSessions: [Session] { ProjectTabs.inOrder(sessions.filter { !$0.isArchived }, by: \.tabOrder) }
     public var archivedSessions: [Session] { sessions.filter(\.isArchived) }
 }
 

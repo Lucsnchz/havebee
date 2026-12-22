@@ -563,7 +563,7 @@ public final class AppStore {
 
     /// Los índices son de las sesiones visibles (sin las archivadas), como las muestra el sidebar.
     public func moveSessions(in branchId: UUID, from source: IndexSet, to destination: Int) {
-        projects.updateBranch(branchId) { $0.moveActiveSessions(fromOffsets: source, toOffset: destination) }
+        projects.moveSessions(in: branchId, fromOffsets: source, toOffset: destination)
         scheduleSave()
     }
 
@@ -575,6 +575,24 @@ public final class AppStore {
         guard moved != project else { return }
         projects.updateProject(project.id) { $0 = moved }
         scheduleSave()
+    }
+
+    /// Si hay un orden a mano que deshacer: con una sola rama, las pestañas ya van por rama.
+    public func canResetTabOrder(_ project: Project) -> Bool {
+        ProjectTabs.hasManualOrder(project) && ProjectTabs.make(project).showBranch
+    }
+
+    /// «Volver al orden por rama».
+    public func resetTabOrder(_ projectId: UUID) {
+        guard let project = project(projectId), ProjectTabs.hasManualOrder(project) else { return }
+        projects.updateProject(projectId) { $0 = ProjectTabs.byBranch(project) }
+        scheduleSave()
+        let orders = project.allSessions.map { ($0.id, $0.tabOrder) }
+        offerUndo("Volviste al orden por rama") { [weak self] in
+            guard let self else { return }
+            for (id, order) in orders { projects.updateSession(id) { $0.tabOrder = order } }
+            scheduleSave()
+        }
     }
 
     /// Posición entre sus hermanos visibles. Un proyecto, entre los de su grupo (fijados, activos o apagados).

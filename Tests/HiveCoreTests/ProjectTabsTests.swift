@@ -86,6 +86,52 @@ struct ProjectTabsTests {
         #expect(project.neighborSession(of: y) == Self.id("C", in: project))
     }
 
+    /// Mueve en el árbol, dentro de «main»: `from` y `to` como los da la lista de SwiftUI.
+    func inTree(_ project: Project, branch: Int = 0, from: IndexSet, to: Int) -> Project {
+        var projects = [project]
+        projects.moveSessions(in: project.branches[branch].id, fromOffsets: from, toOffset: to)
+        return projects[0]
+    }
+
+    static func tree(_ project: Project) -> [String] { project.branches.map { $0.activeSessions.map(\.name).joined() } }
+
+    @Test("Mover una pestaña reordena su rama en el árbol")
+    func treeFollowsTabs() {
+        let moved = moving(moving(Self.project(), "X", to: 1), "C", to: 0)
+        #expect(Self.names(moved) == "CAXBY" && Self.tree(moved) == ["CAB", "XY"])
+    }
+
+    @Test("Ordenar en el árbol acomoda las pestañas de esa rama y no toca las de otra", arguments: [
+        ([2], 0, "CAXBY"), ([2], 1, "AXCBY"), ([0], 2, "XBAYC"), ([0], 3, "XBYCA"), ([1, 2], 0, "BCAXY"), ([0, 1], 3, "XYCAB"),
+        ([1], 1, "AXBYC"), ([1], 2, "AXBYC"),
+    ] as [(IndexSet, Int, String)])
+    func tabsFollowTree(from: IndexSet, to: Int, expected: String) {
+        // AXBYC: las de «checkout» están entre las de «main».
+        let project = moving(moving(Self.project(), "X", to: 1), "Y", to: 3)
+        #expect(Self.names(project) == "AXBYC")
+        let moved = inTree(project, from: from, to: to)
+        #expect(Self.names(moved) == expected)
+        var main = Array("ABC").map(String.init)
+        main.moveItems(fromOffsets: from, toOffset: to)
+        #expect(Self.tree(moved) == [main.joined(), "XY"])
+    }
+
+    @Test("Sin un orden a mano, ordenar en el árbol sigue sin numerar nada")
+    func treeWithoutOrder() {
+        let moved = inTree(Self.project(), from: [2], to: 0)
+        #expect(Self.names(moved) == "CABXY" && !ProjectTabs.hasManualOrder(moved))
+        var projects = [moving(Self.project(), "X", to: 0)]
+        let up = projects.move(.session(Self.id("B", in: projects[0])), by: -1)
+        #expect(up && Self.names(projects[0]) == "XBACY")
+    }
+
+    @Test("Volver al orden por rama: cada rama junta, con el orden que tenía adentro")
+    func byBranch() {
+        let project = moving(moving(Self.project(), "Y", to: 0), "C", to: 1) // YCABX
+        let back = ProjectTabs.byBranch(project)
+        #expect(Self.names(back) == "CABYX" && !ProjectTabs.hasManualOrder(back))
+    }
+
     @Test("Una archivada vuelve a su lugar al restaurarla, y una nueva no toma su número")
     func archived() {
         var project = moving(Self.project(), "Y", to: 0) // YABCX

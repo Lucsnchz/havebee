@@ -434,6 +434,8 @@ struct SessionMenu: View {
     let project: Project
     let branch: Branch
     let session: Session
+    /// Sale de una pestaña de la vista compacta (y no del árbol o de una tarjeta).
+    var isTab = false
 
     var body: some View {
         let rt = store.runtimes[session.id]
@@ -445,6 +447,9 @@ struct SessionMenu: View {
             Button("Reanudar") { store.relaunch(session.id) }
         }
         MoveItems(item: .session(session.id))
+        if isTab, store.canResetTabOrder(project) {
+            Button("Volver al orden por rama") { store.resetTabOrder(project.id) }
+        }
         Divider()
         HandoffItems(session: session)
         Divider()

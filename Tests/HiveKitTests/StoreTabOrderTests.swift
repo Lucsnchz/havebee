@@ -40,4 +40,23 @@ struct StoreTabOrderTests {
         w.store.unarchive(a)
         #expect(w.tabs == "A X B C Y")
     }
+
+    @Test("El árbol y las pestañas se siguen, y volver al orden por rama se puede deshacer")
+    func tree() throws {
+        let w = try TabsWorld()
+        #expect(!w.store.canResetTabOrder(w.project))
+        w.store.moveTab(w.id("X"), to: 0)
+        w.store.moveTab(w.id("C"), to: 1)
+        #expect(w.tabs == "X C A B Y" && w.tree == ["C A B", "X Y"])
+        w.store.moveSessions(in: w.branch("main").id, from: [2], to: 0)
+        #expect(w.tabs == "X B C A Y" && w.tree == ["B C A", "X Y"])
+        w.store.move(.session(w.id("Y")), by: -1)
+        #expect(w.tabs == "Y X B C A")
+
+        #expect(w.store.canResetTabOrder(w.project))
+        w.store.resetTabOrder(w.projectId)
+        #expect(w.tabs == "B C A Y X" && !w.store.canResetTabOrder(w.project))
+        w.store.performUndo()
+        #expect(w.tabs == "Y X B C A")
+    }
 }

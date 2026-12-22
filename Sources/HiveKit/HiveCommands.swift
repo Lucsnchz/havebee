@@ -120,6 +120,11 @@ struct HiveCommands: Commands {
         Button("Archivar") { HiveNavigator.archiveOrClose(store) }
             .hiveShortcut(.archive)
         Divider()
+        Button("Volver al orden por rama") {
+            if let project { store.resetTabOrder(project.id) }
+        }
+        .disabled(project.map(store.canResetTabOrder) != true)
+        Divider()
         Toggle("Historial", isOn: panel("history"))
             .hiveShortcut(.history)
             .disabled(!panels.history)

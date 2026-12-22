@@ -131,9 +131,34 @@ extension Array where Element == Project {
             updateProject(ctx.project.id) { $0.branches.moveItems(fromOffsets: [index], toOffset: destination) }
         case .session(let id):
             guard let ctx = sessionContext(id) else { return false }
-            updateBranch(ctx.branch.id) { $0.moveActiveSessions(fromOffsets: [index], toOffset: destination) }
+            moveSessions(in: ctx.branch.id, fromOffsets: [index], toOffset: destination)
         }
         return true
+    }
+
+    /// Mueve sesiones visibles dentro de su rama. Si las pestañas tienen un orden a mano, la de cada una que
+    /// se movió va al lado de su vecina nueva; las de las otras ramas quedan donde estaban.
+    public mutating func moveSessions(in branchId: UUID, fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard let ctx = branchContext(branchId) else { return }
+        let before = ctx.branch.activeSessions.map(\.id)
+        var after = before
+        after.moveItems(fromOffsets: source, toOffset: destination)
+        guard after != before else { return }
+        guard ProjectTabs.hasManualOrder(ctx.project) else {
+            updateBranch(branchId) { $0.moveActiveSessions(fromOffsets: source, toOffset: destination) }
+            return
+        }
+        var project = ctx.project
+        let moving = Set(source.filter { before.indices.contains($0) }.map { before[$0] })
+        for (index, id) in after.enumerated() where moving.contains(id) && before[index] != id {
+            let others = ProjectTabs.make(project).tabs.map(\.id).filter { $0 != id }
+            // Si subió, justo antes de la que le sigue; si bajó, justo después de la anterior.
+            let movedUp = (before.firstIndex(of: id) ?? 0) > index
+            let neighbor = movedUp ? after[(index + 1)...].first { !moving.contains($0) } : after[..<index].last
+            guard let neighbor, let place = others.firstIndex(of: neighbor) else { continue }
+            project = ProjectTabs.moving(project, tab: id, to: movedUp ? place : place + 1)
+        }
+        updateProject(project.id) { $0 = project }
     }
 }
 
@@ -204,6 +229,21 @@ public enum ProjectTabs {
                            by: \.session.tabOrder)
         let branches = Set(tabs.map(\.branch.id))
         return (tabs, branches.count > 1)
+    }
+
+    /// Si ordenaste las pestañas a mano.
+    public static func hasManualOrder(_ project: Project) -> Bool {
+        project.allSessions.contains { $0.tabOrder != nil }
+    }
+
+    /// El proyecto con las pestañas otra vez rama por rama. Dentro de cada rama queda el orden que se veía.
+    public static func byBranch(_ project: Project) -> Project {
+        var result = project
+        for b in result.branches.indices {
+            result.branches[b].sessions = result.branches[b].activeSessions + result.branches[b].archivedSessions
+            for s in result.branches[b].sessions.indices { result.branches[b].sessions[s].tabOrder = nil }
+        }
+        return result
     }
 
     /// El número para una sesión nueva: el último más 1, así su pestaña queda al final. Nil si las
