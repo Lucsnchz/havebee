@@ -89,8 +89,11 @@ final class UsageMonitor {
     }
 
     /// Lo que se dice de una sesión abierta. De una cerrada no se dice nada: lo último que informó puede ser de hace días.
+    /// Tampoco de una recién abierta, hasta que Claude informe de nuevo (nunca, si apagaste su uso en Ajustes). Lo de
+    /// Codex sale de la misma conversación que retoma: vale desde que se abre.
     func text(for session: Session, runtime: SessionRuntime?) -> SessionUsageText? {
         guard runtime?.isRunning == true, let usage = sessions[session.id], usage.agent == session.kind else { return nil }
+        if usage.agent == .claude, let launched = session.lastLaunchedAt, usage.updatedAt < launched { return nil }
         return SessionUsageText(usage)
     }
 

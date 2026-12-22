@@ -62,6 +62,33 @@ struct SessionUsageTests {
         #expect(monitor.text(for: changed, runtime: w.store.runtimes[other.id]) == nil)
     }
 
+    @Test("Lo que Claude informó antes de abrirla ahora no se muestra; lo de Codex, que es de la conversación que retoma, sí")
+    func beforeLaunch() async throws {
+        let w = try HomeWorld.busy()
+        let monitor = try await usage(w)
+        let file = w.world.paths.usageDir.appendingPathComponent("\(w.id(stock).uuidString).json")
+        let launched = Date()
+        for name in [stock, payments] { w.store.projects.updateSession(w.id(name)) { $0.lastLaunchedAt = launched } }
+        func text(_ name: String) throws -> String? {
+            let ctx = try #require(w.store.sessionContext(w.id(name)))
+            return monitor.text(for: ctx.session, runtime: w.store.runtimes[ctx.session.id])?.spoken
+        }
+        func report(at date: Date) async throws {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            monitor.refresh()
+            #expect(await waitUntil { abs((monitor.sessions[w.id(stock)]?.updatedAt ?? .distantPast).timeIntervalSince(date)) < 1 })
+        }
+        try await report(at: launched.addingTimeInterval(-9 * 86_400))
+        #expect(try text(stock) == nil)
+        #expect(try text(payments) == "20 % del contexto ocupado")
+        // Tampoco ocupa el primer lugar de la lista con un contexto que no es el de ahora.
+        let open = AgentUsagePopover.openSessions(w.store, monitor: monitor)
+        #expect(open.first { $0.item.session.name == stock }?.usage == nil)
+        // Apenas informa en esta ejecución, vuelve.
+        try await report(at: launched.addingTimeInterval(5))
+        #expect(try text(stock)?.hasPrefix("Sonnet 5.6") == true)
+    }
+
     @Test("«IAs y uso» lista las abiertas: primero las de contexto más lleno, después las que no lo informan")
     func openSessions() async throws {
         let w = try HomeWorld.busy()
