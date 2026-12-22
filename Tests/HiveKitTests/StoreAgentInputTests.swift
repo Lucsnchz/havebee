@@ -172,15 +172,15 @@ struct StoreAgentInputTests {
             return SessionCard.summary(session: current, branchName: "main", title: rt.title, notice: rt.notice)
         }
         #expect(try card() == SessionCard.Summary(text: "Todavía sin respuestas.", isNotice: false))
-        #expect(SessionRow.helpText(notice: rt.notice) == nil)
+        #expect(rt.status.explained(by: rt.notice) == nil)
         s.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Listo, revisé el checkout."])])
         s.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "PermissionRequest",
                                   payload: ["tool_name": "Edit", "tool_input": ["file_path": "app.php"]])])
         #expect(try card() == SessionCard.Summary(text: "Pide permiso para editar app.php", isNotice: true))
-        #expect(SessionRow.helpText(notice: rt.notice) == "Necesita permiso: Pide permiso para editar app.php")
+        #expect(rt.status.explained(by: rt.notice) == "Necesita permiso: Pide permiso para editar app.php")
         s.type(session.id, [13]) // lo aprobaste
         #expect(try card() == SessionCard.Summary(text: "Listo, revisé el checkout.", isNotice: false))
-        #expect(SessionRow.helpText(notice: rt.notice) == nil)
+        #expect(rt.status.explained(by: rt.notice) == nil)
         // Una terminal sin título dice dónde está.
         let shell = Session(name: "Terminal 1", kind: .shell)
         #expect(SessionCard.summary(session: shell, branchName: "main", title: " ", notice: nil).text == "Terminal en main.")

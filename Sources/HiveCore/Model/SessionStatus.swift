@@ -10,6 +10,8 @@ public enum SessionStatus: Equatable, Sendable {
     case waiting
     /// El agente necesita permiso o una respuesta para seguir.
     case attention
+    /// El turno se cortó por un error (el servicio caído, la cuenta vencida): hay que reintentar.
+    case failed
     case exited(Int32?)
 
     public func label(for kind: SessionKind) -> String {
@@ -19,6 +21,7 @@ public enum SessionStatus: Equatable, Sendable {
         case .working: "Trabajando…"
         case .waiting: "Tu turno"
         case .attention: "Necesita permiso"
+        case .failed: "Se cortó"
         case .exited(let code): code == nil || code == 0 ? "Terminada" : "Terminada (código \(code!))"
         }
     }
@@ -29,5 +32,5 @@ public enum SessionStatus: Equatable, Sendable {
     }
 
     /// Estados en los que el agente te espera (se avisa si no lo estás mirando).
-    public var needsYou: Bool { self == .waiting || self == .attention }
+    public var needsYou: Bool { self == .waiting || self == .attention || self == .failed }
 }

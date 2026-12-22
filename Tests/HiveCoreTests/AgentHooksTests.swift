@@ -11,38 +11,42 @@ struct AgentHooksTests {
                                         status: status, agentSessionId: agentId)
     }
 
-    @Test("StopFailure: necesita que hagas algo, con el motivo en español", arguments: [
-        ("rate_limit", "Llegaste al límite de uso"),
-        ("overloaded", "Anthropic está saturado: reintentá"),
-        ("server_error", "Anthropic está saturado: reintentá"),
+    @Test("StopFailure: «Se cortó», con el motivo y qué hacer en español", arguments: [
+        ("rate_limit", "Llegaste al límite de uso: reintentá cuando se libere"),
+        ("overloaded", "Anthropic está saturado: reintentá en un rato"),
+        ("server_error", "Anthropic está saturado: reintentá en un rato"),
         ("authentication_failed", "Tenés que volver a iniciar sesión (/login)"),
         ("oauth_org_not_allowed", "Tenés que volver a iniciar sesión (/login)"),
-        ("max_output_tokens", "La respuesta se cortó (límite de tokens)"),
-        ("billing_error", "Problema de facturación"),
-        ("invalid_request", "Se cortó por un error"),
-        ("unknown", "Se cortó por un error"),
+        ("max_output_tokens", "La respuesta quedó a medias (límite de tokens): pedile que siga"),
+        ("billing_error", "Problema de facturación: revisá el pago de tu cuenta"),
+        ("account_on_hold", "Tu cuenta está suspendida: revisala en la web de Anthropic"),
+        ("model_not_found", "Ese modelo no está disponible: elegí otro (/model)"),
+        ("cloud_credential_error", "Tus credenciales de la nube no sirven: renovalas y reintentá"),
+        ("invalid_request", "Un error frenó el turno: fijate qué dice la terminal y reintentá"),
+        ("unknown", "Un error frenó el turno: fijate qué dice la terminal y reintentá"),
     ])
     func stopFailure(error: String, text: String) {
         let o = run("StopFailure", ["error": .string(error), "error_details": "429"])
-        #expect(o.status == .attention)
+        #expect(o.status == .failed)
         #expect(o.notification == text)
-        #expect(o.reply == text)
+        // No es algo que haya respondido: la tarjeta conserva la última respuesta de verdad.
+        #expect(o.reply == nil)
         #expect(o.touchesActivity)
         #expect(o.history.map(\.role) == [.marker])
         #expect(o.history.first?.text == "⚠︎ Se cortó: \(error)")
     }
 
-    @Test("StopFailure guarda la respuesta a medias y el transcript")
-    func stopFailurePartial() throws {
-        let o = run("StopFailure", ["error": "rate_limit", "last_assistant_message": "Empecé a migrar…",
+    @Test("StopFailure guarda la marca y el transcript, no el error como si lo hubiera dicho Claude")
+    func stopFailureMessage() throws {
+        let o = run("StopFailure", ["error": "server_error", "last_assistant_message": "API Error: 529 Overloaded",
                                     "session_id": "c-1", "transcript_path": "/t/c-1.jsonl"])
-        #expect(o.history.map(\.role) == [.assistant, .marker])
-        #expect(o.history.map(\.text) == ["Empecé a migrar…", "⚠︎ Se cortó: rate_limit"])
+        #expect(o.history.map(\.role) == [.marker])
+        #expect(o.history.map(\.text) == ["⚠︎ Se cortó: server_error"])
         let transcript = try #require(o.transcript)
         #expect(transcript.conversationId == "c-1" && transcript.path == "/t/c-1.jsonl")
         // Sin el campo `error` (o con otro formato) igual avisa.
-        #expect(run("StopFailure").notification == "Se cortó por un error")
-        #expect(run("StopFailure", ["error": ["type": "overloaded"]]).notification == "Anthropic está saturado: reintentá")
+        #expect(run("StopFailure").notification == AgentEventInterpreter.stopFailureText("unknown"))
+        #expect(run("StopFailure", ["error": ["type": "overloaded"]]).notification == AgentEventInterpreter.stopFailureText("overloaded"))
     }
 
     @Test("PermissionRequest: pide permiso al instante con un texto en español", arguments: [

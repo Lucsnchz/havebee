@@ -24,6 +24,16 @@ struct TranscriptReaderTests {
         #expect(TranscriptReader.parseClaude(AHFixtures.claudeTranscript, fallbackConversationId: "otro") == messages)
     }
 
+    @Test("Claude: un error de la API no aparece como algo que respondió")
+    func claudeAPIError() {
+        let lines = [
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Empiezo por el checkout."}]},"uuid":"a1"}"#,
+            #"{"type":"assistant","isApiErrorMessage":true,"message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: Rate limit reached"}]},"uuid":"a2"}"#,
+        ]
+        let messages = TranscriptReader.parseClaude(lines.joined(separator: "\n"), fallbackConversationId: "c-1")
+        #expect(messages.map(\.text) == ["Empiezo por el checkout."])
+    }
+
     @Test("Codex: los mensajes del usuario y de la IA, sin el contexto que inyecta")
     func codex() {
         let messages = TranscriptReader.parseCodex(AHFixtures.codexRollout, fallbackConversationId: "otro")

@@ -15,6 +15,9 @@ struct ActivityBadgeTests {
         #expect(ActivityBadge.text(Activity(pending: 1, attention: 1)) == "!1")
         #expect(ActivityBadge.text(Activity(attention: 1)) == "!1")
         #expect(ActivityBadge.text(Activity(pending: 3, attention: 2)) == "!2")
+        // Una que se cortó, igual: «!1» en rojo. El permiso le gana.
+        #expect(ActivityBadge.text(Activity(pending: 2, failed: 1)) == "!1")
+        #expect(ActivityBadge.text(Activity(attention: 1, failed: 2)) == "!1")
         // El desglose completo queda en el globo de ayuda y en VoiceOver.
         #expect(ActivityBadge.accessibilityText(Activity(pending: 1, attention: 1)) == "2 sesiones te esperan, una necesita permiso")
         #expect(ActivityBadge.accessibilityText(Activity()) == nil)
@@ -24,6 +27,11 @@ struct ActivityBadgeTests {
         #expect(ActivityBadge.accessibilityText(Activity(attention: 2)) == "2 sesiones necesitan permiso")
         #expect(ActivityBadge.accessibilityText(Activity(pending: 2, attention: 1)) == "3 sesiones te esperan, una necesita permiso")
         #expect(ActivityBadge.accessibilityText(Activity(pending: 1, attention: 2)) == "3 sesiones te esperan, 2 necesitan permiso")
+        #expect(ActivityBadge.accessibilityText(Activity(failed: 1)) == "Una sesión se cortó")
+        #expect(ActivityBadge.accessibilityText(Activity(failed: 2)) == "2 sesiones se cortaron")
+        #expect(ActivityBadge.accessibilityText(Activity(pending: 1, failed: 2)) == "3 sesiones te esperan, 2 se cortaron")
+        #expect(ActivityBadge.accessibilityText(Activity(pending: 1, attention: 1, failed: 1))
+            == "3 sesiones te esperan, una necesita permiso, una se cortó")
     }
 
     @Test("Después de un nombre va en minúscula: «Inicio, una sesión te espera»")

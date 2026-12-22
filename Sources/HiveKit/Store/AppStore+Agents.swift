@@ -138,14 +138,13 @@ extension AppStore {
     func setStatus(_ rt: SessionRuntime, _ status: SessionStatus, notify body: String? = nil, quiet: Bool = false,
                    recordWork: Bool = true) {
         if recordWork { recordPendingWork(rt, status: status) }
-        // El aviso de permiso se ve en la tarjeta mientras dure; un pedido nuevo lo reemplaza.
-        if status == .attention, let body { rt.attentionNotice = body }
+        // Lo que pide o por qué se cortó se ve en la tarjeta mientras dure; un aviso nuevo lo reemplaza.
+        let notice = status == .attention || status == .failed ? body : nil
+        if let notice { rt.statusNotice = notice }
         guard rt.status != status else { return }
         rt.status = status
-        if status != .attention {
-            rt.attentionNotice = nil
-            rt.pendingPermission = nil
-        }
+        if notice == nil { rt.statusNotice = nil }
+        if status != .attention { rt.pendingPermission = nil }
         if status == .working {
             rt.workingSince = environment.now()
         } else if status.needsYou && !quiet {
@@ -153,7 +152,7 @@ extension AppStore {
                 // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
                 rt.unseenByPermission = status == .attention && (!rt.unseen || rt.unseenByPermission)
                 rt.unseen = true
-                if let body { postNotification(rt.sessionId, body: body, kind: status == .attention ? .permission : .turn) }
+                if let body { postNotification(rt.sessionId, body: body, status: status) }
             }
             updateBadge()
         }
@@ -178,13 +177,14 @@ extension AppStore {
         }
     }
 
-    /// Aviso del sistema: con .permission solo se abre; con .turn se puede responder desde el aviso.
-    func postNotification(_ id: UUID, body: String, kind: NotificationKind) {
+    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso solo se abre; lo demás
+    /// (tu turno, un corte) se puede responder desde el aviso.
+    func postNotification(_ id: UUID, body: String, status: SessionStatus) {
         guard let ctx = sessionContext(id) else { return }
         environment.notifier.post(sessionId: id,
                                   title: ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)",
-                                  subtitle: "\(ctx.session.name) · \(kind == .permission ? "Necesita permiso" : "Tu turno")",
-                                  body: body, kind: kind)
+                                  subtitle: "\(ctx.session.name) · \(status.label(for: ctx.session.kind))",
+                                  body: body, kind: status == .attention ? .permission : .turn)
     }
 
     func updateBadge() {

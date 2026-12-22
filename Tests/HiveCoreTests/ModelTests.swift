@@ -121,13 +121,16 @@ struct ModelTests {
         #expect(try JSONDecoder().decode(ProjectIcon.self, from: data) == icon)
     }
 
-    @Test("El borde de actividad prioriza permiso > pendiente > trabajando")
+    @Test("El borde de actividad prioriza permiso > se cortó > pendiente > trabajando")
     func activityRing() {
         #expect(Activity().ring == .none)
         #expect(Activity(working: 2).ring == .working)
         #expect(Activity(working: 2, pending: 1).ring == .pending)
         #expect(Activity(working: 2, pending: 1, attention: 1).ring == .attention)
+        #expect(Activity(working: 2, pending: 1, failed: 1).ring == .failed)
+        #expect(Activity(attention: 1, failed: 2).ring == .attention)
         #expect(Activity(working: 5, pending: 2, attention: 1).waitingForYou == 3)
+        #expect(Activity(working: 5, pending: 2, attention: 1, failed: 1).waitingForYou == 4)
     }
 
     @Test("Etiquetas y propiedades del estado de una sesión")
@@ -139,7 +142,8 @@ struct ModelTests {
         #expect(SessionStatus.exited(2).label(for: .claude) == "Terminada (código 2)")
         #expect(SessionStatus.exited(1).isExited)
         #expect(!SessionStatus.working.isExited)
-        #expect(SessionStatus.waiting.needsYou && SessionStatus.attention.needsYou)
+        #expect(SessionStatus.failed.label(for: .claude) == "Se cortó")
+        #expect(SessionStatus.waiting.needsYou && SessionStatus.attention.needsYou && SessionStatus.failed.needsYou)
         #expect(!SessionStatus.working.needsYou && !SessionStatus.idle.needsYou)
     }
 

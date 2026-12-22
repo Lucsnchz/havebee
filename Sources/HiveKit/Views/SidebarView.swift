@@ -365,8 +365,8 @@ struct SessionRow: View {
                 StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
             }
         }
-        // Al pasar el mouse, lo que pide el agente si espera tu permiso (o dónde trabaja).
-        .help(Self.helpText(notice: rt?.notice) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
+        // Al pasar el mouse, lo que pide el agente si espera tu permiso o por qué se cortó (o dónde trabaja).
+        .help(rt?.status.explained(by: rt?.notice) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText(rt, drift: drift))
     }
@@ -379,14 +379,8 @@ struct SessionRow: View {
         if let rt, rt.status != .dormant {
             text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)
         }
-        if let notice = Self.helpText(notice: rt?.notice) { text += ". " + notice }
+        if let notice = rt?.status.explained(by: rt?.notice) { text += ". " + notice }
         return text
-    }
-
-    /// «Necesita permiso: Pide permiso para editar app.php», o nil si no pide nada.
-    static func helpText(notice: String?) -> String? {
-        guard let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty else { return nil }
-        return "Necesita permiso: \(notice)"
     }
 }
 

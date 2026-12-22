@@ -97,7 +97,7 @@ Al cerrar un worktree elegís conservar su carpeta o borrarla y, por separado, e
 
 Los worktrees que ya existían (creados por Warp, Claude, a mano…) se detectan solos. Si quitás uno de Hive sin borrarlo, no vuelve a aparecer. Si borrás uno por fuera, desaparece solo de Hive, salvo que tenga algo corriendo: ahí avisa y se va cuando termina.
 
-Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que te esperan, las que trabajan y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
+Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron, las que te esperan, las que trabajan y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
 
 ## Dos vistas
 
@@ -108,14 +108,14 @@ Se cambia con el botón de la izquierda de la barra de herramientas o desde *Vis
 
 En las dos, los proyectos van en el mismo orden (el mismo de ⌃⌘1…⌃⌘9): arriba los fijados (clic derecho → «Fijar arriba») y un divisor fino; después los activos, que tienen algo prendido (un agente trabajando o esperándote, una Terminal con un proceso, un comando corriendo) o se usaron hoy (le escribiste a un agente o creaste una sesión: abrir un proyecto no cuenta, así no salta de lugar con el clic); después los apagados, atenuados; y al final «Terminales». Dentro de cada grupo manda el orden que elegís (arrastrando en el árbol o en el riel, o con «Subir» y «Bajar»), así un proyecto no salta de lugar por usarlo. Al cambiar el día, lo de ayer pasa solo a los apagados. Mientras tenés el puntero sobre el riel o el árbol, los proyectos no cambian de lugar solos (se acomodan al sacarlo), y si el orden recién cambió, ⌃⌘1…⌃⌘9 sigue un segundo con el que estabas mirando.
 
-El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
+El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso, rojo si alguna se cortó y todavía no la viste y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante, y si alguna se cortó hace lo mismo en rojo (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
 
-La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
+La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso, o por qué se cortó y qué hacer), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
 
 ## Más funciones
 
 - **Buscador (⌘K o la lupa)**: escribí parte del nombre de un proyecto, rama, sesión o comando y abrilo con Enter. También encuentra las sesiones archivadas (al final): al elegir una ves su historial y la podés restaurar. Empezá con `>` para ver acciones: `>nueva claude` crea una sesión de Claude en la rama que elijas, y también hay «Nueva rama en…», «Agregar proyecto…», «Cambiar a vista compacta» y «Ajustes…». Empezá con `?` para buscar en lo que hablaste con Claude, Codex y Grok en todas las sesiones (también las archivadas): `?migración` y Enter abre la sesión con el historial en ese mensaje.
-- **Responder desde el aviso**: cuando Claude o Codex terminan su turno, la notificación tiene «Responder». Lo que escribís va directo a la sesión, como si lo tipearas, y la sesión pasa a «Trabajando». Si la sesión no está corriendo (o si mientras tanto pasó a pedir permiso, para no aprobar nada sin querer), Hive la abre y deja tu respuesta en el portapapeles. Los avisos de permiso solo tienen «Abrir».
+- **Responder desde el aviso**: cuando un agente termina su turno o se corta por un error, la notificación tiene «Responder». Lo que escribís va directo a la sesión, como si lo tipearas, y la sesión pasa a «Trabajando». Si la sesión no está corriendo (o si mientras tanto pasó a pedir permiso, para no aprobar nada sin querer), Hive la abre y deja tu respuesta en el portapapeles. Los avisos de permiso solo tienen «Abrir».
 - **Terminales**: abajo de todo, un «proyecto» con terminales y agentes sueltos que arrancan en tu carpeta personal, fuera de cualquier repo.
 - **La terminal**: ⌥ escribe ñ, tildes, @ y corchetes (se cambia en Ajustes), Shift+Enter hace salto de línea en los agentes, podés soltar o pegar archivos y capturas (se pega la ruta), ⌘clic en una ruta como `app/Models/Order.php:42` la abre en tu editor en esa línea (o la URL en el navegador), ⌘F busca y el clic derecho tiene Copiar, Pegar, Limpiar, enlaces y tamaño de letra.
 - **La sesión**: arriba, el selector de IA para continuar la conversación con Claude o Codex y acciones con texto e ícono: Historial, Cambios, «Nueva sesión» (con la flechita elegís otro agente), Comandos, «Abrir sitio», el remoto, Buscar y «Acciones» (reiniciar, copiar o guardar el texto, abrir en otra app, detener, archivar). Abajo, una barra con la rama, ↑↓, los cambios y los comandos que corren.
@@ -200,7 +200,7 @@ Las sesiones siguen corriendo aunque cambies de sesión o cierres la ventana. Al
 
 Si Claude, Codex o Grok estaban trabajando, Hive guarda ese pendiente también durante la ejecución (para cubrir una caída). Al reabrir esa conversación, le pasa un único mensaje de continuación al proceso que la reanuda. Incluye los workflows y subagentes que seguían pendientes al terminar el turno principal, y los turnos que terminaron esperando un comando en segundo plano (tests, un build, un render): al cerrar, esos comandos se cortan y nadie despertaría al agente. El mensaje pide revisar los resultados y procesos antes de retomarlos, y volver a correr solo los comandos que la tarea todavía necesita. No abre todos los chats ni relanza comandos del proyecto.
 
-Un turno terminado, un pedido de permiso/respuesta, Esc sin trabajo en segundo plano, Ctrl+C, Detener o Archivar cancelan la continuación automática. Antes de retomarla, Hive revisa los hooks que quedaron sin procesar y el final del transcript de Claude/Codex, para no repetir una tarea que terminó justo al cerrar. Hace falta recuperar la conversación nativa: sin ella no envía el mensaje. La reanudación queda marcada en el historial y respeta los permisos del agente. Las sesiones guardadas por versiones anteriores, sin un pendiente registrado, no se reactivan por el solo hecho de tener historial. Gemini sigue recuperando el chat sin enviar un prompt automático: Hive todavía no tiene señales confiables de fin y permisos para ese proveedor.
+Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc sin trabajo en segundo plano, Ctrl+C, Detener o Archivar cancelan la continuación automática. Antes de retomarla, Hive revisa los hooks que quedaron sin procesar y el final del transcript de Claude/Codex, para no repetir una tarea que terminó justo al cerrar. Hace falta recuperar la conversación nativa: sin ella no envía el mensaje. La reanudación queda marcada en el historial y respeta los permisos del agente. Las sesiones guardadas por versiones anteriores, sin un pendiente registrado, no se reactivan por el solo hecho de tener historial. Gemini sigue recuperando el chat sin enviar un prompt automático: Hive todavía no tiene señales confiables de fin y permisos para ese proveedor.
 
 ## Estados en el sidebar
 
@@ -210,10 +210,11 @@ Un turno terminado, un pedido de permiso/respuesta, Esc sin trabajo en segundo p
 | punto verde | Terminó su turno mientras no mirabas: te toca a vos |
 | aro verde | Terminó y ya lo viste |
 | «!» naranja | Necesita permiso o una respuesta |
+| triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida): la tarjeta y una franja en la sesión dicen por qué y qué hacer |
 | punto gris | Terminal abierta |
 | ⏹ | El proceso terminó; «Reanudar conversación» lo vuelve a abrir |
 
-Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina o pide permiso y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
+Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta o pide permiso y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
 
 ## Cómo sabe Hive qué hace cada agente
 

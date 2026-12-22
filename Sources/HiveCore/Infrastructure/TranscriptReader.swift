@@ -172,6 +172,8 @@ public enum TranscriptReader {
               type == "user" || type == "assistant" else { return [] }
         if json["isSidechain"]?.asBool == true || json["isMeta"]?.asBool == true
             || json["isCompactSummary"]?.asBool == true || json["isVisibleInTranscriptOnly"]?.asBool == true { return [] }
+        // Un error de la API se guarda como si fuera una respuesta: el corte ya tiene su marca en el historial.
+        if json["isApiErrorMessage"]?.asBool == true { return [] }
         let conversation = json["sessionId"]?.string ?? fallbackConversationId
         let lineKey = json["uuid"]?.string ?? "l\(index)"
         let date = json["timestamp"]?.string.flatMap(AgentTimestamp.parse)

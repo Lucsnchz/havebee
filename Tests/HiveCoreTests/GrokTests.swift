@@ -223,11 +223,12 @@ struct GrokTests {
     @Test("Cortes: un error de la API pide que hagas algo; cancelarlo vos no avisa")
     func failures() {
         let failure = run("StopFailure", ["error": "overloaded"])
-        #expect(failure.status == .attention)
-        #expect(failure.notification == "xAI está saturado: reintentá")
+        #expect(failure.status == .failed)
+        #expect(failure.notification == "xAI está saturado: reintentá en un rato")
+        #expect(failure.reply == nil)
         #expect(failure.history.map(\.text) == ["⚠︎ Se cortó: overloaded"])
-        #expect(run("StopFailure", ["error": ["type": "rate_limit"]]).notification == "Llegaste al límite de uso")
-        #expect(run("StopFailure").notification == "Se cortó por un error")
+        #expect(run("StopFailure", ["error": ["type": "rate_limit"]]).notification == "Llegaste al límite de uso: reintentá cuando se libere")
+        #expect(run("StopFailure").notification == AgentEventInterpreter.stopFailureText("unknown"))
 
         let cancelled = run("StopCancelled")
         #expect(cancelled.status == .waiting)

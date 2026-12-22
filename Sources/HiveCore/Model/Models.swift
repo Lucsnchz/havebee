@@ -340,21 +340,25 @@ public struct Activity: Equatable, Sendable {
     public var working: Int
     public var pending: Int
     public var attention: Int
+    /// Se cortaron por un error y todavía no las viste.
+    public var failed: Int
 
-    public init(working: Int = 0, pending: Int = 0, attention: Int = 0) {
+    public init(working: Int = 0, pending: Int = 0, attention: Int = 0, failed: Int = 0) {
         self.working = working
         self.pending = pending
         self.attention = attention
+        self.failed = failed
     }
 
-    public enum Ring: Sendable { case none, working, pending, attention }
+    public enum Ring: Sendable, CaseIterable { case none, working, pending, failed, attention }
 
     public var ring: Ring {
         if attention > 0 { return .attention }
+        if failed > 0 { return .failed }
         if pending > 0 { return .pending }
         if working > 0 { return .working }
         return .none
     }
 
-    public var waitingForYou: Int { pending + attention }
+    public var waitingForYou: Int { pending + attention + failed }
 }

@@ -56,6 +56,9 @@ struct SessionDetailView: View {
                                         .environment(\.colorScheme, terminalIsLight ? .light : .dark)
                                 }
                             }
+                        if rt.status == .failed, let notice = rt.notice {
+                            SessionNoticeBar(status: rt.status, notice: notice)
+                        }
                         if case .exited(let code) = rt.status {
                             ExitedBar(code: code, kind: ctx.session.kind, processStarted: rt.terminal?.hasStartedProcess ?? false,
                                       startupFailure: rt.startupFailure) {
@@ -402,6 +405,30 @@ extension HiveTerminalView {
 }
 
 // MARK: - Barras de aviso
+
+/// Debajo de la terminal: por qué se cortó el turno y qué hacer. La sesión sigue abierta, así que no
+/// tiene botones: se le escribe ahí mismo.
+struct SessionNoticeBar: View {
+    let status: SessionStatus
+    let notice: String
+
+    var body: some View {
+        let style = StatusStyle.of(status: status, unseen: false, kind: .claude)
+        HStack(spacing: 10) {
+            StatusGlyphView(glyph: style.glyph, size: 12)
+            Text("\(Text(style.text).fontWeight(.semibold)) · \(notice)")
+                .font(HiveFont.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background((style.color ?? .primary).opacity(0.1))
+        .background(.bar)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(style.text): \(notice)")
+    }
+}
 
 /// La sesión terminó. Si es un agente que no está instalado, explica cómo instalarlo.
 private struct ExitedBar: View {

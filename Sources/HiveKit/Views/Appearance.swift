@@ -162,7 +162,7 @@ struct StatusRing: View {
             switch ring {
             case .none:
                 EmptyView()
-            case .pending, .attention:
+            case .pending, .failed, .attention:
                 shape.strokeBorder(color, lineWidth: width)
                     .transition(.opacity)
             case .working:

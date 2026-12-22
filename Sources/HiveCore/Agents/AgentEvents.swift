@@ -240,17 +240,15 @@ public enum AgentEventInterpreter {
             }
             outcome.transcript = transcript(payload, agentSessionId: agentSessionId)
         case ("claude", "StopFailure"):
-            // El turno terminó por un error de la API: sin Stop, así que hace falta que hagas algo.
+            // El turno terminó por un error de la API: sin Stop, así que hace falta que hagas algo. Acá
+            // `last_assistant_message` es el texto del error, no algo que haya dicho Claude: no se guarda.
             let error = errorCode(payload["error"])
-            let text = stopFailureText(error)
-            if let partial = payload["last_assistant_message"]?.string { outcome.history.append((.assistant, partial)) }
-            outcome.history.append((.marker, "\(stopFailureMarker) \(error)"))
-            outcome.reply = text
+            outcome.history = [(.marker, "\(stopFailureMarker) \(error)")]
             outcome.touchesActivity = true
-            outcome.status = .attention
+            outcome.status = .failed
             outcome.backgroundAgents = 0
             outcome.backgroundCommands = 0
-            outcome.notification = text
+            outcome.notification = stopFailureText(error)
             outcome.transcript = transcript(payload, agentSessionId: agentSessionId)
         case ("grok", let name):
             return grokOutcome(name, payload: payload, status: status, agentSessionId: agentSessionId, inBackground: inBackground)
@@ -342,14 +340,12 @@ public enum AgentEventInterpreter {
             }
         case "StopFailure":
             let error = errorCode(field("error", "errorType", "error_type"))
-            let text = stopFailureText(error, provider: "xAI")
             outcome.history = [(.marker, "\(stopFailureMarker) \(error)")]
-            outcome.reply = text
             outcome.touchesActivity = true
-            outcome.status = .attention
+            outcome.status = .failed
             outcome.backgroundAgents = 0
             outcome.backgroundCommands = 0
-            outcome.notification = text
+            outcome.notification = stopFailureText(error, provider: "xAI")
         case "StopCancelled":
             // Lo cortaste vos (Esc): te toca, sin aviso.
             outcome.status = .waiting
@@ -369,16 +365,19 @@ public enum AgentEventInterpreter {
     /// Prefijo del marcador que queda en el historial cuando un turno se corta por un error.
     public static let stopFailureMarker = "⚠︎ Se cortó:"
 
-    /// Qué le decimos al usuario según el `error` de StopFailure. `provider`: quién atiende al agente.
+    /// Qué pasó y qué hacer, según el `error` de StopFailure. `provider`: quién atiende al agente.
     public static func stopFailureText(_ error: String, provider: String = "Anthropic") -> String {
         switch error {
-        case "rate_limit": "Llegaste al límite de uso"
-        case "overloaded", "server_error": "\(provider) está saturado: reintentá"
+        case "rate_limit": "Llegaste al límite de uso: reintentá cuando se libere"
+        case "overloaded", "server_error": "\(provider) está saturado: reintentá en un rato"
         case "authentication_failed": "Tenés que volver a iniciar sesión (/login)"
         case _ where error.hasPrefix("oauth_"): "Tenés que volver a iniciar sesión (/login)"
-        case "max_output_tokens": "La respuesta se cortó (límite de tokens)"
-        case "billing_error": "Problema de facturación"
-        default: "Se cortó por un error"
+        case "max_output_tokens": "La respuesta quedó a medias (límite de tokens): pedile que siga"
+        case "billing_error": "Problema de facturación: revisá el pago de tu cuenta"
+        case "account_on_hold": "Tu cuenta está suspendida: revisala en la web de \(provider)"
+        case "model_not_found": "Ese modelo no está disponible: elegí otro (/model)"
+        case "cloud_credential_error": "Tus credenciales de la nube no sirven: renovalas y reintentá"
+        default: "Un error frenó el turno: fijate qué dice la terminal y reintentá"
         }
     }
 
@@ -392,6 +391,9 @@ public enum AgentEventInterpreter {
         case _ where error.hasPrefix("oauth_"): "hay que volver a iniciar sesión (/login)"
         case "max_output_tokens": "la respuesta llegó al límite de tokens"
         case "billing_error": "hubo un problema de facturación"
+        case "account_on_hold": "la cuenta está suspendida"
+        case "model_not_found": "ese modelo no está disponible"
+        case "cloud_credential_error": "las credenciales de la nube no sirven"
         default: nil
         }
     }

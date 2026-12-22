@@ -24,10 +24,13 @@ private func statusStyleSame(_ a: Color?, _ b: Color?) -> Bool {
 @MainActor
 @Suite("Estilo de los estados")
 struct StatusStyleTests {
-    @Test("Prioridad de una sesión: permiso > sin ver > trabajando")
+    @Test("Prioridad de una sesión: permiso > se cortó > sin ver > trabajando")
     func priority() {
         #expect(Activity.Ring.of(status: .attention, unseen: true) == .attention)
         #expect(Activity.Ring.of(status: .attention, unseen: false) == .attention)
+        #expect(Activity.Ring.of(status: .failed, unseen: true) == .failed)
+        // Ya vista, la fila sigue en rojo pero el proyecto no queda marcado para siempre.
+        #expect(Activity.Ring.of(status: .failed, unseen: false) == .none)
         #expect(Activity.Ring.of(status: .working, unseen: true) == .pending)
         #expect(Activity.Ring.of(status: .waiting, unseen: true) == .pending)
         #expect(Activity.Ring.of(status: .working, unseen: false) == .working)
@@ -39,12 +42,13 @@ struct StatusStyleTests {
 
     @Test("La regla de una sesión coincide con la del grupo (Activity.ring)")
     func matchesAggregate() {
-        let statuses: [SessionStatus] = [.dormant, .idle, .working, .waiting, .attention, .exited(nil)]
+        let statuses: [SessionStatus] = [.dormant, .idle, .working, .waiting, .attention, .failed, .exited(nil)]
         for status in statuses {
             for unseen in [false, true] {
                 var activity = Activity()
                 switch Activity.Ring.of(status: status, unseen: unseen) {
                 case .attention: activity.attention = 1
+                case .failed: activity.failed = 1
                 case .pending: activity.pending = 1
                 case .working: activity.working = 1
                 case .none: break
@@ -55,12 +59,14 @@ struct StatusStyleTests {
         // En un grupo manda lo más urgente.
         #expect(Activity(working: 3, pending: 1, attention: 0).ring == .pending)
         #expect(Activity(working: 3, pending: 2, attention: 1).ring == .attention)
+        #expect(Activity(working: 3, pending: 2, failed: 1).ring == .failed)
         #expect(Activity(working: 1).ring == .working)
     }
 
-    @Test("Color por estado: naranja, verde, miel o gris")
+    @Test("Color por estado: naranja, rojo, verde, miel o gris")
     func tints() {
         #expect(statusStyleSame(SessionStatus.attention.tint(unseen: false), Theme.attention))
+        #expect(statusStyleSame(SessionStatus.failed.tint(unseen: false), Theme.danger))
         #expect(statusStyleSame(SessionStatus.waiting.tint(unseen: true), Theme.pending))
         #expect(statusStyleSame(SessionStatus.working.tint(unseen: false), Theme.accent))
         // Una sesión se pinta como su ícono: si trabaja, miel (el «sin ver» lo cuenta su grupo).
@@ -81,6 +87,8 @@ struct StatusStyleTests {
         }
         check(.attention, unseen: true, .attention, Theme.attention, "Necesita permiso")
         check(.attention, unseen: false, .attention, Theme.attention, "Necesita permiso")
+        check(.failed, unseen: true, .failed, Theme.danger, "Se cortó")
+        check(.failed, unseen: false, .failed, Theme.danger, "Se cortó")
         check(.waiting, unseen: true, .pending, Theme.pending, "Tu turno")
         check(.waiting, unseen: false, .seen, nil, "Tu turno")
         check(.working, unseen: false, .working, Theme.accent, "Trabajando…")
@@ -96,7 +104,8 @@ struct StatusStyleTests {
 
         // Los grupos usan las mismas formas y los colores del anillo del riel.
         let rings: [(Activity.Ring, StatusGlyph, Color?, String)] = [
-            (.attention, .attention, Theme.attention, "Necesita permiso"), (.pending, .pending, Theme.pending, "Te espera"),
+            (.attention, .attention, Theme.attention, "Necesita permiso"), (.failed, .failed, Theme.danger, "Se cortó"),
+            (.pending, .pending, Theme.pending, "Te espera"),
             (.working, .working, Theme.accent, "Trabajando"), (.none, .none, nil, ""),
         ]
         for (ring, glyph, color, text) in rings {
@@ -106,23 +115,25 @@ struct StatusStyleTests {
             #expect(statusStyleSame(style.color, ring.color), "\(ring)")
         }
         // Una sesión sola destacada se dibuja igual que el grupo que destaca por ella.
-        for status in [SessionStatus.attention, .waiting, .working] {
-            let ring = Activity.Ring.of(status: status, unseen: status == .waiting)
-            #expect(StatusStyle.of(status: status, unseen: status == .waiting, kind: .codex).glyph == StatusStyle.of(ring: ring).glyph)
+        for status in [SessionStatus.attention, .failed, .waiting, .working] {
+            let unseen = status == .waiting || status == .failed
+            let ring = Activity.Ring.of(status: status, unseen: unseen)
+            #expect(StatusStyle.of(status: status, unseen: unseen, kind: .codex).glyph == StatusStyle.of(ring: ring).glyph)
         }
         // El Inicio titula cada grupo con el ícono de su estado (y un reloj en «Recientes»).
         let sessions = [Session(name: "a", kind: .claude), Session(name: "b", kind: .codex), Session(name: "c", kind: .claude),
-                        Session(name: "d", kind: .shell)]
-        let statuses: [UUID: SessionStatus] = [sessions[0].id: .attention, sessions[1].id: .waiting, sessions[2].id: .working]
+                        Session(name: "d", kind: .shell), Session(name: "e", kind: .codex)]
+        let statuses: [UUID: SessionStatus] = [sessions[0].id: .attention, sessions[1].id: .waiting, sessions[2].id: .working,
+                                               sessions[4].id: .failed]
         let project = Project(name: "p", path: "/tmp/p", branches: [Branch(name: "main", mode: .main, sessions: sessions)])
         let groups = HomeSessionGroups.build(projects: [project], status: { statuses[$0] })
-        #expect(groups.map { $0.title } == ["Necesitan permiso", "Tu turno", "Trabajando", "Recientes"])
-        #expect(groups.map { $0.ring } == [.attention, .pending, .working, .none])
+        #expect(groups.map { $0.title } == ["Necesitan permiso", "Se cortaron", "Tu turno", "Trabajando", "Recientes"])
+        #expect(groups.map { $0.ring } == [.attention, .failed, .pending, .working, .none])
     }
 
     @Test("Muestrario: los estados en el sidebar, la tarjeta y ⌘K se ven iguales")
     func swatches() async {
-        let statuses: [(SessionStatus, Bool)] = [(.attention, false), (.waiting, true), (.waiting, false), (.working, false),
+        let statuses: [(SessionStatus, Bool)] = [(.attention, false), (.failed, false), (.waiting, true), (.waiting, false), (.working, false),
                                                  (.idle, false), (.exited(0), false)]
         let view = VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(statuses.enumerated()), id: \.offset) { _, item in
@@ -134,7 +145,7 @@ struct StatusStyleTests {
                 }
             }
             HStack(spacing: 12) {
-                ForEach([Activity.Ring.attention, .pending, .working], id: \.self) { RingIndicator(ring: $0, size: 12) }
+                ForEach([Activity.Ring.attention, .failed, .pending, .working], id: \.self) { RingIndicator(ring: $0, size: 12) }
             }
         }
         .padding(16)
@@ -146,7 +157,7 @@ struct StatusStyleTests {
         #expect(StatusPill(status: .waiting, unseen: false, kind: .claude).indicator.style.glyph == .seen)
         #expect(StatusPill(status: .waiting, unseen: true, kind: .claude).indicator.style.glyph == .pending)
         let defaults = SnapshotDefaults()
-        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 270), name: "estados-muestrario", defaults: defaults.defaults)
+        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 310), name: "estados-muestrario", defaults: defaults.defaults)
         #expect(reps.count == 2)
         for rep in reps { #expect(Snapshot.distinctColors(rep) > 3) }
     }
@@ -156,10 +167,11 @@ struct StatusStyleTests {
         #expect(Activity.Ring.none.color == nil)
         #expect(statusStyleSame(Activity.Ring.working.color, Theme.accent))
         #expect(statusStyleSame(Activity.Ring.pending.color, Theme.pending))
+        #expect(statusStyleSame(Activity.Ring.failed.color, Theme.danger))
         #expect(statusStyleSame(Activity.Ring.attention.color, Theme.attention))
         // StatusRing y ActivityBadge toman el color de StatusStyle.of(ring:); el texto del globito
         // está en ActivityBadgeTests.
-        for ring in [Activity.Ring.none, .working, .pending, .attention] {
+        for ring in Activity.Ring.allCases {
             #expect(statusStyleSame(StatusStyle.of(ring: ring).color, ring.color))
         }
         // Una sesión sola y el grupo que la contiene se pintan igual.
@@ -173,6 +185,7 @@ struct StatusStyleTests {
     @Test("Símbolos y texto para VoiceOver")
     func symbolsAndLabels() {
         #expect(SessionStatus.attention.symbol == "exclamationmark.circle.fill")
+        #expect(SessionStatus.failed.symbol == "exclamationmark.triangle.fill")
         #expect(SessionStatus.exited(0).symbol == "stop.circle")
         #expect(SessionStatus.working.symbol == nil)
         #expect(StatusIndicator.accessibilityText(status: .waiting, unseen: true, kind: .claude) == "Tu turno, sin ver")

@@ -31,7 +31,7 @@ struct SessionCard: View {
                     header(style: style, status: status, unseen: unseen, fullName: true, showsText: false)
                     header(style: style, status: status, unseen: unseen, fullName: false, showsText: true)
                 }
-                summaryView(Self.summary(session: session, branchName: branch.name, title: rt?.title, notice: rt?.notice))
+                summaryView(Self.summary(session: session, branchName: branch.name, title: rt?.title, notice: rt?.notice), style: style)
                 footer(status: status, rt: rt)
                     .font(HiveFont.meta)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,25 +97,26 @@ struct SessionCard: View {
         }
     }
 
-    /// El borde destaca lo que te espera: naranja si pide permiso, verde si no la viste; si no, el
-    /// borde neutro.
+    /// El borde destaca lo que te espera: naranja si pide permiso, rojo si se cortó, verde si no la
+    /// viste; si no, el borde neutro.
     static func borderColor(_ style: StatusStyle) -> Color? {
         switch style.glyph {
         case .attention: Theme.attention.opacity(0.75)
+        case .failed: Theme.danger.opacity(0.75)
         case .pending: Theme.pending.opacity(0.6)
         default: nil
         }
     }
 
-    /// Debajo del nombre: lo que pide el agente (en naranja, mientras espera tu permiso: el «!» de
-    /// arriba ya dice qué es) o lo último que respondió.
+    /// Debajo del nombre: lo que pide el agente o por qué se cortó (en el color de ese estado: el
+    /// ícono de arriba ya dice qué es) o lo último que respondió.
     @ViewBuilder
-    private func summaryView(_ summary: Summary) -> some View {
+    private func summaryView(_ summary: Summary, style: StatusStyle) -> some View {
         Group {
             if summary.isNotice {
                 Text(summary.text)
-                    .foregroundStyle(Theme.attention)
-                    .accessibilityLabel("Necesita permiso: \(summary.text)")
+                    .foregroundStyle(style.color ?? Theme.secondaryText)
+                    .accessibilityLabel("\(style.text): \(summary.text)")
             } else {
                 Text(summary.text)
                     .foregroundStyle(Theme.secondaryText)
@@ -126,14 +127,14 @@ struct SessionCard: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// El texto de la tarjeta y si es el pedido de permiso.
+    /// El texto de la tarjeta y si es el aviso de su estado (qué permiso pide, por qué se cortó).
     struct Summary: Equatable {
         let text: String
         let isNotice: Bool
     }
 
-    /// Mientras pide permiso, el pedido le gana al último mensaje; si no, lo último que respondió el
-    /// agente, el título de la terminal o un texto de relleno.
+    /// Mientras pide permiso o está cortada, ese aviso le gana al último mensaje; si no, lo último que
+    /// respondió el agente, el título de la terminal o un texto de relleno.
     static func summary(session: Session, branchName: String, title: String?, notice: String?) -> Summary {
         if let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty {
             return Summary(text: notice, isNotice: true)

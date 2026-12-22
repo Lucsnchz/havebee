@@ -21,8 +21,8 @@ struct HomeSessionGroups {
 
     static let recentLimit = 6
 
-    /// «Necesitan permiso», «Tu turno», «Trabajando» y las 6 más recientes del resto. Los grupos
-    /// vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
+    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando» y las 6 más recientes del resto.
+    /// Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
     static func build(projects: [Project], status: (UUID) -> SessionStatus?) -> [Group] {
         var all: [Item] = []
         for project in projects {
@@ -32,12 +32,14 @@ struct HomeSessionGroups {
         }
         all.sort { $0.session.recency > $1.session.recency }
         let attention = all.filter { status($0.id) == .attention }
+        let failed = all.filter { status($0.id) == .failed }
         let waiting = all.filter { status($0.id) == .waiting }
         let working = all.filter { status($0.id) == .working }
-        let shown = Set((attention + waiting + working).map(\.id))
+        let shown = Set((attention + failed + waiting + working).map(\.id))
         let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit))
         return [
             Group(title: "Necesitan permiso", ring: .attention, items: attention),
+            Group(title: "Se cortaron", ring: .failed, items: failed),
             Group(title: "Tu turno", ring: .pending, items: waiting),
             Group(title: "Trabajando", ring: .working, items: working),
             Group(title: "Recientes", ring: .none, items: recent),
@@ -144,7 +146,7 @@ struct HomeView: View {
     }
 
     private func header(_ groups: [HomeSessionGroups.Group]) -> some View {
-        let waiting = groups.filter { $0.title == "Necesitan permiso" || $0.title == "Tu turno" }.map(\.items.count).reduce(0, +)
+        let waiting = groups.filter { [.attention, .failed, .pending].contains($0.ring) }.map(\.items.count).reduce(0, +)
         let working = groups.first { $0.title == "Trabajando" }?.items.count ?? 0
         return VStack(alignment: .leading, spacing: 4) {
             Text("Inicio")

@@ -1,15 +1,17 @@
 import HiveCore
 import SwiftUI
 
-// Única fuente de verdad de cómo se ve cada estado: naranja = necesita permiso, verde = te espera
-// y no la viste, miel = trabajando, sin color = nada que destacar. Prioridad en un grupo: permiso >
-// sin ver > trabajando. Todas las vistas (Inicio, ⌘K, tarjetas, sidebar, pestañas y riel) dibujan
+// Única fuente de verdad de cómo se ve cada estado: naranja = necesita permiso, rojo = se cortó por
+// un error, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar.
+// Prioridad en un grupo: permiso > se cortó > sin ver > trabajando. Todas las vistas (Inicio, ⌘K, tarjetas, sidebar, pestañas y riel) dibujan
 // los estados con `StatusStyle` y `StatusGlyphView`: nadie elige su propio ícono ni su color.
 
 /// La forma con la que se dibuja un estado.
 enum StatusGlyph: Equatable, CaseIterable {
     /// «!» naranja que rebota al aparecer: necesita permiso.
     case attention
+    /// Triángulo rojo: se cortó por un error.
+    case failed
     /// Punto verde lleno: te espera y no la viste.
     case pending
     /// Aro verde hueco: tu turno, pero ya la viste.
@@ -39,6 +41,7 @@ struct StatusStyle: Equatable {
         let text = status == .working && background ? backgroundText : status.label(for: kind)
         switch status {
         case .attention: return StatusStyle(glyph: .attention, color: Theme.attention, text: text)
+        case .failed: return StatusStyle(glyph: .failed, color: Theme.danger, text: text)
         case .waiting: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
                                      : StatusStyle(glyph: .seen, color: nil, text: text)
         case .working: return StatusStyle(glyph: .working, color: Theme.accent, text: text)
@@ -54,6 +57,7 @@ struct StatusStyle: Equatable {
     static func of(ring: Activity.Ring) -> StatusStyle {
         switch ring {
         case .attention: StatusStyle(glyph: .attention, color: ring.color, text: ring.accessibilityText ?? "")
+        case .failed: StatusStyle(glyph: .failed, color: ring.color, text: ring.accessibilityText ?? "")
         case .pending: StatusStyle(glyph: .pending, color: ring.color, text: ring.accessibilityText ?? "")
         case .working: StatusStyle(glyph: .working, color: ring.color, text: ring.accessibilityText ?? "")
         case .none: StatusStyle(glyph: .none, color: nil, text: "")
@@ -65,7 +69,7 @@ extension Activity.Ring {
     /// Lo que hay que destacar de una sesión sola (misma prioridad que `Activity.ring`).
     static func of(status: SessionStatus, unseen: Bool) -> Activity.Ring {
         if status == .attention { return .attention }
-        if unseen { return .pending }
+        if unseen { return status == .failed ? .failed : .pending }
         if status == .working { return .working }
         return .none
     }
@@ -76,6 +80,7 @@ extension Activity.Ring {
         case .none: nil
         case .working: Theme.accent
         case .pending: Theme.pending
+        case .failed: Theme.danger
         case .attention: Theme.attention
         }
     }
@@ -86,6 +91,7 @@ extension Activity.Ring {
         case .none: nil
         case .working: "Trabajando"
         case .pending: "Te espera"
+        case .failed: "Se cortó"
         case .attention: "Necesita permiso"
         }
     }
@@ -101,6 +107,7 @@ extension SessionStatus {
     var symbol: String? {
         switch self {
         case .attention: "exclamationmark.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
         case .exited: "stop.circle"
         default: nil
         }
@@ -115,7 +122,15 @@ extension SessionStatus {
         case .waiting: 3
         case .attention: 4
         case .exited: 5
+        case .failed: 6
         }
+    }
+
+    /// El estado con lo que pide o por qué se cortó: «Necesita permiso: Pide permiso para editar
+    /// app.php». nil sin nada que agregar al nombre del estado.
+    func explained(by notice: String?) -> String? {
+        guard let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty else { return nil }
+        return "\(label(for: .claude)): \(notice)"
     }
 }
 
@@ -131,6 +146,11 @@ struct StatusGlyphView: View {
         switch glyph {
         case .attention:
             AttentionSymbol(size: size * 1.25)
+        case .failed:
+            Image(systemName: SessionStatus.failed.symbol ?? "exclamationmark.triangle.fill")
+                .font(.system(size: size * 1.15))
+                .foregroundStyle(Theme.danger)
+                .accessibilityHidden(true)
         case .pending:
             PendingDot(size: size * 0.8)
         case .seen:
@@ -198,7 +218,7 @@ struct PendingDot: View {
     }
 }
 
-/// Indicador del estado destacado de un grupo (o de una sesión): permiso, sin ver o trabajando.
+/// Indicador del estado destacado de un grupo (o de una sesión): permiso, un corte, sin ver o trabajando.
 struct RingIndicator: View {
     let ring: Activity.Ring
     var size: CGFloat = 10

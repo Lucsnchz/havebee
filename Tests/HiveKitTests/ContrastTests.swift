@@ -50,7 +50,7 @@ struct ContrastTests {
     func onAccent() {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let text = HiveContrast.resolve(Theme.onAccentNSColor, in: appearance)
-            for fill in [Theme.accentNSColor, Theme.attentionNSColor, Theme.pendingNSColor] {
+            for fill in [Theme.accentNSColor, Theme.attentionNSColor, Theme.pendingNSColor, Theme.dangerNSColor] {
                 let background = HiveContrast.resolve(fill, in: appearance)
                 #expect(HiveContrast.ratio(text, on: background) >= 4.5, "\(appearance.rawValue): \(fill)")
             }

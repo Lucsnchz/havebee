@@ -14,9 +14,10 @@ public final class SessionRuntime {
     @ObservationIgnored var unseenByPermission = false
     public internal(set) var title = ""
     var terminal: HiveTerminalView?
-    /// Lo que pidió el agente al quedar esperando tu permiso (nil en cualquier otro estado).
-    public var notice: String? { status == .attention ? attentionNotice : nil }
-    var attentionNotice: String?
+    /// Lo que pide el agente si espera tu permiso, o por qué se cortó y qué hacer (nil en cualquier
+    /// otro estado).
+    public var notice: String? { status == .attention || status == .failed ? statusNotice : nil }
+    var statusNotice: String?
     /// La herramienta que pidió permiso, mientras siga en «Necesita permiso».
     @ObservationIgnored var pendingPermission: PermissionRequestKey?
     /// Se está armando su lanzamiento (búsquedas en disco fuera del hilo principal).
