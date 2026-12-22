@@ -497,7 +497,8 @@ extension AppStore {
         session.sentAway = nil
         session.elsewhere = nil
         // El número de su pestaña es el de acá: el que trae vale entre las pestañas de la otra computadora.
-        session.tabOrder = old?.session.tabOrder ?? self.project(projectId).flatMap(ProjectTabs.nextOrder)
+        let tabOrder = projects.takeTabOrder(in: projectId)
+        session.tabOrder = self.project(projectId)?.allSessions.first { $0.id == session.id }?.tabOrder ?? tabOrder
         if let old, old.branch.id == branchId {
             projects.updateBranch(branchId) { branch in
                 if let index = branch.sessions.firstIndex(where: { $0.id == session.id }) { branch.sessions[index] = session }

@@ -41,6 +41,23 @@ struct StoreTabOrderTests {
         #expect(w.tabs == "A X B C Y")
     }
 
+    @Test("Archivar, ordenar por primera vez y deshacer: vuelve a su lugar, y una sesión nueva sigue quedando última")
+    func archiveBeforeOrdering() throws {
+        let w = try TabsWorld()
+        w.store.archive(w.id("B"))
+        w.store.moveTab(w.id("Y"), to: 0)
+        #expect(w.tabs == "Y A C X")
+        w.store.performUndo()
+        #expect(w.tabs == "Y A B C X")
+        w.store.requestNewSession(branchId: w.branch("main").id, kind: .shell)
+        #expect(w.tabs == "Y A B C X Terminal 1")
+        // Una que llegó sin número, de otra computadora con la versión anterior.
+        w.store.projects.updateBranch(w.branch("checkout").id) { $0.sessions.append(Session(name: "Z", kind: .claude)) }
+        #expect(w.tabs == "Y A B C X Terminal 1 Z")
+        w.store.requestNewSession(branchId: w.branch("main").id, kind: .shell)
+        #expect(w.tabs == "Y A B C X Terminal 1 Z Terminal 2")
+    }
+
     @Test("El árbol y las pestañas se siguen, y volver al orden por rama se puede deshacer")
     func tree() throws {
         let w = try TabsWorld()

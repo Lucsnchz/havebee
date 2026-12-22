@@ -142,6 +142,51 @@ struct ProjectTabsTests {
         #expect(Self.names(project) == "YABCX")
     }
 
+    /// Archiva o restaura una sesión.
+    static func archive(_ name: String, _ archived: Bool = true, in project: inout Project) {
+        var projects = [project]
+        projects.updateSession(id(name, in: project)) { $0.archivedAt = archived ? .reference : nil }
+        project = projects[0]
+    }
+
+    @Test("Una archivada antes del primer orden a mano también vuelve a su lugar", arguments: [
+        ("A", "Y", 0, "YABCX"), ("B", "Y", 0, "YABCX"), ("X", "Y", 0, "YABCX"), ("B", "X", 1, "AXBCY"), ("Y", "A", 3, "BCXYA"),
+    ])
+    func archivedBeforeOrdering(archived: String, moved: String, index: Int, expected: String) {
+        var project = Self.project()
+        Self.archive(archived, in: &project)
+        project = moving(project, moved, to: index)
+        Self.archive(archived, false, in: &project)
+        #expect(Self.names(project) == expected)
+    }
+
+    @Test("Las archivadas entran en la numeración de cero y no quedan con un número viejo")
+    func archivedWhenRenumbering() {
+        var project = Self.project(["A": 40, "B": 41, "C": 42, "X": 42.nextUp, "Y": 50])
+        Self.archive("B", in: &project)
+        project = moving(project, "Y", to: 2) // entre C y X no hay lugar
+        #expect(Self.orders(project) == ["A": 0, "B": 1, "C": 2, "Y": 3, "X": 4])
+        Self.archive("B", false, in: &project)
+        #expect(Self.names(project) == "ABCYX")
+        // Y al volver al orden por rama, tampoco pierde su lugar en la suya.
+        Self.archive("B", in: &project)
+        project = ProjectTabs.byBranch(project)
+        Self.archive("B", false, in: &project)
+        #expect(Self.names(project) == "ABCYX" && !ProjectTabs.hasManualOrder(project))
+    }
+
+    @Test("Una nueva va después de todas, también de las que llegaron sin número")
+    func newAfterUnnumbered() {
+        var projects = [Self.project(["A": 5, "X": 3, "Y": 9])]
+        #expect(Self.names(projects[0]) == "XAYBC")
+        let order = projects.takeTabOrder(in: projects[0].id)
+        #expect(order == 12 && Self.names(projects[0]) == "XAYBC")
+        #expect(Self.orders(projects[0]) == ["A": 5, "X": 3, "Y": 9, "B": 10, "C": 11])
+        // Sin un orden a mano no se numera nada.
+        projects = [Self.project()]
+        #expect(projects.takeTabOrder(in: projects[0].id) == nil && !ProjectTabs.hasManualOrder(projects[0]))
+    }
+
     @Test("Un estado guardado antes de que hubiera orden se lee igual")
     func oldState() throws {
         var session = Session(name: "A", kind: .claude, createdAt: .reference)

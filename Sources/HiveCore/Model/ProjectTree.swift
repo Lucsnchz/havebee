@@ -77,6 +77,16 @@ extension Array where Element == Project {
         return false
     }
 
+    /// El número para la pestaña de una sesión nueva: el último más 1, así queda al final. Antes toman el suyo
+    /// las que no tienen (llegaron de otra computadora con una versión anterior): si no, quedarían después.
+    /// Nil si las pestañas siguen el orden de las ramas.
+    public mutating func takeTabOrder(in projectId: UUID) -> Double? {
+        guard let project = project(projectId), ProjectTabs.hasManualOrder(project) else { return nil }
+        let numbered = ProjectTabs.numbered(project)
+        updateProject(projectId) { $0 = numbered }
+        return ProjectTabs.nextOrder(in: numbered)
+    }
+
     /// Agrega un repo antes de «Terminales», que siempre queda último.
     public mutating func insertRepo(_ project: Project) {
         insert(project, at: firstIndex(where: \.isScratch) ?? endIndex)
@@ -240,44 +250,56 @@ public enum ProjectTabs {
     public static func byBranch(_ project: Project) -> Project {
         var result = project
         for b in result.branches.indices {
-            result.branches[b].sessions = result.branches[b].activeSessions + result.branches[b].archivedSessions
+            result.branches[b].sessions = inOrder(result.branches[b].sessions, by: \.tabOrder)
             for s in result.branches[b].sessions.indices { result.branches[b].sessions[s].tabOrder = nil }
         }
         return result
     }
 
-    /// El número para una sesión nueva: el último más 1, así su pestaña queda al final. Nil si las
-    /// pestañas siguen el orden de las ramas.
-    public static func nextOrder(in project: Project) -> Double? {
+    /// El último número más 1. Nil si las pestañas siguen el orden de las ramas.
+    static func nextOrder(in project: Project) -> Double? {
         project.allSessions.compactMap(\.tabOrder).max().map { $0 + 1 }
+    }
+
+    /// El proyecto con un número en cada sesión que no tiene. Siguen al último, así lo que se ve no cambia.
+    /// Las archivadas también: al restaurarlas vuelven a su lugar.
+    static func numbered(_ project: Project) -> Project {
+        var result = project
+        var next = nextOrder(in: project) ?? 0
+        for b in result.branches.indices {
+            for s in result.branches[b].sessions.indices where result.branches[b].sessions[s].tabOrder == nil {
+                result.branches[b].sessions[s].tabOrder = next
+                next += 1
+            }
+        }
+        return result
     }
 
     /// El proyecto con la pestaña `id` en el lugar `index` (contado sin ella). Cambia solo su número;
     /// se numeran las demás únicamente la primera vez, o si entre sus vecinas ya no hay lugar.
     public static func moving(_ project: Project, tab id: UUID, to index: Int) -> Project {
-        var tabs = make(project).tabs.map(\.session)
-        guard let from = tabs.firstIndex(where: { $0.id == id }) else { return project }
+        let tabs = make(project).tabs.map(\.id)
+        guard let from = tabs.firstIndex(of: id) else { return project }
         let index = min(max(index, 0), tabs.count - 1)
         guard index != from else { return project }
-        // Las que no tienen número (todas, la primera vez) toman los que siguen al último.
-        var next = nextOrder(in: project) ?? 0
-        for i in tabs.indices where tabs[i].tabOrder == nil {
-            tabs[i].tabOrder = next
-            next += 1
+        var result = numbered(project)
+        let others = tabs.filter { $0 != id }
+        // Entre todas, con las archivadas, que guardan su lugar: va pegada a la pestaña anterior, o en la punta.
+        var all = inOrder(result.allSessions, by: \.tabOrder).map(\.id).filter { $0 != id }
+        var orders = result.allSessions.reduce(into: [UUID: Double]()) { $0[$1.id] = $1.tabOrder }
+        let place = switch index {
+        case 0: 0
+        case others.count: all.count
+        default: (all.firstIndex(of: others[index - 1]) ?? 0) + 1
         }
-        var moved = tabs.remove(at: from)
-        let before = index > 0 ? tabs[index - 1].tabOrder : nil
-        let after = index < tabs.count ? tabs[index].tabOrder : nil
-        moved.tabOrder = between(before, after)
-        tabs.insert(moved, at: index)
-        if moved.tabOrder == nil {
-            for i in tabs.indices { tabs[i].tabOrder = Double(i) }
+        let order = between(place > 0 ? orders[all[place - 1]] : nil, place < all.count ? orders[all[place]] : nil)
+        all.insert(id, at: place)
+        if let order { orders[id] = order } else {
+            for (index, id) in all.enumerated() { orders[id] = Double(index) }
         }
-        let orders = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0.tabOrder) })
-        var result = project
         for b in result.branches.indices {
             for s in result.branches[b].sessions.indices {
-                if let order = orders[result.branches[b].sessions[s].id] { result.branches[b].sessions[s].tabOrder = order }
+                result.branches[b].sessions[s].tabOrder = orders[result.branches[b].sessions[s].id]
             }
         }
         return result

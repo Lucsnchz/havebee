@@ -55,7 +55,7 @@ extension AppStore {
     private func addSession(to branchId: UUID, kind: SessionKind) -> Session? {
         guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return nil }
         let session = Session(name: ctx.branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now(),
-                              tabOrder: ProjectTabs.nextOrder(in: ctx.project))
+                              tabOrder: projects.takeTabOrder(in: ctx.project.id))
         projects.updateBranch(branchId) { $0.sessions.append(session) }
         runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
         scheduleSave()
