@@ -61,7 +61,8 @@ int guardian_spawn_detached(const char *path, char *const argv[], char *const en
     for (int standard = 0; standard < 3; standard++) {
         posix_spawn_file_actions_addopen(&actions, standard, "/dev/null", O_RDWR, 0);
     }
-    if (listener == 3) posix_spawn_file_actions_addinherit_np(&actions, 3);
+    if (listener < 0) {}
+    else if (listener == 3) posix_spawn_file_actions_addinherit_np(&actions, 3);
     else posix_spawn_file_actions_adddup2(&actions, listener, 3);
     error = posix_spawn(pid, path, &actions, &attributes, argv, envp);
     posix_spawn_file_actions_destroy(&actions);

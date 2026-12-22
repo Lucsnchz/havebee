@@ -14,7 +14,7 @@ pid_t guardian_spawn_in_terminal(const char *path, char *const argv[], char *con
                                  const struct winsize *size, int *master);
 
 /// Abre el guardián suelto: en su propia sesión, responsable de sí mismo ante los permisos de macOS, sin nada
-/// de quien lo abre salvo `listener`, que recibe como descriptor 3. Devuelve 0, o la causa.
+/// de quien lo abre salvo `listener`, que recibe como descriptor 3 (-1: nada). Devuelve 0, o la causa.
 int guardian_spawn_detached(const char *path, char *const argv[], char *const envp[], int listener, pid_t *pid);
 
 /// Manda `data` con el descriptor `fd` pegado. Devuelve cuántos bytes salieron, o -1.

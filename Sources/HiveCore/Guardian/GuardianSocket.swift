@@ -90,7 +90,10 @@ public struct GuardianTrust: Sendable {
 
     init(requirement: String?) { self.requirement = requirement }
 
-    /// La misma firma y el mismo identificador que este programa.
+    /// El ícono de la barra de menú no puede llevar el identificador de Havebee: macOS lo tomaría por otra Havebee.
+    static let menuSuffix = ".menu"
+
+    /// La misma firma que este programa, y el identificador de Havebee o el de su ícono.
     public static func sameSigner() -> GuardianTrust {
         var code: SecCode?
         var still: SecStaticCode?
@@ -101,7 +104,12 @@ public struct GuardianTrust: Sendable {
               let signed = information as? [String: Any],
               let team = signed[kSecCodeInfoTeamIdentifier as String] as? String,
               let identifier = signed[kSecCodeInfoIdentifier as String] as? String else { return GuardianTrust(requirement: nil) }
-        return GuardianTrust(requirement: "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(team)\"")
+        return GuardianTrust(requirement: requirement(for: identifier, team: team))
+    }
+
+    static func requirement(for identifier: String, team: String) -> String {
+        let app = identifier.hasSuffix(menuSuffix) ? String(identifier.dropLast(menuSuffix.count)) : identifier
+        return "anchor apple generic and (identifier \"\(app)\" or identifier \"\(app)\(menuSuffix)\") and certificate leaf[subject.OU] = \"\(team)\""
     }
 
     func accepts(_ fd: Int32) -> Bool {

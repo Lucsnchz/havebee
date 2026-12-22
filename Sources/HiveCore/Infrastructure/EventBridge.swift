@@ -233,7 +233,7 @@ public final class EventWatcher: @unchecked Sendable {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files {
             // Uno a medio escribir también puede ser de ellos.
-            if !launches.isEmpty, file.pathExtension != "evt" || Self.read(file)?.launchId.map(launches.contains) == true { continue }
+            if !launches.isEmpty, file.pathExtension != "evt" || Self.event(in: file)?.launchId.map(launches.contains) == true { continue }
             try? FileManager.default.removeItem(at: file)
         }
         inFlight.removeAll()
@@ -255,17 +255,24 @@ public final class EventWatcher: @unchecked Sendable {
     /// Antes de purgar al arrancar, permite reconciliar el trabajo pendiente con los últimos hooks.
     /// No consume los archivos ni entrega avisos de una ejecución vieja a terminales nuevas.
     public static func pendingEvents(in directory: URL) -> [HiveEvent] {
+        var none: Set<String> = []
+        return pendingEvents(in: directory, except: &none)
+    }
+
+    /// Los que no estén en `read`, que se lleva los nombres de los que devuelve.
+    static func pendingEvents(in directory: URL, except read: inout Set<String>) -> [HiveEvent] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory,
                          includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         func modified(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         }
-        return files.filter { $0.pathExtension == "evt" }
+        let fresh = files.filter { $0.pathExtension == "evt" && !read.contains($0.lastPathComponent) }
             .sorted { (modified($0), $0.lastPathComponent) < (modified($1), $1.lastPathComponent) }
-            .compactMap { read($0) }
+        read.formUnion(fresh.map(\.lastPathComponent))
+        return fresh.compactMap { event(in: $0) }
     }
 
-    private static func read(_ file: URL) -> HiveEvent? {
+    private static func event(in file: URL) -> HiveEvent? {
         (try? Data(contentsOf: file)).flatMap { HiveEvent.parse(String(decoding: $0, as: UTF8.self)) }
     }
 
@@ -284,7 +291,7 @@ public final class EventWatcher: @unchecked Sendable {
         var events: [HiveEvent] = []
         for file in files {
             if requiresAcknowledgement, lock.withLock({ inFlight[file] != nil }) { continue }
-            guard var event = Self.read(file) else {
+            guard var event = Self.event(in: file) else {
                 try? fm.removeItem(at: file)
                 continue
             }

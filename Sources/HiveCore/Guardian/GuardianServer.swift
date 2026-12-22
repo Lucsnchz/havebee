@@ -13,6 +13,8 @@ public final class GuardianServer: @unchecked Sendable {
         public var lag = 1 << 20
         /// Cuánto sigue abierto sin nada que cuidar.
         public var idle: TimeInterval = 60
+        /// Cuánto se espera a que Havebee vuelva antes de avisar que lo que corre quedó solo.
+        public var alone: TimeInterval = 5
         /// Cuánto se espera lo último de un programa que terminó, si algo que dejó corriendo tiene la terminal abierta.
         public var drain: TimeInterval = 0.5
 
@@ -25,19 +27,24 @@ public final class GuardianServer: @unchecked Sendable {
     private let limits: Limits
     /// Ya no queda nada que cuidar.
     private let onIdle: @Sendable () -> Void
+    /// Quedó algo corriendo y Havebee no está.
+    private let onAlone: @Sendable () -> Void
 
     private var accepting: DispatchSourceRead?
     private var clients: [ObjectIdentifier: Client] = [:]
     private var sessions: [UUID: Session] = [:]
     private var idleSince = 0
+    private var aloneSince = 0
     private var closing = false
     private let scratch = UnsafeMutableRawBufferPointer.allocate(byteCount: 64 << 10, alignment: 16)
 
-    public init(listener: Int32, trust: GuardianTrust, limits: Limits = Limits(), onIdle: @escaping @Sendable () -> Void) {
+    public init(listener: Int32, trust: GuardianTrust, limits: Limits = Limits(), onAlone: @escaping @Sendable () -> Void = {},
+                onIdle: @escaping @Sendable () -> Void) {
         self.listener = listener
         self.trust = trust
         self.limits = limits
         self.onIdle = onIdle
+        self.onAlone = onAlone
     }
 
     deinit { scratch.deallocate() }
@@ -191,6 +198,7 @@ public final class GuardianServer: @unchecked Sendable {
         if let session = client.session, session.client === client {
             session.client = nil
             resume(session)
+            checkAlone()
         }
         client.session = nil
         checkIdle()
@@ -519,6 +527,20 @@ public final class GuardianServer: @unchecked Sendable {
             self.closing = true
             self.onIdle()
         }
+    }
+
+    private func checkAlone() {
+        aloneSince += 1
+        guard isAlone else { return }
+        let since = aloneSince
+        queue.asyncAfter(deadline: .now() + limits.alone) { [weak self] in
+            guard let self, self.aloneSince == since, self.isAlone, !self.closing else { return }
+            self.onAlone()
+        }
+    }
+
+    private var isAlone: Bool {
+        !sessions.values.contains { $0.client != nil } && sessions.values.contains { !$0.exited && !$0.isForgotten }
     }
 
     private var isIdle: Bool { clients.isEmpty && !sessions.values.contains { !$0.exited } }

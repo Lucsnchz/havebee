@@ -32,6 +32,12 @@ let package = Package(
             dependencies: ["HiveCore"],
             path: "Sources/HiveHost"
         ),
+        // El ícono de la barra de menú mientras algo sigue sin Havebee.
+        .executableTarget(
+            name: "havebee-menu",
+            dependencies: ["HiveCore"],
+            path: "Sources/HiveMenu"
+        ),
         // Estado de la app, terminal, servicios del sistema y vistas (SwiftUI/AppKit). También Swift 6 estricto.
         .target(
             name: "HiveKit",
@@ -60,7 +66,7 @@ let package = Package(
         ),
         .testTarget(
             name: "HiveKitTests",
-            dependencies: ["HiveKit", "HiveCore"],
+            dependencies: ["HiveKit", "HiveCore", "havebee-menu"],
             path: "Tests/HiveKitTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

@@ -71,25 +71,34 @@ private final class Client {
     }
 }
 
+private extension Client {
+    /// Un shell que espera órdenes.
+    static func shell(_ bench: Bench, id: UUID, note: Data) -> Client {
+        bench.run("-f", id: id, shell: ["/bin/zsh"], note: note)
+    }
+}
+
 private final class Bench {
     let dir = ShortDir()
     let server: GuardianServer
     let idle = Flag()
+    let alone = Flag()
     let address: String
 
     final class Flag: @unchecked Sendable {
         private let lock = NSLock()
-        private var value = false
-        var isUp: Bool { lock.withLock { value } }
-        func raise() { lock.withLock { value = true } }
+        private var value = 0
+        var isUp: Bool { count > 0 }
+        var count: Int { lock.withLock { value } }
+        func raise() { lock.withLock { value += 1 } }
     }
 
     init(trust: GuardianTrust = GuardianTrust(requirement: nil), _ change: (inout GuardianServer.Limits) -> Void = { _ in }) throws {
         address = dir.url.appendingPathComponent("a.sock").path
         var limits = GuardianServer.Limits()
         change(&limits)
-        let idle = idle
-        server = GuardianServer(listener: try GuardianSocket.listen(at: address), trust: trust, limits: limits) { idle.raise() }
+        let idle = idle, alone = alone
+        server = GuardianServer(listener: try GuardianSocket.listen(at: address), trust: trust, limits: limits, onAlone: { alone.raise() }) { idle.raise() }
         server.start()
     }
 
@@ -350,6 +359,109 @@ struct GuardianTests {
         #expect(await back.eventually { _ in bench.idle.isUp })
     }
 
+    @Test("Avisa una vez que lo que corre quedó solo, y no si Havebee vuelve enseguida o si se cortó todo")
+    func alone() async throws {
+        let bench = try Bench { $0.alone = 0.15 }
+        let client = bench.run("echo listo; read x")
+        #expect(await client.eventually { $0.hasLine })
+        let id = try #require(client.session?.id)
+        // Un reinicio: se va y vuelve.
+        client.connection.close()
+        let back = bench.attach(id)
+        #expect(await back.eventually { $0.liveAt != nil })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!bench.alone.isUp)
+        back.connection.close()
+        #expect(await back.eventually { _ in bench.alone.isUp })
+        // El ícono pregunta todo el tiempo: eso no lo vuelve a poner.
+        for _ in 0..<5 {
+            _ = try bench.sessions
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        #expect(bench.alone.count == 1)
+        let last = bench.attach(id)
+        #expect(await last.eventually { $0.liveAt != nil })
+        last.connection.finish(GuardianFinish(grace: 0.1, forgets: true))
+        last.connection.close()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(bench.alone.count == 1)
+    }
+
+    @Test("La firma que acepta: la de Havebee y la de su ícono, del mismo dueño")
+    func requirement() throws {
+        let rule = GuardianTrust.requirement(for: "com.lucianosanchez.hive", team: "ABC")
+        #expect(rule == GuardianTrust.requirement(for: "com.lucianosanchez.hive.menu", team: "ABC"))
+        #expect(rule.contains("(identifier \"com.lucianosanchez.hive\" or identifier \"com.lucianosanchez.hive.menu\") and certificate leaf[subject.OU] = \"ABC\""))
+        var parsed: SecRequirement?
+        #expect(SecRequirementCreateWithString(rule as CFString, [], &parsed) == errSecSuccess)
+    }
+
+    @Test("El ícono sabe qué trabaja y qué te espera, por la nota de Havebee y lo que avisan los agentes")
+    func watches() async throws {
+        let bench = try Bench()
+        let events = bench.dir.url.appendingPathComponent("events", isDirectory: true)
+        try FileManager.default.createDirectory(at: events, withIntermediateDirectories: true)
+        func note(_ title: String, _ session: String?) -> Data {
+            Data((#"{"title":"\#(title)""# + (session.map { #","session":{"id":"\#(UUID().uuidString)",\#($0)}"# } ?? #","command":{"name":"npm"}"#) + "}").utf8)
+        }
+        let claude = UUID(), codex = UUID(), command = UUID(), idle = UUID(), busy = UUID(), done = UUID()
+        let clients = [
+            bench.run("read x", id: claude, note: note("Deploy", #""kind":"claude","status":{"working":{}}"#)),
+            bench.run("read x", id: codex, note: note("Arreglo", #""kind":"codex","status":{"working":{}}"#)),
+            bench.run("read x", id: command, note: note("Servidor", nil)),
+            bench.run("PS1='$ '; echo listo", id: done, note: note("Terminado", nil)),
+        ]
+        let shells = [
+            Client.shell(bench, id: idle, note: note("Quieta", #""kind":"shell","status":{"idle":{}}"#)),
+            Client.shell(bench, id: busy, note: note("Tests", #""kind":"shell","status":{"idle":{}}"#)),
+        ]
+        for client in clients.dropLast() + shells { #expect(await client.eventually { $0.terminal >= 0 }) }
+        #expect(await clients[3].eventually { $0.ending != nil })
+        shells[1].type("cat\n")
+        let watch = GuardedWatch(trust: GuardianTrust(requirement: nil), running: { [connect = bench.connect] in [connect] }, events: events)
+        func states() -> [String: GuardedWork.State] { Dictionary(uniqueKeysWithValues: watch.works().map { ($0.name, $0.state) }) }
+        let start: [String: GuardedWork.State] = ["Deploy": .working, "Arreglo": .working, "Servidor": .working, "Quieta": .waiting, "Tests": .working]
+        #expect(await clients[0].eventually { _ in states() == start }, "\(states())")
+
+        var count = 0
+        func hook(_ source: String, _ name: String, _ launch: UUID, _ payload: String) throws {
+            count += 1
+            try "\(UUID().uuidString)\t\(source)\t\(name)\t\(launch.uuidString)\n\(payload)".write(to: events.appendingPathComponent("\(count).evt"), atomically: true, encoding: .utf8)
+        }
+        try hook("claude", "PermissionRequest", claude, #"{"tool_name":"Bash","tool_input":{"command":"ls"}}"#)
+        #expect(states()["Deploy"] == .waiting)
+        try hook("claude", "PostToolUse", claude, #"{"tool_name":"Bash","tool_input":{"command":"ls"}}"#)
+        #expect(states()["Deploy"] == .working)
+        try hook("claude", "Stop", claude, "{}")
+        try hook("codex", "notify", codex, #"{"type":"agent-turn-complete","thread-id":"t","last-assistant-message":"listo"}"#)
+        try hook("claude", "Stop", UUID(), "{}")
+        let works = watch.works()
+        #expect(works.map(\.name) == ["Arreglo", "Deploy", "Quieta", "Servidor", "Tests"] && works.map(\.state) == [.waiting, .waiting, .waiting, .working, .working])
+        #expect(GuardedWork.summary(works) == "2 trabajando · 3 te esperan")
+        #expect(GuardedWork.summary([works[0]]) == "1 te espera" && GuardedWork.summary([works[4]]) == "1 trabajando")
+        // Son para Havebee: siguen ahí.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: events.path).count == 5)
+    }
+
+    @Test("Un ícono por carpeta, y «Cortar todo» no deja nada")
+    func menuPlace() async throws {
+        let bench = try Bench()
+        let client = bench.run("trap 'exit 4' TERM; echo listo; while :; do sleep 0.02; done")
+        #expect(await client.eventually { $0.hasLine })
+        let pid = try #require(client.session?.pid)
+        client.connection.close()
+        let trust = GuardianTrust(requirement: nil)
+        var first = GuardianPlace(directory: bench.dir.url, trust: trust)
+        #expect(first != nil && GuardianPlace(directory: bench.dir.url, trust: trust) == nil)
+        var works: [GuardedWork] = []
+        first?.read { works = $0 }
+        #expect(await client.eventually { _ in !works.isEmpty })
+        first?.finish(works)
+        #expect(await client.eventually { _ in (try? bench.sessions.isEmpty) == true && kill(pid, 0) != 0 })
+        first = nil
+        #expect(await client.eventually { _ in GuardianPlace(directory: bench.dir.url, trust: trust) != nil })
+    }
+
     @Test("No le hace caso a quien no es Havebee, ni a lo que no entiende")
     func distrusts() async throws {
         let strict = try Bench(trust: GuardianTrust(requirement: "anchor apple generic and identifier \"com.lucianosanchez.hive\""))
@@ -396,8 +508,37 @@ struct GuardianProgramTests {
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: try #require(hiveHost), to: package.appendingPathComponent("hive-host"))
         var host = try #require(GuardianHost(source: dir.url.appendingPathComponent("app/guardian.bundle"), directory: dir.url.appendingPathComponent("g"), trust: GuardianTrust(requirement: nil)))
-        host.environment = ["HIVE_HOST_IDLE": idle]
+        host.environment = ["HIVE_HOST_IDLE": idle, "HIVE_HOST_ALONE": "0.2"]
         return host
+    }
+
+    @Test("Cuando Havebee no vuelve, abre el ícono desde su copia y le dice dónde está todo")
+    func opensMenu() async throws {
+        let dir = ShortDir()
+        // Un ícono de mentira, que anota con qué lo abrieron.
+        let menu = dir.url.appendingPathComponent("app/menu.app/Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: menu, withIntermediateDirectories: true)
+        let program = menu.appendingPathComponent("havebee-menu")
+        try "#!/bin/sh\nprintf '%s\\n' \"$0\" \"$@\" > \(dir.url.path)/abierto.tmp; mv \(dir.url.path)/abierto.tmp \(dir.url.path)/abierto\n".write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let host = try host(in: dir)
+        let client = Client(trust: host.trust)
+        client.connection.open(GuardianRequest(.start, id: UUID(), program: .init(executable: "/bin/sh", arguments: ["-c", "echo $PPID; exec cat"], environment: [], directory: "/")), connect: { try host.connect() })
+        #expect(await client.eventually { $0.hasLine })
+        let pid = try #require(Int32(client.text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let opened = dir.url.appendingPathComponent("abierto")
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!FileManager.default.fileExists(atPath: opened.path))
+        client.connection.close()
+        #expect(await client.eventually { _ in FileManager.default.fileExists(atPath: opened.path) })
+        let lines = try String(contentsOf: opened, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(lines.prefix(2) == ["\(dir.url.path)/g/\(host.version)/menu.app/Contents/MacOS/havebee-menu", "\(dir.url.path)/g"] && lines.count == 3, "\(lines)")
+        let back = Client(trust: host.trust)
+        back.connection.open(GuardianRequest(.attach, id: client.session?.id), connect: try #require(host.running().first))
+        back.connection.finish(GuardianFinish(grace: 0.2, forgets: true))
+        #expect(await back.eventually { $0.ending != nil })
+        back.connection.close()
+        #expect(await back.eventually(5) { _ in kill(pid, 0) != 0 })
     }
 
     @Test("Se abre solo, uno para todas, atiende desde su copia y se va cuando no queda nada")
