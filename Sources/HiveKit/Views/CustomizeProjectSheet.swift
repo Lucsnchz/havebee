@@ -163,15 +163,15 @@ struct CustomizeProjectSheet: View {
     private var emojiPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: 6), count: 12), spacing: 6) {
-                ForEach(IconChoices.emojis, id: \.self) { option in
+                ForEach(IconChoices.emojis, id: \.self) { emoji in
                     Button {
                         form.kind = .emoji
-                        form.emoji = option
+                        form.emoji = emoji
                     } label: {
-                        Text(option)
+                        Text(emoji)
                             .font(HiveIcon.header)
                             .frame(width: 30, height: 30)
-                            .background(option == form.emoji ? color.color.opacity(0.35) : Color.primary.opacity(0.06),
+                            .background(emoji == form.emoji ? color.color.opacity(0.35) : Color.primary.opacity(0.06),
                                         in: RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)

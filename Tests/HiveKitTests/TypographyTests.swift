@@ -171,19 +171,47 @@ struct TypographyTests {
     // MARK: - Que no vuelvan los tamaños sueltos
 
     /// Lo que no puede estar en una vista: un tamaño escrito a mano, un estilo del sistema (`.caption` mide 10 puntos) o
-    /// algo que achique la letra. La letra de la terminal la elige el usuario y no pasa por acá.
+    /// algo que achique la letra. La letra de la terminal la elige el usuario y no pasa por acá. Se busca en el archivo
+    /// entero, no por renglón: `.font(.system(` y su tamaño pueden estar en dos.
     private static let loose: [(pattern: String, reason: String)] = [
-        (#"\.system\((size:|\.[a-z])"#, "un tamaño suelto"),
-        (#"[sS]ystemFont\(ofSize:(?! HiveFont\.Size\.)"#, "un tamaño suelto"),
-        (#"(\.font\(|\.font = |\bFont|\? |: )\.(largeTitle|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b"#, "un estilo del sistema"),
+        (#"\.system\(\s*(size:|\.[a-z])"#, "un tamaño suelto"),
+        (#"[fF]ont\(\s*ofSize:(?!\s*HiveFont\.Size\.\w+\s*[,)])"#, "un tamaño suelto"),
+        (#"\.custom\([^)]*[sS]ize:|NSFont\(\s*(name|descriptor):|\bFont\(|CTFontCreate"#, "una letra elegida a mano"),
+        // Como parte de otra cosa (`case .title(let group)`, `\.title`, `session.title`) no son una letra.
+        (#"((?<![\w)\]}?!\\])|\bFont)\.(largeTitle|title[23]?|headline|subheadline|body|callout|footnote|caption[12]?)\b(?!\()"#, "un estilo del sistema"),
+        (#"preferredFont\("#, "un estilo del sistema"),
         (#"\.minimumScaleFactor\("#, "una letra que se achica"),
         // El control más chico escribe a 9 puntos; el círculo de espera no tiene letra.
-        (#"^(?!.*ProgressView\(\)).*\.controlSize\(\.mini\)"#, "un control con letra de 9 puntos"),
+        (#"(?<!== )(?<!ProgressView\(\)\s{0,60}\.controlSize\()\.mini\b"#, "un control con letra de 9 puntos"),
     ]
 
-    private static func problem(in line: String) -> String? {
-        guard !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") else { return nil }
-        return loose.first { line.range(of: $0.pattern, options: .regularExpression) != nil }?.reason
+    /// Lo que va entre paréntesis, hasta con tres pares más adentro.
+    private static let arguments = (0..<3).reduce(#"\([^()]*+\)"#) { inner, _ in #"\((?:[^()]++|"# + inner + #")*+\)"# }
+
+    /// El código sin sus íconos: cada `Image(…)` con lo que se le aplica, y el emoji de un proyecto, que es un dibujo.
+    private static func withoutIcons(_ source: String) throws -> String {
+        let icon = try NSRegularExpression(pattern: #"(?:\bImage"# + arguments + #"|\bText\(emoji\))(?:\s*\.\w+(?:"# + arguments + ")?)*+")
+        var source = source
+        for match in icon.matches(in: source, range: NSRange(source.startIndex..., in: source)).reversed() {
+            let range = try #require(Range(match.range, in: source)), text = source[range]
+            // Un texto puesto encima del ícono sigue siendo un texto. Los renglones quedan, para decir dónde está cada cosa.
+            guard !text.dropFirst().contains("Text(") else { continue }
+            source.replaceSubrange(range, with: String(repeating: "\n", count: text.count { $0 == "\n" }))
+        }
+        return source
+    }
+
+    /// Los problemas de un archivo, con su renglón.
+    private static func problems(in lines: [String]) throws -> [(line: Int, reason: String)] {
+        let code = lines.map { $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? "" : $0 }.joined(separator: "\n")
+        func find(_ pattern: String, _ reason: String, in code: String) throws -> [(line: Int, reason: String)] {
+            try NSRegularExpression(pattern: pattern).matches(in: code, range: NSRange(code.startIndex..., in: code)).map {
+                ((code as NSString).substring(to: $0.range.location).count { $0 == "\n" } + 1, reason)
+            }
+        }
+        // Los tamaños de los íconos pueden ser de menos de 11: van solo en ellos.
+        return try loose.flatMap { try find($0.pattern, $0.reason, in: code) }
+            + find(#"HiveIcon\."#, "un tamaño de ícono en algo que no es un ícono", in: withoutIcons(code))
     }
 
     /// Los renglones de cada archivo de la app. Tests/HiveKitTests/TypographyTests.swift → la raíz del paquete.
@@ -192,7 +220,8 @@ struct TypographyTests {
         let files = try #require(FileManager.default.enumerator(at: root.appendingPathComponent("Sources"), includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "TerminalPreferences.swift" })
         return try files.map {
-            ($0.lastPathComponent, ["/HiveKit/Views/", "/HiveKit/Services/"].contains(where: $0.path.contains), try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n"))
+            ($0.lastPathComponent, ["/HiveKit/Views/", "/HiveKit/Services/"].contains(where: $0.path.contains),
+             try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n"))
         }
     }
 
@@ -201,17 +230,11 @@ struct TypographyTests {
         let files = try Self.sources()
         #expect(files.count > 100)
         for (name, _, lines) in files {
+            var lines = lines
             // La escala misma se mira aparte.
-            let scale = name == "DesignSystem.swift" ? try Self.scale(lines) : 0..<0
-            for (index, line) in lines.enumerated() where !scale.contains(index) {
-                if let problem = Self.problem(in: line) {
-                    Issue.record("\(name):\(index + 1) usa \(problem): elegí uno de HiveFont, o de HiveIcon si es un ícono")
-                }
-                // El único tamaño con nombre que no llega a 11 es para íconos.
-                if line.contains("HiveIcon.mark") {
-                    let above = lines[..<index].last { $0.contains("Text(") || $0.contains("Label(") || $0.contains("Image(") }
-                    #expect(above?.contains("Image(") == true, "\(name):\(index + 1): HiveIcon.mark es para íconos, no para texto")
-                }
+            if name == "DesignSystem.swift" { for index in try Self.scale(lines) { lines[index] = "" } }
+            for problem in try Self.problems(in: lines) {
+                Issue.record("\(name):\(problem.line) usa \(problem.reason): elegí uno de HiveFont, o de HiveIcon si es un ícono")
             }
         }
     }
@@ -236,17 +259,38 @@ struct TypographyTests {
         ".font(.system(size: 10.5))", ".font(.system(.callout, design: .monospaced))", ".font(.caption)", ".font(.caption2.monospaced())",
         ".font(small ? .footnote : .body)", "let font = Font.headline", "piece.font = .title3", "view.font = .systemFont(ofSize: 9)",
         "NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)", "Text(name).minimumScaleFactor(0.7)", "Button(title) {}.controlSize(.mini)",
+        // Las mismas letras, escritas de otra manera.
+        "Image(systemName: \"plus\").font(.system(size: 9))", ".font(.system(\n    size: 9))", "Text(name)\n    .font(\n        .caption)",
+        "let small: Font = .caption", "return .caption",
+        "var note: Font { .caption2 }", ".environment(\\.font, .footnote)", ".font(.custom(\"SF Pro\", size: 9))", "NSFont(name: \"Menlo\", size: 9)",
+        "NSFont(descriptor: descriptor, size: 9)", "NSFont.menuFont(ofSize: 9)", "NSFont.systemFont(ofSize: HiveFont.Size.body - 4)",
+        "NSFont.preferredFont(forTextStyle: .caption1)", "Font(small as CTFont)", ".controlSize(small ? .mini : .small)",
+        "view.controlSize = .mini", ".environment(\\.controlSize, .mini)",
+        // Los tamaños de los íconos, en un texto.
+        "Text(initials).font(HiveIcon.scaled(size * 0.42).weight(.heavy))", "Text(name)\n    .lineLimit(1)\n    .font(HiveIcon.mark)",
+        "Label(name, systemImage: \"plus\").font(HiveIcon.button)", "HStack { Text(name); Image(systemName: \"plus\") }.font(HiveIcon.header)",
+        "Image(systemName: \"plus\")\nText(name).font(HiveIcon.hero)", "Image(systemName: \"app\").overlay(Text(count).font(HiveIcon.mark))",
+        "let font = HiveIcon.mark",
     ])
-    func catchesLooseSizes(line: String) {
-        #expect(Self.problem(in: line) != nil)
+    func catchesLooseSizes(code: String) throws {
+        #expect(try !Self.problems(in: code.components(separatedBy: "\n")).isEmpty)
     }
 
     @Test("El cuidado de la letra deja pasar lo que está bien", arguments: [
-        ".font(HiveFont.meta.weight(.semibold))", ".font(selected ? HiveFont.heading : HiveFont.body)", ".font(HiveIcon.mark)",
+        ".font(HiveFont.meta.weight(.semibold))", ".font(selected ? HiveFont.heading : HiveFont.body)", "Image(systemName: \"xmark\").font(HiveIcon.mark)",
         ".systemFont(ofSize: HiveFont.Size.body)", "ProgressView().controlSize(.mini)", "/// Los estilos del sistema (`.font(.caption)`) no van.",
-        "throw Failure.system(errno)",
+        "throw Failure.system(errno)", "ProgressView()\n    .controlSize(.mini)", "let small = controlSize == .small || controlSize == .mini",
+        "NSFont.systemFont(ofSize: HiveFont.Size.title, weight: .bold)", "case .title(let group): Text(group.title)", "names.map(\\.title)",
+        "Image(systemName: on ? \"pin\" : symbol(for: kind))\n    .foregroundStyle(.secondary)\n    .font(HiveIcon.scaled(size * 1.2).weight(.bold))",
+        "Text(emoji)\n    .font(HiveIcon.scaled(size * 0.64))",
     ])
-    func acceptsNamedSizes(line: String) {
-        #expect(Self.problem(in: line) == nil)
+    func acceptsNamedSizes(code: String) throws {
+        #expect(try Self.problems(in: code.components(separatedBy: "\n")).isEmpty)
+    }
+
+    @Test("Un tamaño partido en dos renglones se busca igual, y se dice dónde está")
+    func reportsTheLine() throws {
+        let code = "Image(systemName: \"plus\")\n    .font(HiveIcon.mark)\n// .font(.caption)\nText(name)\n    .font(.system(\n        size: 9))"
+        #expect(try Self.problems(in: code.components(separatedBy: "\n")).map(\.line) == [5])
     }
 }
