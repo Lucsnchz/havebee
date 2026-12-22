@@ -42,7 +42,7 @@ final class ShowcaseWorld {
     let store: AppStore
     let shop = GitRepo(name: "storefront")
     private let folders = TempDir("hive-muestra")
-    private let preferences = SnapshotDefaults()
+    let preferences = SnapshotDefaults()
     private let ids: [Chat: UUID]
     private static let spanish = AppLanguage.current == .spanish
 
@@ -116,7 +116,7 @@ final class ShowcaseWorld {
     func id(_ chat: Chat) -> UUID { ids[chat]! }
     func open(_ chat: Chat) { store.select(.session(id(chat))) }
 
-    private func set(_ chat: Chat, _ status: SessionStatus, unseen: Bool = false, doing: String? = nil) {
+    func set(_ chat: Chat, _ status: SessionStatus, unseen: Bool = false, doing: String? = nil) {
         guard let rt = store.runtimes[id(chat)] else { return }
         rt.hooksSeen = true
         if rt.kind == .codex { rt.turnSignal = status == .working ? .working : .done }
@@ -138,11 +138,16 @@ final class ShowcaseWorld {
             expires: Snapshot.now.addingTimeInterval(500), isAnnounced: true)]
     }
 
+    /// Quien corre las pruebas no tiene el ícono de Havebee.
+    static func useAppIcon() {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        NSApplication.shared.applicationIconImage = NSImage(contentsOf: root.appendingPathComponent("Resources/AppIcon.png"))
+    }
+
     /// Guarda la ventana entera en `HIVE_SHOWCASE`, en oscuro y en claro.
     func picture(_ name: String, panel: String = "", size: CGSize = CGSize(width: 1280, height: 760)) async throws {
         let folder = try #require(ProcessInfo.processInfo.environment["HIVE_SHOWCASE"])
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        NSApplication.shared.applicationIconImage = NSImage(contentsOf: root.appendingPathComponent("Resources/AppIcon.png"))
+        Self.useAppIcon()
         await store.refreshGitNow()
         // La primera ventana es para escribir en la terminal, que muestra lo que tenía al abrirse.
         for (appearance, suffix) in [(NSAppearance.Name.darkAqua, nil), (.darkAqua, ""), (.aqua, "-light")] {

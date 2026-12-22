@@ -1,11 +1,14 @@
 #!/bin/bash
 # Las imágenes para mostrar Havebee, con proyectos y charlas inventados, en inglés y en español.
-# Uso: scripts/imagenes.sh <carpeta>   -> home-en.png, home-en-light.png, home-es.png…
+# Uso: scripts/imagenes.sh <carpeta>         -> home-en.png, home-en-light.png, home-es.png…
+#      scripts/imagenes.sh <carpeta> video   -> havebee-en.mp4 y havebee-es.mp4
 # Dibuja la ventana sin abrirla (ver Tests/HiveKitTests/ShowcaseTests.swift).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${1:?Indicá la carpeta para las imágenes}"
 export HIVE_SHOWCASE="$(cd "$1" && pwd)"
+SUITE=ShowcaseTests
+[ "${2:-}" = video ] && SUITE=ShowcaseFilmTests
 swift build --build-tests --force-resolved-versions
 BUNDLE="$(swift build --show-bin-path)/HiveKitTests.xctest/Contents/MacOS/HiveKitTests"
 XCODE="$(xcode-select -p)"
@@ -31,10 +34,16 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 draw() {
-  "$APP/Contents/MacOS/Imagenes" --test-bundle-path "$BUNDLE" --filter ShowcaseTests "$BUNDLE" --testing-library swift-testing \
+  "$APP/Contents/MacOS/Imagenes" --test-bundle-path "$BUNDLE" --filter $SUITE "$BUNDLE" --testing-library swift-testing \
     -AppleLanguages "($1)" >".build/imagenes/$1.log" 2>&1 || { grep -E '✘|error' ".build/imagenes/$1.log" >&2; return 1; }
 }
 draw en & EN=$!
 draw es
 wait $EN
-echo "Imágenes en $HIVE_SHOWCASE"
+if [ $SUITE = ShowcaseFilmTests ]; then
+  swiftc -O -o .build/imagenes/video scripts/video.swift
+  for LANGUAGE in en es; do
+    .build/imagenes/video "$HIVE_SHOWCASE/$LANGUAGE" Resources/AppIcon.icns "$HIVE_SHOWCASE/havebee-$LANGUAGE.mp4"
+  done
+fi
+echo "Listo en $HIVE_SHOWCASE"
