@@ -88,6 +88,19 @@ struct PermissionDeskTests {
         result.flatMap { JSONValue.parse($0.stdout) }?["hookSpecificOutput"]
     }
 
+    @Test("El motivo del rechazo llega entero aunque traiga apóstrofos o comillas, como en inglés")
+    func quotedReason() throws {
+        let reason = #"Don't look for "another" way: $HOME `date` \ ñ"#
+        let shell = Process(), output = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        shell.arguments = ["-f", "-c", "decision=\(PermissionBridge.denied(reason))\nprint -r -- \"$decision\""]
+        shell.standardOutput = output
+        try shell.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        shell.waitUntilExit()
+        #expect(JSONValue.parse(text) == ["behavior": "deny", "message": .string(reason)])
+    }
+
     @Test("«Permitir una vez» llega a Claude como un permiso solo para ese pedido", arguments: [true, false])
     func answers(allow: Bool) throws {
         let bench = try Bench()

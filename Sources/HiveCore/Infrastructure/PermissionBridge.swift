@@ -16,6 +16,13 @@ public enum PermissionBridge {
 
     static let denial = String(localized: "El usuario rechazó este pedido desde Havebee. No busques otra forma de hacer lo mismo: seguí sin eso o preguntale.")
 
+    /// Lo que lee Claude cuando decís que no, ya entre comillas: el motivo puede traer un apóstrofo («Don't»).
+    static func denied(_ reason: String) -> String {
+        let decision: [String: String] = ["behavior": "deny", "message": reason]
+        let json = (try? JSONSerialization.data(withJSONObject: decision, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return shellQuote(String(decoding: json, as: UTF8.self))
+    }
+
     /// Es zsh porque puede hablar con un socket sin lanzar otro programa que pueda quedar colgado.
     static var script: String {
         #"""
@@ -46,7 +53,7 @@ public enum PermissionBridge {
         read -r -t \#(answerTimeout) -u $app line 2>/dev/null || exit 0
         case $line in
           "allow $id") decision='{"behavior":"allow"}' ;;
-          "deny $id") decision='{"behavior":"deny","message":"\#(denial)"}' ;;
+          "deny $id") decision=\#(denied(denial)) ;;
           *) exit 0 ;;
         esac
         print -r -- '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":'"$decision"'}}'
