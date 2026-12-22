@@ -133,7 +133,7 @@ struct SettingsGeneralPane: View {
             Section("Agentes") {
                 Toggle(isOn: $showClaudeUsage) {
                     Text("Mostrar uso de Claude en su barra")
-                    Text("La barra de estado de Claude muestra cuánto usaste de tu límite. Se aplica al abrir o reiniciar la sesión.")
+                    Text("La barra de estado de Claude muestra cuánto usaste de tu límite. Si lo apagás, tampoco se ven el modelo, el contexto y los límites de Claude en Havebee, ni avisa al llegar al 90 %. Se aplica al abrir o reiniciar la sesión.")
                 }
                 if let codexNotifyWarning {
                     Label {
@@ -331,7 +331,7 @@ struct SettingsNotificationsPane: View {
                 }
                 Toggle(isOn: $notificationSound) {
                     Text("Sonido en los avisos")
-                    Text("Suena cuando una sesión termina su turno o necesita permiso.")
+                    Text("Suena con cada aviso.")
                 }
                 Toggle(isOn: $longCommands) {
                     Text("Avisar cuando termina algo en una Terminal")
@@ -340,7 +340,7 @@ struct SettingsNotificationsPane: View {
             } header: {
                 Text("Avisos")
             } footer: {
-                SettingsFooter("Havebee avisa cuando una sesión que no estás mirando te espera.")
+                SettingsFooter("Havebee avisa cuando algo que no estás mirando te espera, termina o se corta, y al acercarte al límite de uso.")
             }
             Section {
                 Toggle(isOn: $answersPermissions) {
