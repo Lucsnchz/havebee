@@ -10,13 +10,17 @@ extension AppStore {
     func warnAboutUsage(_ accounts: [UsageSnapshot]) {
         guard !isShuttingDown else { return }
         let now = environment.now()
-        var warnings = UsageWarnings(saved: environment.defaults.dictionary(forKey: Self.usageWarningsKey) as? [String: Double] ?? [:])
+        let saved = UsageWarnings(saved: environment.defaults.dictionary(forKey: Self.usageWarningsKey) as? [String: Double] ?? [:])
+        var warnings = saved
+        // Si el agente ya está en pausa por ese límite, lo dice su sesión: queda anotado sin otro aviso.
+        let paused = Set(runtimes.values.filter { $0.status == .paused }.map(\.kind))
         // Un solo aviso con todo: dos con el mismo id se pisarían.
         let lines = accounts.flatMap { account in
-            warnings.due(account, now: now).map { Self.usageWarning($0, of: account.agent, now: now, calendar: environment.calendar) }
+            warnings.due(account, now: now).filter { !paused.contains(account.agent) || !UsagePause.canStop($0) }
+                .map { Self.usageWarning($0, of: account.agent, now: now, calendar: environment.calendar) }
         }
+        if warnings != saved { environment.defaults.set(warnings.saved, forKey: Self.usageWarningsKey) }
         guard !lines.isEmpty else { return }
-        environment.defaults.set(warnings.saved, forKey: Self.usageWarningsKey)
         environment.notifier.post(sessionId: Self.usageNotificationId, title: "Estás cerca del límite de uso", subtitle: "",
                                   body: lines.joined(separator: "\n"), kind: .info)
     }

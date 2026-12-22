@@ -40,7 +40,7 @@ public struct UsagePause: Equatable, Sendable {
     /// Con lo último que informó Claude. Al liberarse el límite deja de informarlo: lo que ya se sabía
     /// queda, salvo que otro esté agotado del todo.
     public mutating func update(_ usage: UsageSnapshot?) {
-        let limits = (usage?.activeLimits(now: since) ?? []).filter { $0.usedPercent >= Self.exhaustedPercent }
+        let limits = (usage?.activeLimits(now: since) ?? []).filter(Self.canStop)
         let full = limits.filter { $0.usedPercent >= 99 }
         // Con dos agotados manda el último en liberarse. Con dos cerca y ninguno lleno, no se sabe cuál fue.
         let candidates = full.isEmpty && limits.count > 1 ? [] : (full.isEmpty ? limits : full)
@@ -48,6 +48,9 @@ public struct UsagePause: Equatable, Sendable {
         guard releasesAt == nil || !full.isEmpty, dates.count == candidates.count, let last = dates.max() else { return }
         releasesAt = last
     }
+
+    /// Si ese límite puede ser el que frenó el turno.
+    public static func canStop(_ limit: UsageLimit) -> Bool { limit.usedPercent >= exhaustedPercent }
 
     /// Claude dejó de esperar: no va a seguir solo.
     public mutating func stopWaiting() { autoContinues = false }

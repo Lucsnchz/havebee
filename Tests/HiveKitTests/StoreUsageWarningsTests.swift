@@ -40,6 +40,29 @@ struct StoreUsageWarningsTests {
         #expect(store.selection == selection && store.alert == nil)
     }
 
+    @Test("Si Claude ya está en pausa por ese límite, no avisa otra vez; de Codex y de otro límite, sí")
+    func alreadyPaused() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
+        try w.reportUsage(session, fiveHours: (100, 2))
+        w.hitLimit(session)
+        #expect(rt.status == .paused)
+        let full = usage(.claude, 100, in: 2, at: w.world.now)
+        w.store.warnAboutUsage([full])
+        #expect(w.world.notifier.posts.isEmpty)
+        // Tampoco cuando sigue trabajando, con el mismo límite todavía informado.
+        w.event(session, "UserPromptSubmit", ["prompt": "Continue", "source": "system"])
+        w.store.warnAboutUsage([full])
+        #expect(w.world.notifier.posts.isEmpty)
+
+        w.hitLimit(session)
+        w.store.warnAboutUsage([usage(.codex, 100, in: 2, at: w.world.now), usage(.claude, 91, minutes: 10080, in: 80, at: w.world.now)])
+        #expect(w.world.notifier.posts.count == 1)
+        let body = try #require(w.world.notifier.posts.last?.body)
+        #expect(body.contains("Codex: usaste el 100 %") && body.contains("Claude: usaste el 91 % del límite semanal"))
+    }
+
     @Test("Sale de lo que lee el monitor de uso, con el dato más nuevo de cada cuenta")
     func fromMonitor() async throws {
         let w = AgentNoticeWorld()
@@ -47,10 +70,10 @@ struct StoreUsageWarningsTests {
         try w.reportUsage(session, fiveHours: (94, 2))
         let monitor = UsageMonitor(interval: 3600)
         monitor.attach(w.store)
-        #expect(await waitUntil(timeout: 10) { !w.world.notifier.posts.isEmpty })
+        #expect(await waitUntil { !w.world.notifier.posts.isEmpty })
         #expect(w.world.notifier.posts.first?.body.hasPrefix("Claude: usaste el 94 % del límite de 5 horas, se reinicia ") == true)
         monitor.refresh()
-        #expect(await waitUntil(timeout: 10) { monitor.sessions.count == 1 })
+        #expect(await waitUntil { monitor.sessions.count == 1 })
         try await Task.sleep(nanoseconds: 100_000_000)
         #expect(w.world.notifier.posts.count == 1)
     }

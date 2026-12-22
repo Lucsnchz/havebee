@@ -150,6 +150,29 @@ struct StoreAgentExitTests {
         #expect(w.world.notifier.cleared.contains(other.id))
     }
 
+    @Test("Un mismo hecho avisa una sola vez, aunque lo cuenten varios hooks y después se cierre", arguments: [
+        (["PermissionRequest", "permission_prompt"], nil, 1),
+        (["Stop", "idle_prompt"], 0, 1),
+        (["StopFailure", "idle_prompt"], 1, 1),
+        // El permiso y que se haya cerrado sin esperarlo son dos cosas.
+        (["PermissionRequest", "permission_prompt"], 1, 2),
+    ] as [([String], Int32?, Int)])
+    func oneNoticePerFact(events: [String], code: Int32?, notices: Int) throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.claude)
+        w.work(session)
+        for name in events {
+            if name.hasSuffix("_prompt") {
+                w.event(session, "Notification", ["notification_type": .string(name), "message": "Claude te espera"])
+            } else {
+                w.event(session, name, ["tool_name": "Bash", "error": "server_error", "last_assistant_message": "Listo."])
+            }
+        }
+        if let code { try w.exit(rt, code: code) }
+        #expect(w.world.notifier.posts.count == notices)
+        #expect(rt.unseen && w.world.badge == "1")
+    }
+
     @Test("Los hooks que llegan después de que se cerró no la reviven")
     func lateHooks() throws {
         let w = AgentNoticeWorld()
