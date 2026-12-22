@@ -119,6 +119,55 @@ struct TypographyTests {
         try await Self.expect("Nueva sesión en tienda › \(branch.name)", HiveFont.title, in: newSession, area)
     }
 
+    @Test("Los títulos de sección se dibujan en 13 seminegrita, en minúscula y a color pleno")
+    func sectionTitles() async throws {
+        let title = "Carpeta principal y worktrees", row = CGSize(width: 300, height: 40)
+        let rows = VStack(alignment: .leading, spacing: 0) {
+            Group {
+                Text(title).font(HiveFont.heading)
+                SectionTitle(title)
+                DisclosureHeader(title: title, expanded: .constant(true), fillsWidth: false)
+            }
+            .padding(.leading, 8)
+            .frame(width: row.width, height: row.height, alignment: .leading)
+        }
+        let reps = await Snapshot.render(rows, size: CGSize(width: row.width, height: row.height * 3), name: "letra-06-secciones",
+                                         defaults: SnapshotDefaults().defaults)
+        #expect(reps.count == 2)
+        for rep in reps {
+            let background = WindowBench.color(rep, 1, 1)
+            // El segundo valor es cuánto se separan del fondo: en gris da bastante menos.
+            func letters(_ index: CGFloat, from x: CGFloat) -> (size: CGSize, contrast: Double) {
+                let area = CGRect(x: x, y: row.height * index, width: row.width - x, height: row.height)
+                let ink = Self.ink(rep, in: area) { _ in background }
+                let points = stride(from: ink.minX, to: ink.maxX, by: 0.5).flatMap { x in stride(from: ink.minY, to: ink.maxY, by: 0.5).map { (x, $0) } }
+                return (ink.size, points.map { HiveContrast.ratio(WindowBench.color(rep, $0.0, $0.1), on: background) }.max() ?? 0)
+            }
+            // La flecha del que se pliega ocupa los primeros 18 puntos.
+            let expected = letters(0, from: 0)
+            for (name, drawn) in [("SectionTitle", letters(1, from: 0)), ("DisclosureHeader", letters(2, from: 24))] {
+                #expect(drawn.size == expected.size && abs(drawn.contrast - expected.contrast) < 0.5, "\(name): \(drawn), y va \(expected)")
+            }
+        }
+    }
+
+    @Test("Ninguna vista escribe en mayúsculas sostenidas")
+    func noCapitals() throws {
+        for file in try Self.sources() where file.isView {
+            for (index, line) in file.lines.enumerated() where Self.capitalizes(line) {
+                Issue.record("\(file.name):\(index + 1) pasa un texto a mayúsculas: los títulos van en minúscula normal")
+            }
+        }
+        #expect([".textCase(.uppercase)", "Text(title.uppercased())", "Text(title.localizedUppercase)", "label.uppercased(with: .current)",
+                 ".font(HiveFont.meta.smallCaps())"].allSatisfy(Self.capitalizes))
+        // La primera letra sola sí.
+        #expect(!Self.capitalizes("name.prefix(1).uppercased() + name.dropFirst()"))
+    }
+
+    private static func capitalizes(_ line: String) -> Bool {
+        line.range(of: #"\.uppercase\b|(?<!prefix\(1\))\.uppercased\(|\.localizedUppercase|mallCaps\(\)"#, options: .regularExpression) != nil
+    }
+
     // MARK: - Que no vuelvan los tamaños sueltos
 
     /// Lo que no puede estar en una vista: un tamaño escrito a mano, un estilo del sistema (`.caption` mide 10 puntos) o
@@ -138,18 +187,20 @@ struct TypographyTests {
     }
 
     /// Los renglones de cada archivo de la app. Tests/HiveKitTests/TypographyTests.swift → la raíz del paquete.
-    private static func sources() throws -> [(name: String, lines: [String])] {
+    private static func sources() throws -> [(name: String, isView: Bool, lines: [String])] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let files = try #require(FileManager.default.enumerator(at: root.appendingPathComponent("Sources"), includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "TerminalPreferences.swift" })
-        return try files.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n")) }
+        return try files.map {
+            ($0.lastPathComponent, ["/HiveKit/Views/", "/HiveKit/Services/"].contains(where: $0.path.contains), try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n"))
+        }
     }
 
     @Test("Toda la letra de las vistas sale de HiveFont, y la de los íconos, de HiveIcon")
     func everyFontIsNamed() throws {
         let files = try Self.sources()
         #expect(files.count > 100)
-        for (name, lines) in files {
+        for (name, _, lines) in files {
             // La escala misma se mira aparte.
             let scale = name == "DesignSystem.swift" ? try Self.scale(lines) : 0..<0
             for (index, line) in lines.enumerated() where !scale.contains(index) {
