@@ -382,13 +382,12 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | Fetch automático, comparación con main (adelante/atrás, «Mergeada») y estado del MR y del pipeline | Esta ronda dejó Traer, Publicar y «Crear MR» a mano. El fetch periódico toca el timer del store y las tarjetas. | M |
 | Terminar rama: detectar las mergeadas y limpiar el worktree, Herd (unsecure/unlink), la rama local y las sesiones | Depende de la comparación con main y del script de cierre, que llegó en esta ronda. | M |
 | Preparar, quitar, descartar y commitear desde el panel de Cambios | En el día a día los commits los hacen los agentes. | M |
-| Prompt inicial al crear una rama o una sesión, y perfiles (`--permission-mode`, modelo, esfuerzo) | Pide cambios coordinados en la hoja, el lanzador y el store, y falta verificar la sintaxis de `gemini -i`. | M |
 | Prompts guardados con variables y envío a varias sesiones | Necesita una API para mandar texto a una sesión y UI en la sesión y en las tarjetas. | M |
 | Usar los hooks de Codex (SessionStart, PermissionRequest, Interrupt) en lugar del notify | Es grande, y hay que probar el flujo de confianza de hooks sin prompts pagos. | L |
 | Comentar líneas del diff y mandárselas al agente | Necesita la misma API para mandar texto, y conviene con el diff en su propia ventana. | M |
 | Diff en una ventana propia que se actualiza en vivo | Cambia cómo se presenta la escena y el store. Por ahora la hoja se puede agrandar. | M |
 | Puntos de control por prompt (`refs/hive`) | Toca el índice de git en cada prompt y puede perder datos si sale mal: necesita su propia ronda, con tests de git real. | M |
-| La misma tarea con Claude y Codex en paralelo, para comparar | Depende del prompt inicial. | L |
+| La misma tarea con Claude y Codex en paralelo, para comparar | «Pedir segunda opinión» ya abre a la otra IA en solo lectura; falta que las dos escriban, cada una en su worktree, y la vista para comparar. | L |
 | Plantilla común para las hojas | Las hojas eran de cuatro paquetes distintos. La unificación va sobre la base integrada. | M |
 | OSC 9/777 como fuente de estado del agente (OSC 7501 ya se usa para Codex) | Primero hay que registrar qué manda Claude en la práctica. | M |
 | Detectar la URL del servidor en la salida de los comandos (Vite, artisan serve, Next) | «Abrir sitio» ya cubre Herd y polyscope. Esto necesita conectar la salida de los comandos con el store. | S |

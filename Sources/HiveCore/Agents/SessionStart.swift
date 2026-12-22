@@ -10,15 +10,19 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// El pedido ya salió en un lanzamiento y falta que el agente confirme que lo recibió. No se manda
     /// dos veces: si no lo confirma, queda como borrador para que decidas vos.
     public var promptSent: Bool?
+    /// La sesión sobre la que se pide una segunda opinión: recibe un resumen de esa charla, que no se toca.
+    public var secondOpinionOf: UUID?
 
     /// Todo viaja como argumentos del proceso, y macOS les pone un máximo (junto con el entorno).
     public static let maxPromptBytes = 200_000
 
-    public init(prompt: String? = nil, model: String? = nil, effort: String? = nil, permissions: AgentPermissions? = nil) {
+    public init(prompt: String? = nil, model: String? = nil, effort: String? = nil, permissions: AgentPermissions? = nil,
+                secondOpinionOf: UUID? = nil) {
         self.prompt = prompt
         self.model = model
         self.effort = effort
         self.permissions = permissions
+        self.secondOpinionOf = secondOpinionOf
     }
 
     /// Nada de lo que venga mal puede dar por dañado el estado entero.
@@ -30,6 +34,7 @@ public struct SessionStart: Codable, Hashable, Sendable {
         // Un permiso que esta versión no conoce: ante la duda, el que no toca nada.
         permissions = (try? c.decodeIfPresent(String.self, forKey: .permissions)).map { AgentPermissions(rawValue: $0) ?? .readOnly }
         promptSent = try? c.decodeIfPresent(Bool.self, forKey: .promptSent)
+        secondOpinionOf = try? c.decodeIfPresent(UUID.self, forKey: .secondOpinionOf)
     }
 
     /// Lo escrito en una hoja, listo para guardar: sin espacios de más ni caracteres que no pueden ir en un
@@ -50,7 +55,8 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// Lo que sigue valiendo si la conversación pasa a otra IA: los modelos y esfuerzos son de cada una.
     public func moving(to kind: SessionKind) -> SessionStart? {
         let offered = AgentPermissions.offered(by: kind)
-        let start = SessionStart(prompt: pendingPrompt, permissions: permissions.map { offered.contains($0) ? $0 : .readOnly })
+        let start = SessionStart(prompt: pendingPrompt, permissions: permissions.map { offered.contains($0) ? $0 : .readOnly },
+                                 secondOpinionOf: secondOpinionOf)
         return start == SessionStart() ? nil : start
     }
 
@@ -111,6 +117,12 @@ extension SessionKind {
 }
 
 extension Session {
+    /// A qué IA se le puede pedir una segunda opinión: a la otra, si ya hay una charla y vive en esta computadora.
+    public var secondOpinionAgents: [SessionKind] {
+        guard kind.reportsConversation, lastActivityAt != nil, elsewhere == nil, sentAway == nil else { return [] }
+        return [.codex, .claude].filter { $0 != kind }
+    }
+
     /// El agente ya tiene el pedido con el que arrancó: no hace falta guardarlo.
     public mutating func promptArrived() {
         guard start?.promptSent == true else { return }

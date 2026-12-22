@@ -114,6 +114,9 @@ struct SessionStartTests {
         start.promptSent = true
         start.permissions = nil
         #expect(start.moving(to: .codex) == nil)
+        // Una segunda opinión sigue siéndolo, en solo lectura.
+        let opinion = SessionStart(model: "opus", permissions: .readOnly, secondOpinionOf: UUID())
+        #expect(opinion.moving(to: .codex) == SessionStart(permissions: .readOnly, secondOpinionOf: opinion.secondOpinionOf))
     }
 
     @Test("Confirmado, el pedido se olvida; sin confirmar, queda como borrador una sola vez")
@@ -167,12 +170,16 @@ struct SessionStartTests {
         // Ante un permiso desconocido, el que no toca nada.
         #expect(decoded == SessionStart(prompt: "Hola", permissions: .readOnly))
         #expect(try JSONDecoder().decode(SessionStart.self, from: Data("{}".utf8)) == SessionStart())
+
+        let opinion = SessionStart(prompt: "Mirá", permissions: .readOnly, secondOpinionOf: UUID())
+        #expect(try JSONDecoder().decode(SessionStart.self, from: JSONEncoder().encode(opinion)) == opinion)
+        #expect(try JSONDecoder().decode(SessionStart.self, from: Data(#"{"prompt":"Mirá","secondOpinionOf":"x"}"#.utf8)) == SessionStart(prompt: "Mirá"))
     }
 
     @Test("Un pedido sin mandar no se sincroniza con la cuenta, ni el de la sesión ni el de la rama")
     func staysHere() {
         var branch = Branch(name: "nueva", mode: .worktree, worktreePath: "/Users/ana/x", sessions: [
-            Session(name: "Chat", kind: .claude, start: SessionStart(prompt: "PEDIDO", model: "MODELO")),
+            Session(name: "Chat", kind: .claude, start: SessionStart(prompt: "PEDIDO", model: "MODELO", secondOpinionOf: UUID())),
         ])
         branch.setupFirstStart = SessionStart(prompt: "PEDIDO", model: "MODELO")
         let project = Project(name: "P", path: "/Users/ana/P", branches: [branch])

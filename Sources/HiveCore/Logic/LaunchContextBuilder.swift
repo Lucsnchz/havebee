@@ -89,6 +89,14 @@ public struct LaunchContextBuilder: Sendable {
         if replacedMissingCodex && resolved.agentSessionId == nil {
             handoffContext = AgentHandoff.recoveryInstructions(markdown: history.markdownURL(session.id), entries: entries)
         }
+        if let original = project.allSessions.first(where: { $0.id == session.start?.secondOpinionOf }) {
+            // El historial de la otra sesión se lee y nada más: puede estar escribiéndose ahora mismo.
+            let live = original.agentSessionId.flatMap { agents.transcriptURL($0, agent: original.kind) }
+            let opinion = AgentHandoff.secondOpinionInstructions(
+                on: original, markdown: history.markdownURL(original.id),
+                entries: history.fullTimeline(original.id, agent: original.kind, live: live.map { [$0] } ?? []))
+            handoffContext = [handoffContext, opinion].compactMap(\.self).joined(separator: "\n\n")
+        }
         return LaunchContext(
             session: resolved, project: project, branch: branch, directory: directory, path: path,
             inheritedEnvironment: inheritedEnvironment, paths: paths,

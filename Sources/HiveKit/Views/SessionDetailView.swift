@@ -378,6 +378,7 @@ private struct SessionMoreMenu: View {
                 OpenInItems(path: directory)
             }
             Divider()
+            SecondOpinionItems(session: session)
             HandoffItems(session: session)
             Divider()
             if runtime.isRunning {

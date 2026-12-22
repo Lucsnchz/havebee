@@ -493,10 +493,24 @@ struct SessionMenu: View {
             MoveItems(item: .session(session.id))
         }
         Divider()
+        SecondOpinionItems(session: session)
         HandoffItems(session: session)
         Divider()
         Button("Archivar") { store.requestArchive(session.id) }
         Button("Eliminar sesión…") { store.requestRemoval(.session(session.id)) }
+    }
+}
+
+/// «Pedir segunda opinión a Codex…» (o a Claude), solo si está instalado.
+struct SecondOpinionItems: View {
+    @Environment(AppStore.self) private var store
+    let session: Session
+
+    var body: some View {
+        let availability = AgentAvailability.shared(for: store)
+        ForEach(session.secondOpinionAgents.filter(availability.isInstalled)) { kind in
+            Button("Pedir segunda opinión a \(kind.defaultName)…") { store.openSecondOpinion(on: session.id, from: kind) }
+        }
     }
 }
 

@@ -2,7 +2,8 @@ import HiveCore
 import SwiftUI
 
 /// «Nueva sesión con un pedido…»: el agente arranca con la tarea ya escrita y las opciones que elijas. El +
-/// y ⌘T siguen abriendo una sesión vacía sin preguntar.
+/// y ⌘T siguen abriendo una sesión vacía sin preguntar. También es la de «Pedir segunda opinión», con el
+/// agente y los permisos ya puestos.
 struct NewSessionSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -23,31 +24,43 @@ struct NewSessionSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section(title) {
-                    HStack(spacing: 8) {
-                        ForEach(SessionKind.allCases.filter(\.takesPrompt)) { option in
-                            SessionChoiceChip(kind: option, selected: kind == option, installed: availability.isInstalled(option),
-                                              purpose: "Usar \(option.label)") { kind = option }
+                    if isSecondOpinion {
+                        Label {
+                            Text(availability.isInstalled(kind)
+                                 ? "\(kind.defaultName) lee esa charla en una sesión aparte. «\(reviewedName)» sigue como está."
+                                 : "\(kind.label) no está instalado.")
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            AgentLogo(kind: kind, size: 18)
                         }
+                        .font(HiveFont.body)
+                    } else {
+                        HStack(spacing: 8) {
+                            ForEach(SessionKind.allCases.filter(\.takesPrompt)) { option in
+                                SessionChoiceChip(kind: option, selected: kind == option, installed: availability.isInstalled(option),
+                                                  purpose: "Usar \(option.label)") { kind = option }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Section("Pedido") {
                     SessionPromptField(prompt: $start.prompt, height: 120, takesFocus: true)
                 }
                 Section("Opciones") {
-                    SessionOptionRows(kind: kind, start: $start)
+                    SessionOptionRows(kind: kind, start: $start, locksPermissions: isSecondOpinion)
                 }
             }
             .formStyle(.grouped)
 
             HStack(spacing: 10) {
-                Text("⌘↩ para crear")
+                Text(isSecondOpinion ? "⌘↩ para pedirla" : "⌘↩ para crear")
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer(minLength: 8)
                 Button("Cancelar", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Crear sesión") { submit() }
+                Button(isSecondOpinion ? "Pedir opinión" : "Crear sesión") { submit() }
                     .buttonStyle(.hiveProminent)
                     // Enter baja de renglón en el pedido: un pedido a medio escribir no se manda solo.
                     .keyboardShortcut(.return, modifiers: .command)
@@ -61,7 +74,7 @@ struct NewSessionSheet: View {
         .onAppear { availability.refreshIfStale() }
         .onChange(of: availability.missing, initial: true) { _, missing in
             // El de la sesión abierta puede no estar instalado: se ofrece el primero que sí.
-            if missing.contains(kind), let first = SessionKind.allCases.first(where: { $0.takesPrompt && !missing.contains($0) }) {
+            if !isSecondOpinion, missing.contains(kind), let first = SessionKind.allCases.first(where: { $0.takesPrompt && !missing.contains($0) }) {
                 kind = first
             }
         }
@@ -72,7 +85,14 @@ struct NewSessionSheet: View {
         .onDisappear { afterDismiss?() }
     }
 
+    private var isSecondOpinion: Bool { target.start.secondOpinionOf != nil }
+
+    private var reviewedName: String {
+        target.start.secondOpinionOf.flatMap { store.sessionContext($0)?.session.name } ?? "La otra sesión"
+    }
+
     private var title: String {
+        if isSecondOpinion { return "Segunda opinión de \(kind.defaultName) sobre «\(reviewedName)»" }
         guard let ctx = store.branchContext(target.branchId) else { return "Nueva sesión" }
         return ctx.project.isScratch ? "Nueva sesión en tu carpeta personal" : "Nueva sesión en \(ctx.project.name) › \(ctx.branch.name)"
     }
@@ -127,6 +147,8 @@ struct SessionOptionRows: View {
     @Environment(AppStore.self) private var store
     let kind: SessionKind
     @Binding var start: SessionStart
+    /// Los permisos se muestran, pero no se eligen (una segunda opinión va siempre en solo lectura).
+    var locksPermissions = false
     @State private var models: [AgentModel] = []
 
     var body: some View {
@@ -139,13 +161,19 @@ struct SessionOptionRows: View {
         }
         .id(kind)
         VStack(alignment: .leading, spacing: 4) {
-            Picker("Permisos", selection: $start.permissions) {
-                Text(Self.usual).tag(AgentPermissions?.none)
-                Divider()
-                ForEach(AgentPermissions.offered(by: kind), id: \.self) { Text($0.label(for: kind)).tag(Optional($0)) }
+            if locksPermissions {
+                LabeledContent("Permisos", value: "Solo lectura")
+            } else {
+                Picker("Permisos", selection: $start.permissions) {
+                    Text(Self.usual).tag(AgentPermissions?.none)
+                    Divider()
+                    ForEach(AgentPermissions.offered(by: kind), id: \.self) { Text($0.label(for: kind)).tag(Optional($0)) }
+                }
             }
             if let permissions = start.permissions {
-                Text(permissions.explanation(for: kind))
+                // El modo plan de Claude no es un candado: se apaga desde la sesión.
+                Text(locksPermissions && kind == .claude ? "Arranca en modo plan: no cambia nada mientras no salgas de ese modo."
+                     : permissions.explanation(for: kind))
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

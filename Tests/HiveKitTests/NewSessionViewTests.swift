@@ -114,6 +114,34 @@ struct NewSessionViewTests {
                     defaults: preferences.defaults, settle: 0.8)
     }
 
+    @Test("Segunda opinión: la hoja con el pedido ya escrito, y el ítem solo si la otra IA está instalada")
+    func secondOpinion() async throws {
+        let store = world.makeStore()
+        let repo = GitRepo(name: "tienda")
+        await store.addProject(at: repo.path)
+        let branch = try #require(store.repoProjects.first?.branches.first)
+        let defaults = SnapshotDefaults().defaults
+        for (kind, other, name) in [(SessionKind.claude, SessionKind.codex, "w2-01-segunda-opinion-codex"), (.codex, .claude, "w2-02-segunda-opinion-claude")] {
+            store.requestNewSession(branchId: branch.id, kind: kind)
+            let id = try #require(store.branchContext(branch.id)?.branch.sessions.last?.id)
+            func itemHeight() throws -> CGFloat {
+                let session = try #require(store.sessionContext(id)?.session)
+                return NSHostingView(rootView: VStack { SecondOpinionItems(session: session) }.environment(store)).fittingSize.height
+            }
+            await AgentAvailability.shared(for: store).refresh().value
+            #expect(try itemHeight() == 0) // todavía no hablaron
+            store.projects.updateSession(id) { $0.name = "Validación de stock"; $0.lastActivityAt = world.now }
+            #expect(try itemHeight() > 0)
+            store.openSecondOpinion(on: id, from: other)
+            await check(NewSessionSheet(target: try #require(store.newSessionTarget)).environment(store),
+                        size: CGSize(width: 500, height: 530), name: name, defaults: defaults)
+            world.processes.installed = [try #require(kind.binary)]
+            await AgentAvailability.shared(for: store).refresh().value
+            #expect(try itemHeight() == 0)
+            world.processes.installed = ["claude", "codex"]
+        }
+    }
+
     @Test("Con las opciones plegadas se lee lo elegido")
     func summary() {
         #expect(SessionOptionRows.summary(SessionStart(), kind: .claude) == "Como siempre")

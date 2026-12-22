@@ -20,8 +20,20 @@ extension AppStore {
     /// Abre la hoja para crear una sesión con un pedido y opciones.
     public func openNewSession(branchId: UUID, kind: SessionKind) {
         guard let ctx = branchContext(branchId), !removingBranches.contains(branchId), !isPreparing(ctx.branch) else { return }
-        let held = heldSession.flatMap { $0.branchId == branchId ? $0 : nil }
+        let held = heldSession.flatMap { $0.branchId == branchId && $0.start.secondOpinionOf == nil ? $0 : nil }
         newSessionTarget = held ?? NewSessionTarget(branchId: branchId, kind: kind.takesPrompt ? kind : .claude)
+    }
+
+    /// Abre la hoja, con el pedido ya escrito, para que `kind` opine sobre la sesión `id` en otra aparte y en
+    /// solo lectura. La original no se corta ni cambia.
+    public func openSecondOpinion(on id: UUID, from kind: SessionKind) {
+        guard let ctx = sessionContext(id), ctx.session.secondOpinionAgents.contains(kind) else { return }
+        // Si el agente se pasó a otra rama del proyecto, lo que hizo está ahí.
+        let branch = agentDrift(id).flatMap { drift in ctx.project.branches.first { $0.name == drift.branchName } } ?? ctx.branch
+        guard !removingBranches.contains(branch.id), !isPreparing(branch) else { return }
+        let held = heldSession.flatMap { $0.branchId == branch.id && $0.kind == kind && $0.start.secondOpinionOf == id ? $0 : nil }
+        newSessionTarget = held ?? NewSessionTarget(branchId: branch.id, kind: kind, start: SessionStart(
+            prompt: AgentHandoff.secondOpinionPrompt, permissions: .readOnly, secondOpinionOf: id))
     }
 
     /// Todavía no se puede abrir una sesión en una rama que se está preparando: lo avisa.
@@ -76,7 +88,8 @@ extension AppStore {
 
     private func addSession(to branchId: UUID, kind: SessionKind, start: SessionStart?) -> Session? {
         guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return nil }
-        let session = Session(name: ctx.branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now(),
+        let name = start?.secondOpinionOf == nil ? ctx.branch.nextSessionName(for: kind) : ctx.branch.nextSecondOpinionName
+        let session = Session(name: name, kind: kind, createdAt: environment.now(),
                               tabOrder: projects.takeTabOrder(in: ctx.project.id), start: kind.takesPrompt ? start : nil)
         projects.updateBranch(branchId) { $0.sessions.append(session) }
         runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
