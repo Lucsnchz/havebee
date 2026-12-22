@@ -45,6 +45,8 @@ struct TerminalNote: Codable, Equatable {
         var stopRequested = false
         /// Prepara la rama.
         var prepares = false
+        /// Lo que se le agrega a su entorno, para volver a correrlo igual.
+        var environment: [String: String] = [:]
     }
 
     /// Cómo se llama, para el ícono de la barra de menú (ver `GuardedWork`).
@@ -107,7 +109,8 @@ extension TerminalNote.CommandPart {
                   branchName: c.lenient(.branchName) ?? "", commandId: try c.decode(UUID.self, forKey: .commandId),
                   name: c.lenient(.name) ?? "", command: c.lenient(.command) ?? "", directory: c.lenient(.directory) ?? "",
                   isScript: c.lenient(.isScript) ?? false, startedAt: c.lenient(.startedAt) ?? Date(),
-                  stopRequested: c.lenient(.stopRequested) ?? false, prepares: c.lenient(.prepares) ?? false)
+                  stopRequested: c.lenient(.stopRequested) ?? false, prepares: c.lenient(.prepares) ?? false,
+                  environment: c.lenient(.environment) ?? [:])
     }
 }
 
@@ -178,7 +181,8 @@ extension AppStore {
     func note(of run: CommandRun) -> TerminalNote {
         let part = TerminalNote.CommandPart(projectId: run.projectId, branchId: run.branchId, branchName: run.branchName, commandId: run.commandId,
                                             name: run.name, command: run.command, directory: run.directory, isScript: run.isScript,
-                                            startedAt: run.startedAt, stopRequested: run.stopRequested, prepares: preparationRuns[run.branchId] == run.id)
+                                            startedAt: run.startedAt, stopRequested: run.stopRequested, prepares: preparationRuns[run.branchId] == run.id,
+                                            environment: run.extraEnvironment)
         return TerminalNote(label: run.name, command: part, screen: run.terminal?.screen ?? TerminalScreen())
     }
 
@@ -200,16 +204,89 @@ extension AppStore {
         terminal.note(data)
     }
 
-    /// Al abrir Havebee: vuelve a cada terminal que siguió mientras no estaba.
-    func returnToGuarded(discardsUnknown: Bool) {
-        guard let access = environment.guardian else { return }
-        for connect in access.running() {
-            guard let sessions = try? GuardianConnection.sessions(of: connect, trust: access.trust, timeout: 1) else { continue }
-            for session in sessions where !returnTo(session, access: access, connect: connect) && discardsUnknown {
-                GuardianConnection.discard(session.id, trust: access.trust, connect: connect)
+    /// Lo que contesta un guardián cuando Havebee vuelve.
+    private enum Roll: Sendable {
+        case sessions([GuardianSession])
+        /// Tarda: puede tener cualquiera.
+        case silent
+        /// Se fue recién, o no es de los nuestros.
+        case nobody
+
+        init(_ connect: () throws -> Int32, trust: GuardianTrust, timeout: TimeInterval) {
+            do {
+                self = .sessions(try GuardianConnection.sessions(of: connect, trust: trust, timeout: timeout))
+            } catch {
+                self = (error as? POSIXError)?.code == .ETIMEDOUT ? .silent : .nobody
             }
         }
-        Task.detached(priority: .background) { access.removeUnused() }
+    }
+
+    /// Al abrir Havebee: vuelve a cada terminal que siguió mientras no estaba. Lo que no se sabe si sigue, o se está
+    /// cerrando, espera para lanzarse (ver `awaitingGuardian`).
+    func returnToGuarded(discardsUnknown: Bool) {
+        guard let access = environment.guardian else { return }
+        let all = Set(runtimes.keys)
+        var pending: [(connect: @Sendable () throws -> Int32, waits: Set<UUID>, isSilent: Bool)] = []
+        /// Devuelve las que siguen esperando a ese guardián.
+        @MainActor func settle(_ roll: Roll, _ connect: @escaping @Sendable () throws -> Int32, isFirst: Bool) -> Set<UUID> {
+            guard case .sessions(let sessions) = roll else { return [] }
+            if isFirst {
+                for session in sessions where session.isClosing != true && !returnTo(session, access: access, connect: connect) && discardsUnknown {
+                    let isAgent = TerminalNote(session.note).map { $0.session?.kind.isAgent ?? ($0.command == nil) } ?? true
+                    GuardianConnection.discard(session.id, letsItSave: isAgent, trust: access.trust, connect: connect)
+                }
+            }
+            return Set(sessions.filter { $0.isClosing == true }.compactMap { TerminalNote($0.note)?.session?.id })
+        }
+        for connect in access.running() {
+            let roll = Roll(connect, trust: access.trust, timeout: 1)
+            if case .silent = roll { pending.append((connect, all, true)) } else {
+                let closing = settle(roll, connect, isFirst: true)
+                if !closing.isEmpty { pending.append((connect, closing, false)) }
+            }
+        }
+        guard !pending.isEmpty else {
+            Task.detached(priority: .background) { access.removeUnused() }
+            return
+        }
+        awaitingGuardian = pending.reduce(into: []) { $0.formUnion($1.waits) }
+        hasSilentGuardian = pending.contains(where: \.isSilent)
+        let deadline = Date().addingTimeInterval(Self.guardianPatience)
+        Task { [weak self] in
+            while !pending.isEmpty, Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(200))
+                let connects = pending.map(\.connect)
+                let rolls = await Task.detached(priority: .userInitiated) { connects.map { Roll($0, trust: access.trust, timeout: 2) } }.value
+                guard let self, !isShuttingDown else { return }
+                for (index, roll) in rolls.enumerated() {
+                    if case .silent = roll { continue }
+                    pending[index].waits = settle(roll, connects[index], isFirst: pending[index].isSilent)
+                    pending[index].isSilent = false
+                }
+                pending.removeAll { $0.waits.isEmpty }
+                awaitingGuardian = pending.reduce(into: []) { $0.formUnion($1.waits) }
+                if !pending.contains(where: \.isSilent) { allGuardiansAnswered() }
+            }
+            self?.awaitingGuardian = []
+            self?.allGuardiansAnswered()
+            Task.detached(priority: .background) { access.removeUnused() }
+        }
+    }
+
+    private func allGuardiansAnswered() {
+        guard hasSilentGuardian else { return }
+        hasSilentGuardian = false
+        if hasStarted, !isShuttingDown { watchEvents() }
+    }
+
+    /// Cuánto se espera a un guardián que no contesta, o a lo que está cerrando.
+    private static let guardianPatience: TimeInterval = 20
+
+    /// Ya se leyó lo que avisaron mientras Havebee no estaba: ahora sí se cuenta cuáles terminaron.
+    func releaseExits() {
+        let exits = heldExits ?? []
+        heldExits = nil
+        exits.forEach { $0() }
     }
 
     /// Devuelve false si no es de nadie.
@@ -221,14 +298,15 @@ extension AppStore {
             let terminal = makeTerminal(for: ctx, runtime: rt)
             restore(part, to: rt, launchId: guarded.id)
             rt.lastNote = note
+            if heldExits == nil, watcher == nil { heldExits = [] }
             terminal.capturesStartupOutput = part.kind == .codex && !rt.hasSpoken
-            terminal.returnTo(guarded, screen: note.screen, keeper: keeper, connect: connect)
+            terminal.returnTo(guarded, screen: note.screen, signal: part.turnSignal, keeper: keeper, connect: connect)
             return true
         }
         if let part = note.command {
             guard let ctx = branchContext(part.branchId), ctx.project.id == part.projectId else { return false }
             let run = CommandRun(projectId: part.projectId, branchId: part.branchId, branchName: part.branchName, commandId: part.commandId,
-                                 name: part.name, command: part.command, directory: part.directory, isScript: part.isScript)
+                                 name: part.name, command: part.command, directory: part.directory, extraEnvironment: part.environment, isScript: part.isScript)
             let terminal = makeTerminal(for: run)
             run.running = true
             run.startedAt = part.startedAt

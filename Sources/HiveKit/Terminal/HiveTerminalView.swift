@@ -275,13 +275,15 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         }
     }
 
-    /// Rearma la pantalla de un programa que siguió mientras Havebee no estaba.
-    func returnTo(_ session: GuardianSession, screen: TerminalScreen, keeper: Keeper, connect: @escaping @Sendable () throws -> Int32) {
+    /// Rearma la pantalla de un programa que siguió mientras Havebee no estaba. `signal`: lo último que se le escuchó
+    /// decir de su turno. Si al terminar dice otra cosa, se avisa.
+    func returnTo(_ session: GuardianSession, screen: TerminalScreen, signal: AgentSignal.State? = nil, keeper: Keeper,
+                  connect: @escaping @Sendable () throws -> Int32) {
         startDirectory = session.directory
         reportedDirectory = nil
         self.keeper = keeper
         if let lines = screen.keptLines { keepScrollback(lines: lines) }
-        returning = Returning(clears: screen.clears, grid: measureGrid())
+        returning = Returning(clears: screen.clears, signal: signal, grid: measureGrid())
         alphaValue = 0
         process = GuardedProcess(GuardianRequest(.attach, id: session.id), trust: keeper.access.trust, connect: connect) { [weak self] in self?.receive($0) }
     }
@@ -291,6 +293,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
 
     private struct Returning {
         var clears: [TerminalScreen.Clear]
+        let signal: AgentSignal.State?
         /// La hora del último, que es la que dice su divisoria.
         var date: Date?
         let grid: Grid
@@ -378,6 +381,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         if let wanted = done.wanted { setFrameSize(wanted) }
         alphaValue = 1
         reading.update(isAway: isScrolledUp)
+        // Las señales de mientras se rearmaba son viejas, salvo la última.
+        if let signal = signal(in: programStatusRecords), signal.state != done.signal {
+            processDelegate?.terminalProgramSignaled(self, signal: signal)
+        }
         guard done.wasTrimmed, process.isRunning else { return }
         // Falta el principio: que el programa la dibuje de nuevo, como si le cambiaran el tamaño.
         var size = getWindowSize()
@@ -738,18 +745,18 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// tiene id. Lo que Codex pregunta al arrancar va aparte (`startup/trust`, `startup/update`) y frena
     /// todo: manda hasta que lo contestás, que es cuando lo borra. Los demás son de sus subtareas.
     public func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
-        guard !isReturning else { return }
+        guard !isReturning, let signal = signal(in: records) else { return }
+        processDelegate?.terminalProgramSignaled(self, signal: signal)
+    }
+
+    private func signal(in records: [TerminalProgramStatus]) -> AgentSignal? {
         let root = records.first { $0.id.isEmpty }.map { AgentSignal($0) }
         let question = records.last { $0.id.hasPrefix("startup/") && $0.state == .blocked }.map { AgentSignal($0, isStartup: true) }
         let answered = question == nil ? startupQuestion : nil
         startupQuestion = question
-        if let question {
-            processDelegate?.terminalProgramSignaled(self, signal: question)
-        } else if let root, answered == nil || root.state != .idle {
-            processDelegate?.terminalProgramSignaled(self, signal: root)
-        } else if let answered {
-            processDelegate?.terminalProgramSignaled(self, signal: AgentSignal(app: answered.app, state: .idle, isStartup: true))
-        }
+        if let question { return question }
+        if let root, answered == nil || root.state != .idle { return root }
+        return answered.map { AgentSignal(app: $0.app, state: .idle, isStartup: true) }
     }
 
     /// OSC 7: el shell avisa en qué carpeta está (para resolver los enlaces relativos). Cualquier

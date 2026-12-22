@@ -2,8 +2,9 @@ import Foundation
 
 /// Lo que se dicen Havebee y el guardián, el programa que es dueño de las terminales.
 ///
-/// Cada terminal tiene su propia conexión. Quien se conecta manda un pedido, el guardián contesta con `welcome`
-/// (y la terminal ya abierta, para escribirle directo) y después manda lo que salió y lo que va saliendo.
+/// Cada terminal tiene su propia conexión. El guardián saluda con un `challenge`, quien se conecta lo devuelve en
+/// `proof` junto con su pedido, el guardián contesta con `welcome` (y la terminal ya abierta, para escribirle directo) y
+/// después manda lo que salió y lo que va saliendo.
 /// Un guardián viejo atiende a una Havebee nueva: lo que se agregue tiene que ser opcional.
 public enum GuardianMessage: UInt8, Sendable {
     // De Havebee (y `prologue`, de los dos).
@@ -17,6 +18,8 @@ public enum GuardianMessage: UInt8, Sendable {
     case finish = 5
     /// Ya leí cómo terminó: no hace falta guardarla más.
     case forget = 6
+    /// Los mismos bytes de `challenge`: el pedido es de quien está ahora del otro lado, y no de antes.
+    case proof = 7
 
     // Del guardián.
     case welcome = 65
@@ -26,6 +29,8 @@ public enum GuardianMessage: UInt8, Sendable {
     /// Hasta acá, lo guardado; lo que sigue está pasando ahora.
     case live = 68
     case ended = 69
+    /// Lo primero que manda: bytes al azar.
+    case challenge = 70
 
     static let headerLength = 5
     /// Más grande que esto no es un mensaje: del otro lado hay otra cosa.
@@ -96,14 +101,18 @@ public struct GuardianSession: Codable, Equatable, Sendable {
     public var ending: GuardianEnding?
     /// Desde qué byte de todo lo que escribió se manda. Al volver, más que cero es que lo más viejo ya no está.
     public var start: Int?
+    /// La cortaron y todavía se está cerrando. No se puede volver a ella, y conviene esperar antes de abrir otra vez lo mismo.
+    public var isClosing: Bool?
 
-    public init(id: UUID, pid: Int32, directory: String, note: Data? = nil, ending: GuardianEnding? = nil, start: Int? = nil) {
+    public init(id: UUID, pid: Int32, directory: String, note: Data? = nil, ending: GuardianEnding? = nil, start: Int? = nil,
+                isClosing: Bool? = nil) {
         self.id = id
         self.pid = pid
         self.directory = directory
         self.note = note
         self.ending = ending
         self.start = start
+        self.isClosing = isClosing
     }
 }
 
@@ -133,7 +142,7 @@ public struct GuardianFinish: Codable, Equatable, Sendable {
     public var grace: TimeInterval
     /// Sin el SIGHUP del medio, que corta a un agente que todavía está guardando la conversación.
     public var letsItSave: Bool
-    /// Nadie va a volver a buscarla: desde ahora no está más en la lista, aunque tarde en cerrarse.
+    /// Nadie va a volver a buscarla: mientras termina de cerrarse figura así en la lista (`isClosing`), y después no está más.
     public var forgets: Bool?
 
     public init(grace: TimeInterval = 1, letsItSave: Bool = false, forgets: Bool = false) {
@@ -150,6 +159,9 @@ struct GuardianInbox {
     private var head = 0
 
     mutating func add(_ new: UnsafeRawBufferPointer) { bytes.append(contentsOf: new) }
+
+    /// No llegó nada más que lo que ya se leyó.
+    var isEmpty: Bool { head == bytes.count }
 
     /// El próximo mensaje, o nil si todavía no llegó entero. El tipo nil es de una versión más nueva: se saltea.
     mutating func next() throws -> (kind: GuardianMessage?, payload: ArraySlice<UInt8>)? {

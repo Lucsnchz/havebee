@@ -188,6 +188,13 @@ public final class AppStore {
     @ObservationIgnored var stuckHeads: Set<UUID> = []
     /// Sesiones que abriste antes de confirmar la rama de su carpeta: las lanza la revisión de git.
     @ObservationIgnored var awaitingHead: Set<UUID> = []
+    /// Las que todavía no se pueden lanzar: su guardián no dijo si las tiene, o las está cerrando (ver `returnToGuarded`).
+    @ObservationIgnored var awaitingGuardian: Set<UUID> = []
+    /// Alguno no contestó: puede tener cualquier sesión, y lo que avisaron mientras tanto no se puede tirar.
+    @ObservationIgnored var hasSilentGuardian = false
+    @ObservationIgnored var hasStarted = false
+    /// Las que volvieron y terminaron antes de que se leyera lo que avisaron mientras tanto. nil si no hay nada que leer.
+    @ObservationIgnored var heldExits: [@MainActor () -> Void]?
     /// El último lanzamiento de Codex o Gemini en cada carpeta: el siguiente espera a que anote su conversación.
     @ObservationIgnored var conversationSearches: [String: Task<Void, Never>] = [:]
     /// Las que pediste retomar desde el Inicio y todavía no arrancaron, en orden (ver `resumeInterrupted`).
@@ -226,23 +233,8 @@ public final class AppStore {
         account.onPhaseChange = { [weak self] phase in self?.accountPhaseChanged(phase) }
     }
 
-    /// Arranca lo que corre en segundo plano: eventos de los agentes, avisos, revisión de git.
-    public func start() {
-        do {
-            try EventBridge.install(paths: environment.paths)
-        } catch {
-            alert = AppAlert(title: String(localized: "No pude instalar el puente de eventos de los agentes"),
-                             message: String(localized: "No vas a ver sus estados (trabajando, tu turno, necesita permiso).\n\n\(error.localizedDescription)"))
-        }
-        let resolve = environment.resolveLoginPATH
-        Task { [weak self] in
-            guard let path = await Task.detached(priority: .utility, operation: { resolve() }).value else { return }
-            self?.loginPATH = path
-            self?.environment.storeLoginPATH(path)
-        }
-        // Lo que se eliminó del historial hace más de 30 días se borra de verdad.
-        let history = self.history
-        Task.detached(priority: .background) { history.purge() }
+    /// Empieza a leer lo que avisan los agentes. Lo de lanzamientos que ya no corren se borra.
+    func watchEvents() {
         // Los archivos de eventos se leen y se borran en una cola propia; al hilo principal solo se
         // salta para procesarlos, en el mismo orden en que llegaron.
         let openedAt = Date()
@@ -260,6 +252,34 @@ public final class AppStore {
             }
         }
         watcher?.start(keeping: Set(runtimes.values.filter(\.isRunning).map(\.launchId)))
+        if heldExits != nil {
+            // Lo que contaron mientras Havebee no estaba, antes de dar por terminada a ninguna.
+            Self.eventsQueue.async { [weak self, watcher] in
+                watcher?.drain()
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.releaseExits() } }
+            }
+        }
+    }
+
+    /// Arranca lo que corre en segundo plano: eventos de los agentes, avisos, revisión de git.
+    public func start() {
+        do {
+            try EventBridge.install(paths: environment.paths)
+        } catch {
+            alert = AppAlert(title: String(localized: "No pude instalar el puente de eventos de los agentes"),
+                             message: String(localized: "No vas a ver sus estados (trabajando, tu turno, necesita permiso).\n\n\(error.localizedDescription)"))
+        }
+        let resolve = environment.resolveLoginPATH
+        Task { [weak self] in
+            guard let path = await Task.detached(priority: .utility, operation: { resolve() }).value else { return }
+            self?.loginPATH = path
+            self?.environment.storeLoginPATH(path)
+        }
+        // Lo que se eliminó del historial hace más de 30 días se borra de verdad.
+        let history = self.history
+        Task.detached(priority: .background) { history.purge() }
+        if !hasSilentGuardian { watchEvents() }
+        hasStarted = true
         updateBadge()
         syncPermissionDesk()
         environment.notifier.onOpen = { [weak self] id in self?.openFromNotification(id) }

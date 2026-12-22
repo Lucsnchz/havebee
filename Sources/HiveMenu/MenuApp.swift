@@ -43,12 +43,13 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         place.read { [weak self] works in
             guard let self else { return }
             isReading = false
-            show(works)
+            // Uno que tarda en contestar no es que no haya nada.
+            if let works { show(works) }
         }
     }
 
     private func show(_ works: [GuardedWork]) {
-        // Dos veces seguidas: una sola puede ser un guardián que tardó en contestar.
+        // Dos veces seguidas: una sola puede ser que justo se estaba abriendo otra cosa.
         emptyReads = works.isEmpty ? emptyReads + 1 : 0
         guard emptyReads < 2 else { exit(0) }
         guard !works.isEmpty, works != self.works || item == nil else { return }

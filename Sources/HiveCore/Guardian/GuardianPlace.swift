@@ -27,8 +27,17 @@ public final class GuardianPlace: @unchecked Sendable {
 
     deinit { close(lock) }
 
+    /// Si ya hay un ícono.
+    static func isWatched(_ directory: URL) -> Bool {
+        let lock = open(directory.appendingPathComponent(GuardianHost.menuLock).path, O_RDWR | O_CLOEXEC)
+        guard lock >= 0 else { return false }
+        defer { close(lock) }
+        return flock(lock, LOCK_EX | LOCK_NB) != 0
+    }
+
+    /// nil si no se sabe (ver `GuardedWatch.works`).
     @MainActor
-    public func read(_ done: @escaping @MainActor ([GuardedWork]) -> Void) {
+    public func read(_ done: @escaping @MainActor ([GuardedWork]?) -> Void) {
         queue.async { [self] in
             let works = watch.works()
             DispatchQueue.main.async { MainActor.assumeIsolated { done(works) } }
@@ -39,8 +48,9 @@ public final class GuardianPlace: @unchecked Sendable {
     @MainActor
     public func finish(_ works: [GuardedWork]) {
         for connect in running() {
-            for session in (try? GuardianConnection.sessions(of: connect, trust: trust, timeout: 1)) ?? [] where works.contains(where: { $0.id == session.id }) {
-                GuardianConnection.discard(session.id, trust: trust, connect: connect)
+            for session in (try? GuardianConnection.sessions(of: connect, trust: trust)) ?? [] {
+                guard let work = works.first(where: { $0.id == session.id }) else { continue }
+                GuardianConnection.discard(session.id, letsItSave: work.isAgent, trust: trust, connect: connect)
             }
         }
     }

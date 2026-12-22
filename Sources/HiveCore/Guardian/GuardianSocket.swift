@@ -67,6 +67,18 @@ enum GuardianSocket {
         }
     }
 
+    /// Cuánto se espera al otro lado. Pasado eso, leer o escribir falla con `ETIMEDOUT`; 0 es sin límite.
+    static func limit(_ fd: Int32, reading: TimeInterval? = nil, writing: TimeInterval? = nil) {
+        for (option, seconds) in [(SO_RCVTIMEO, reading), (SO_SNDTIMEO, writing)] {
+            guard let seconds else { continue }
+            var limit = timeval(tv_sec: Int(seconds), tv_usec: Int32((seconds - seconds.rounded(.down)) * 1_000_000))
+            setsockopt(fd, SOL_SOCKET, option, &limit, socklen_t(MemoryLayout<timeval>.size))
+        }
+    }
+
+    /// Por qué falló leer o escribir en un socket con `limit`.
+    static func timedFailure() -> POSIXError { errno == EAGAIN ? POSIXError(.ETIMEDOUT) : failure() }
+
     /// Manda todo, esperando lo que haga falta (para el lado que puede esperar).
     static func sendAll(_ data: Data, to fd: Int32) throws {
         try data.withUnsafeBytes { buffer in
@@ -74,7 +86,7 @@ enum GuardianSocket {
             while sent < buffer.count {
                 let count = write(fd, buffer.baseAddress! + sent, buffer.count - sent)
                 if count < 0, errno == EINTR { continue }
-                guard count > 0 else { throw failure() }
+                guard count > 0 else { throw timedFailure() }
                 sent += count
             }
         }
@@ -84,11 +96,20 @@ enum GuardianSocket {
 /// Con quién se está hablando. Quien le habla al guardián puede abrir programas con los permisos que le diste a
 /// Havebee (el micrófono, tus carpetas), así que tiene que ser Havebee.
 public struct GuardianTrust: Sendable {
-    /// Lo que tiene que cumplir la firma del otro lado; nil si la de este programa no dice de quién es (una copia
-    /// compilada para probar): ahí alcanza con que sea tu usuario.
-    private let requirement: String?
+    private enum Rule: Equatable {
+        /// Alcanza con que sea tu usuario: la firma de este programa no dice de quién es (una copia compilada para probar).
+        case anyOfYours
+        case signed(String)
+        /// No se pudo saber quién es este programa: mejor no hablar con nadie.
+        case nobody
+    }
 
-    init(requirement: String?) { self.requirement = requirement }
+    private let rule: Rule
+
+    private init(_ rule: Rule) { self.rule = rule }
+
+    /// Lo que tiene que cumplir la firma del otro lado; nil: nada.
+    init(requirement: String?) { rule = requirement.map(Rule.signed) ?? .anyOfYours }
 
     /// El ícono de la barra de menú no puede llevar el identificador de Havebee: macOS lo tomaría por otra Havebee.
     static let menuSuffix = ".menu"
@@ -101,9 +122,9 @@ public struct GuardianTrust: Sendable {
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &still) == errSecSuccess, let still,
               SecCodeCopySigningInformation(still, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
-              let signed = information as? [String: Any],
-              let team = signed[kSecCodeInfoTeamIdentifier as String] as? String,
-              let identifier = signed[kSecCodeInfoIdentifier as String] as? String else { return GuardianTrust(requirement: nil) }
+              let signed = information as? [String: Any] else { return GuardianTrust(.nobody) }
+        guard let team = signed[kSecCodeInfoTeamIdentifier as String] as? String else { return GuardianTrust(.anyOfYours) }
+        guard let identifier = signed[kSecCodeInfoIdentifier as String] as? String else { return GuardianTrust(.nobody) }
         return GuardianTrust(requirement: requirement(for: identifier, team: team))
     }
 
@@ -112,18 +133,22 @@ public struct GuardianTrust: Sendable {
         return "anchor apple generic and (identifier \"\(app)\" or identifier \"\(app)\(menuSuffix)\") and certificate leaf[subject.OU] = \"\(team)\""
     }
 
-    func accepts(_ fd: Int32) -> Bool {
+    func accepts(_ fd: Int32) -> Bool { identity(of: fd) != nil }
+
+    /// Quién está del otro lado, si se le puede hacer caso. macOS dice quién usó el socket por última vez, y cambia
+    /// también si ese proceso pasa a correr otro programa.
+    func identity(of fd: Int32) -> Data? {
         var user = uid_t.max
         var group = gid_t.max
-        guard getpeereid(fd, &user, &group) == 0, user == geteuid() else { return false }
-        guard let requirement else { return true }
         var token = audit_token_t()
-        guard guardian_peer_token(fd, &token) == 0 else { return false }
+        guard getpeereid(fd, &user, &group) == 0, user == geteuid(), guardian_peer_token(fd, &token) == 0 else { return nil }
         let data = withUnsafeBytes(of: &token) { Data($0) }
+        guard case .signed(let text) = rule else { return rule == .anyOfYours ? data : nil }
         var code: SecCode?
-        var rule: SecRequirement?
-        return SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &code) == errSecSuccess
-            && SecRequirementCreateWithString(requirement as CFString, [], &rule) == errSecSuccess
-            && code.map { SecCodeCheckValidity($0, [], rule) == errSecSuccess } == true
+        var requirement: SecRequirement?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
+              SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
+        return data
     }
 }

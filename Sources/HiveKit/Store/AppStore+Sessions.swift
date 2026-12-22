@@ -133,6 +133,16 @@ extension AppStore {
         guard !isShuttingDown, let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id], !rt.isRunning, !rt.isLaunching, !rt.isSwitchingAgent,
               !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil,
               ctx.session.sentAway == nil, ctx.session.elsewhere == nil, !sendingAway.contains(id) else { return nil }
+        guard !awaitingGuardian.contains(id) else {
+            // Dos agentes con la misma conversación se pisan: se espera a saber si ya está corriendo, o a que se cierre.
+            rt.isLaunching = true
+            return Task { [weak self] in
+                while self?.awaitingGuardian.contains(id) == true { try? await Task.sleep(for: .milliseconds(50)) }
+                guard let self, rt.isLaunching, runtimes[id] === rt else { return }
+                rt.isLaunching = false
+                await launch(id, onlyToResume: onlyToResume, completion: completion)?.value
+            }
+        }
         let dir = ctx.project.directory(for: ctx.branch)
         guard folderExists(dir, project: ctx.project, branch: ctx.branch, warnKey: id, warns: completion == nil) else {
             completion?(.missingFolder)
@@ -397,6 +407,10 @@ extension AppStore {
 
     func processExited(_ id: UUID, terminal: HiveTerminalView, code: Int32?) {
         resumeExitWaiters(ObjectIdentifier(terminal))
+        guard heldExits == nil || isShuttingDown else {
+            heldExits?.append { [weak self] in self?.processExited(id, terminal: terminal, code: code) }
+            return
+        }
         // Ignoramos avisos de una terminal vieja que ya reemplazamos (o estamos reemplazando) al reiniciar.
         guard let rt = runtimes[id], rt.terminal === terminal else { return }
         if rt.kind == .codex, let code, code != 0,

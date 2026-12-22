@@ -39,6 +39,7 @@ public enum GuardianProgram {
         let program = folder.appendingPathComponent(GuardianHost.menu).appendingPathComponent(GuardianHost.menuProgram).path
         guard FileManager.default.isExecutableFile(atPath: program) else { return }
         let directory = URL(fileURLWithPath: arguments[1]).deletingLastPathComponent().path
+        guard !GuardianPlace.isWatched(URL(fileURLWithPath: directory)) else { return }
         // En el idioma de Havebee, que puede no ser el de la Mac.
         let language = Bundle.main.bundleIdentifier.map { AppLanguage.chosen(domain: $0) } ?? .system
         try? GuardianHost.spawn(program, [directory, arguments.count > 2 ? arguments[2] : ""] + (language == .system ? [] : ["-AppleLanguages", "(\(language.rawValue))"]),

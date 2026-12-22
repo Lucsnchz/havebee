@@ -15,6 +15,8 @@ public final class GuardianServer: @unchecked Sendable {
         public var idle: TimeInterval = 60
         /// Cuánto se espera a que Havebee vuelva antes de avisar que lo que corre quedó solo.
         public var alone: TimeInterval = 5
+        /// Cada cuánto se vuelve a avisar, por si el ícono ya no está.
+        public var reminder: TimeInterval = 60
         /// Cuánto se espera lo último de un programa que terminó, si algo que dejó corriendo tiene la terminal abierta.
         public var drain: TimeInterval = 0.5
 
@@ -97,6 +99,10 @@ public final class GuardianServer: @unchecked Sendable {
     // Los dos se tocan solo en `queue`.
     private final class Client: @unchecked Sendable {
         let fd: Int32
+        /// Quién era al conectarse, y lo que tiene que devolver para que se le haga caso.
+        let identity: Data
+        let challenge = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
+        var isProven = false
         var inbox = GuardianInbox()
         var reading: DispatchSourceRead?
         var writing: DispatchSourceWrite?
@@ -116,7 +122,10 @@ public final class GuardianServer: @unchecked Sendable {
         var toldLive = false
         var toldEnding = false
 
-        init(fd: Int32) { self.fd = fd }
+        init(fd: Int32, identity: Data) {
+            self.fd = fd
+            self.identity = identity
+        }
     }
 
     private final class Session: @unchecked Sendable {
@@ -146,7 +155,9 @@ public final class GuardianServer: @unchecked Sendable {
             self.log = log
         }
 
-        var summary: GuardianSession { GuardianSession(id: id, pid: pid, directory: directory, note: note, ending: ending) }
+        var summary: GuardianSession {
+            GuardianSession(id: id, pid: pid, directory: directory, note: note, ending: ending, isClosing: isForgotten ? true : nil)
+        }
     }
 
     private func accept() {
@@ -157,12 +168,12 @@ public final class GuardianServer: @unchecked Sendable {
                 return
             }
             GuardianSocket.prepare(fd)
-            guard !closing, trust.accepts(fd) else {
+            guard !closing, let identity = trust.identity(of: fd) else {
                 close(fd)
                 continue
             }
             _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-            let client = Client(fd: fd)
+            let client = Client(fd: fd, identity: identity)
             clients[ObjectIdentifier(client)] = client
             // El archivo se cierra cuando ninguno de los dos lo usa.
             let reading = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
@@ -184,7 +195,9 @@ public final class GuardianServer: @unchecked Sendable {
             }
             client.reading = reading
             client.writing = writing
+            client.outbox = GuardianMessage.challenge.framed(client.challenge)
             reading.activate()
+            pump(client)
         }
     }
 
@@ -222,12 +235,27 @@ public final class GuardianServer: @unchecked Sendable {
         }
     }
 
+    /// Si el pedido que se acaba de leer es de quien se comprobó al conectarse. Otro programa podría conectarse, dejar el
+    /// pedido escrito y recién ahí convertirse en Havebee, o usar el mismo socket desde otro proceso. Havebee, después de
+    /// pedir, espera callada: si hay algo más, o ya se fue, no se abre nada.
+    private func isStillThere(_ client: Client) -> Bool {
+        guard client.inbox.isEmpty, trust.identity(of: client.fd) == client.identity else { return false }
+        var byte: UInt8 = 0
+        return recv(client.fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) < 0 && errno == EAGAIN
+    }
+
     private func handle(_ kind: GuardianMessage?, _ payload: ArraySlice<UInt8>, from client: Client) {
+        guard client.isProven else {
+            guard kind == .proof, Data(payload) == client.challenge else { return drop(client) }
+            client.isProven = true
+            return
+        }
         switch kind {
         case .prologue:
             guard client.session == nil else { return }
             client.prologue += payload
         case .request:
+            guard isStillThere(client) else { return drop(client) }
             guard client.session == nil, let request = GuardianMessage.decode(GuardianRequest.self, from: payload) else {
                 return answer(client, GuardianWelcome(failure: EPROTO))
             }
@@ -246,7 +274,7 @@ public final class GuardianServer: @unchecked Sendable {
             guard let session = client.session, session.ending != nil else { return }
             sessions[session.id] = nil
             drop(client)
-        case .welcome, .output, .resized, .live, .ended, nil:
+        case .proof, .challenge, .welcome, .output, .resized, .live, .ended, nil:
             break
         }
     }
@@ -254,7 +282,7 @@ public final class GuardianServer: @unchecked Sendable {
     private func answer(_ request: GuardianRequest, _ client: Client) {
         switch request.action {
         case .list:
-            answer(client, GuardianWelcome(sessions: sessions.values.filter { !$0.isForgotten }.map(\.summary)))
+            answer(client, GuardianWelcome(sessions: sessions.values.map(\.summary)))
         case .start:
             guard let id = request.id, let program = request.program, sessions[id] == nil else {
                 return answer(client, GuardianWelcome(failure: EINVAL))
@@ -529,13 +557,14 @@ public final class GuardianServer: @unchecked Sendable {
         }
     }
 
-    private func checkAlone() {
+    private func checkAlone(again: Bool = false) {
         aloneSince += 1
         guard isAlone else { return }
         let since = aloneSince
-        queue.asyncAfter(deadline: .now() + limits.alone) { [weak self] in
+        queue.asyncAfter(deadline: .now() + (again ? limits.reminder : limits.alone)) { [weak self] in
             guard let self, self.aloneSince == since, self.isAlone, !self.closing else { return }
             self.onAlone()
+            self.checkAlone(again: true)
         }
     }
 

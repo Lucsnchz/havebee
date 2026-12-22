@@ -7,11 +7,14 @@ public struct GuardedWork: Equatable, Sendable, Identifiable {
     public let id: UUID
     public let name: String
     public var state: State
+    /// Al cortarlo hay que dejarlo guardar la conversación.
+    public let isAgent: Bool
 
-    public init(id: UUID, name: String, state: State) {
+    public init(id: UUID, name: String, state: State, isAgent: Bool = true) {
         self.id = id
         self.name = name
         self.state = state
+        self.isAgent = isAgent
     }
 
     /// «2 trabajando · 1 te espera».
@@ -71,9 +74,16 @@ public final class GuardedWatch {
         self.events = events
     }
 
-    /// Lo que está corriendo ahora.
-    public func works() -> [GuardedWork] {
-        let sessions = running().flatMap { (try? GuardianConnection.sessions(of: $0, trust: trust, timeout: 1)) ?? [] }.filter { $0.ending == nil }
+    /// Lo que está corriendo ahora. nil si alguno tarda en contestar: no se sabe.
+    public func works() -> [GuardedWork]? {
+        var sessions: [GuardianSession] = []
+        for connect in running() {
+            do {
+                sessions += try GuardianConnection.sessions(of: connect, trust: trust, timeout: 1).filter { $0.ending == nil && $0.isClosing != true }
+            } catch POSIXError.ETIMEDOUT {
+                return nil
+            } catch {} // Se fue recién, o no es de los nuestros.
+        }
         let notes = sessions.map { session in session.note.flatMap { try? JSONDecoder().decode(GuardedWork.Note.self, from: $0) } }
         for (session, note) in zip(sessions, notes) where agents[session.id] == nil {
             guard let part = note?.session, part.kind.isAgent else { continue }
@@ -87,7 +97,8 @@ public final class GuardedWatch {
             // Un comando trabaja mientras corre; una terminal, mientras corra algo en ella.
             case nil: note?.session == nil || Self.runsSomething(session.pid) ? .working : .waiting
             }
-            return GuardedWork(id: session.id, name: note?.label ?? note?.command?.name ?? note?.session?.kind.label ?? "", state: state)
+            return GuardedWork(id: session.id, name: note?.label ?? note?.command?.name ?? note?.session?.kind.label ?? "", state: state,
+                               isAgent: note?.session?.kind.isAgent ?? (note?.command == nil))
         }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
     }
 
