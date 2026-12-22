@@ -418,15 +418,14 @@ struct ProjectTabBar: View {
             Divider().frame(height: 18)
             GeometryReader { geometry in
                 HStack(spacing: 0) {
-                    tabStrip(tabs, order: order, showBranch: showBranch, full: geometry.size.width)
+                    tabStrip(tabs, order: order, showBranch: showBranch, full: geometry.size.width - NewSessionButton.width(named: false))
                     // Solo si no entran: los títulos se quedan con todo el lugar.
                     if strip.overflows {
                         AllTabsMenu(project: project, strip: strip)
                     }
+                    NewSessionButton(project: project, named: strip.hasSpare)
                 }
             }
-            NewSessionButton(project: project)
-                .padding(.horizontal, 6)
         }
         .frame(height: 40)
         // Sobre la terminal no hace falta la línea: es la misma superficie.
@@ -934,10 +933,15 @@ private struct TitleFade: View {
     }
 }
 
-/// "+" de la barra de pestañas: nueva sesión en la rama actual u otra.
-private struct NewSessionButton: View {
+/// "+" de la barra de pestañas: nueva sesión en la rama actual u otra. Lleva su nombre si no le saca lugar a ningún título.
+struct NewSessionButton: View {
     @Environment(AppStore.self) private var store
     let project: Project
+    let named: Bool
+
+    static let name = "Nueva sesión"
+    /// Fijo, para saber si el nombre entra sin tener que mostrarlo.
+    nonisolated static func width(named: Bool) -> CGFloat { named ? 118 : 30 }
 
     var body: some View {
         let current = store.defaultBranch(for: project)
@@ -960,13 +964,18 @@ private struct NewSessionButton: View {
                 Button("Nueva rama…") { store.newBranchTarget = NewBranchTarget(id: project.id) }
             }
         } label: {
-            Image(systemName: "plus")
+            if named {
+                Label(Self.name, systemImage: "plus").labelStyle(.bar)
+            } else {
+                Image(systemName: "plus")
+            }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .frame(width: Self.width(named: named))
         .help("Nueva sesión (\(HiveCommands.Shortcut.newSession.description) crea una del mismo agente en esta rama)")
-        .accessibilityLabel("Nueva sesión")
+        .accessibilityLabel(Self.name)
     }
 }
 

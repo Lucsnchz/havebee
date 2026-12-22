@@ -160,9 +160,10 @@ private final class BarBench {
     /// y el aire entre los grupos miden menos de 60.
     var widestText: CGFloat { items.filter { $0.label.isEmpty }.compactMap(\.view?.frame.width).max() ?? 0 }
 
-    /// Los nombres de los botones, de izquierda a derecha. Los dos paneles van juntos en un grupo.
+    /// Los nombres de los botones, de izquierda a derecha. Los dos paneles van juntos en un grupo. Sin el que
+    /// esconde la barra lateral, que es del sistema.
     var names: [String] {
-        items.flatMap { item -> [String] in
+        items.filter { !$0.itemIdentifier.rawValue.hasPrefix("com.apple") }.flatMap { item -> [String] in
             if let group = item as? NSToolbarItemGroup { return group.subitems.map(\.label) }
             return item.label.isEmpty ? [] : [item.label.trimmingCharacters(in: .whitespaces)]
         }
@@ -180,7 +181,7 @@ struct SessionBarViewTests {
         #expect(compact.names == ["Buscar", "Claude", "Historial", "Cambios", "Comandos", "Abrir sitio", "GitLab", "Acciones"])
         #expect(compact.widestText < 60)
         let tree = try await BarBench(layout: .tree)
-        #expect(Array(tree.names.dropFirst()) == ["Buscar", "Claude", "Historial", "Cambios", "Nueva sesión", "Comandos", "Abrir sitio", "GitLab", "Acciones"])
+        #expect(tree.names == ["Buscar", "Claude", "Historial", "Cambios", "Nueva sesión", "Comandos", "Abrir sitio", "GitLab", "Acciones"])
         // Además, el estado, que se pone al día solo: «Necesita permiso» es más largo que «Trabajando…».
         let working = tree.widestText
         #expect(working > 80)
@@ -232,6 +233,22 @@ struct SessionBarViewTests {
         bar.daily.store.focusPane(.right)
         #expect(await waitUntil { bar.names.contains("Codex") && !bar.names.contains("Claude") })
         #expect(bar.window.title == DailyWorld.idle && bar.window.subtitle == "Panel derecho · tienda › main")
+    }
+
+    @Test("En el Resumen y en una rama, los botones también van con su nombre", arguments: layouts)
+    func otherPages(layout: HiveLayout) async throws {
+        let bar = try await BarBench(layout: layout), tree = layout == .tree
+        let project = try #require(bar.daily.store.project(bar.daily.id("tienda")))
+        let first = ["Buscar", tree ? "Vista compacta" : "Vista de árbol"]
+        for (page, buttons) in [(SidebarItem.project(project.id), ["Nueva rama", "Personalizar", "Abrir en…"]),
+                                (.branch(project.branches[0].id), (tree ? ["Nueva sesión"] : []) + ["Abrir en…"])] {
+            bar.daily.store.select(page)
+            #expect(await waitUntil { bar.names == first + buttons }, "\(bar.names)")
+            try await bar.settle()
+            // Con lugar para el ícono y el nombre entero.
+            let named = bar.items.filter { (first + buttons).contains($0.label) }
+            #expect(named.allSatisfy { ($0.view?.frame.width ?? 0) > BarMetrics.text($0.label) + 20 } && bar.hidden.isEmpty)
+        }
     }
 
     @Test("«Acciones» tiene lo que salió de la barra, con sus atajos")

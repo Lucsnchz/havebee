@@ -7,6 +7,7 @@ import SwiftUI
 /// Una rama: sus sesiones primero (lo de todos los días), después comandos, cambios y commits.
 struct BranchDetailView: View {
     @Environment(AppStore.self) private var store
+    @AppStorage("layout") private var layout: HiveLayout = .tree
     let branchId: UUID
 
     var body: some View {
@@ -136,17 +137,21 @@ struct BranchDetailView: View {
                 AgentAvailability.shared(for: store).refresh()
             }
             .toolbar {
+                ToolbarFlexibleSpace()
                 ToolbarItemGroup {
-                    if situation.canStartSessions {
+                    // En la vista compacta está el + de las pestañas.
+                    if situation.canStartSessions, layout == .tree {
                         Menu {
                             NewSessionItems(branchId: branchId)
                         } label: {
                             Label("Nueva sesión", systemImage: "plus")
                         }
+                        .labelStyle(.bar)
                         .help("Nueva sesión en esta rama")
                     }
                     if situation.hasFolder {
                         OpenInMenu(path: dir)
+                            .labelStyle(.bar)
                     }
                 }
             }

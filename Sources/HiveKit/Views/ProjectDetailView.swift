@@ -92,20 +92,29 @@ struct ProjectDetailView: View {
             }
             .navigationSubtitle(head.isEmpty ? "HEAD desacoplado" : "en \(head)")
             .toolbar {
-                ToolbarItemGroup {
+                ToolbarFlexibleSpace()
+                ToolbarItem {
                     Button {
                         store.newBranchTarget = NewBranchTarget(id: project.id)
                     } label: {
                         Label("Nueva rama", systemImage: "plus")
                     }
+                    .labelStyle(.bar)
                     .help("Nueva rama o worktree")
+                }
+                ToolbarSeam()
+                ToolbarItem {
                     Button {
                         store.customizeTarget = CustomizeTarget(id: project.id)
                     } label: {
                         Label("Personalizar", systemImage: "paintpalette")
                     }
+                    .labelStyle(.bar)
                     .help("Color e ícono del proyecto")
+                }
+                ToolbarItem {
                     OpenInMenu(path: project.path)
+                        .labelStyle(.bar)
                 }
             }
         }

@@ -206,6 +206,13 @@ struct ToolbarGap: ToolbarContent {
     }
 }
 
+/// macOS 26 junta los botones seguidos en una sola cápsula, y con sus nombres dos parecen uno.
+struct ToolbarSeam: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
+    }
+}
+
 /// Lleva a la derecha lo que sigue. Con el título a la vista ya lo hace la ventana.
 struct ToolbarFlexibleSpace: ToolbarContent {
     var body: some ToolbarContent {
