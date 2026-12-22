@@ -196,6 +196,13 @@ struct SessionPanesTests {
         #expect(p.onScreen == [p.a] && !p.store.pairFits && p.store.shownSessions == [p.a])
         #expect(p.store.openPair == SessionPair(left: p.a, right: p.b))
         try p.snapshot("dos-paneles-05-no-entra")
+        // También dice en qué está, igual que su pestaña.
+        let name = DailyWorld.idle
+        func strip() async throws -> String? { try await HomeBench.voiceOver(in: p.bench.host).map(\.label).first { $0.hasPrefix("Ver \(name), ") } }
+        p.daily.set(name, .working)
+        #expect(try await strip() == "Ver \(name), Trabajando…. No entra con «Historial» abierto")
+        p.store.runtimes[p.b]?.backgroundAgents = 1
+        #expect(try await strip() == "Ver \(name), En segundo plano…. No entra con «Historial» abierto")
         // La franja dice cuál falta, y un clic pasa a ella (el otro queda en la franja).
         try await p.click(NSPoint(x: 300, y: p.frame(p.a).maxY + 20))
         #expect(await p.types(p.b))

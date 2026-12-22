@@ -91,10 +91,12 @@ final class HomeBench {
 
     /// Lo que VoiceOver encuentra en la ventana: el nombre de cada cosa y sus acciones. SwiftUI lo arma recién cuando
     /// algo lo pide, y acá se lo pide solo a este proceso.
-    func voiceOver() async throws -> [(label: String, actions: [NSAccessibilityCustomAction])] {
+    func voiceOver() async throws -> [(label: String, actions: [NSAccessibilityCustomAction])] { try await Self.voiceOver(in: host) }
+
+    static func voiceOver(in host: NSView) async throws -> [(label: String, actions: [NSAccessibilityCustomAction])] {
         NSApplication.shared.setValue(true, forKey: "accessibilityEnhancedUserInterface")
         defer { NSApplication.shared.setValue(false, forKey: "accessibilityEnhancedUserInterface") }
-        try await pause()
+        try await Task.sleep(for: .milliseconds(80))
         func read(_ element: NSObject) -> [(String, [NSAccessibilityCustomAction])] {
             let label = element.value(forKey: "accessibilityLabel") as? String ?? ""
             let actions = element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? []

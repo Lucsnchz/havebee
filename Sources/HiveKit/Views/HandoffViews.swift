@@ -53,7 +53,8 @@ private struct HandoffSendView: View {
                             HandoffRow(kind: candidate.session.kind, name: candidate.session.name,
                                        place: place(candidate.project, candidate.branch), isOn: binding(candidate.session.id)) {
                                 if let rt = store.runtimes[candidate.session.id], rt.isRunning {
-                                    StatusIndicator(status: rt.status, unseen: rt.unseen, kind: candidate.session.kind)
+                                    StatusIndicator(status: rt.status, unseen: rt.unseen, kind: candidate.session.kind,
+                                                    background: rt.backgroundAgents > 0)
                                 }
                             } detail: {
                                 if !candidate.session.kind.carriesConversation {

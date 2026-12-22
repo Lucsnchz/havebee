@@ -213,6 +213,7 @@ private struct HiddenPaneBar: View {
     var body: some View {
         if let session = store.sessionContext(sessionId)?.session, let rt = store.runtimes[sessionId], let side = pair?.side(of: sessionId) {
             let title = SessionTitle.shown(session, running: rt.runningCommand)
+            let status = StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0)
             HStack(spacing: 0) {
                 Button { store.focusPane(side) } label: {
                     HStack(spacing: 7) {
@@ -222,7 +223,7 @@ private struct HiddenPaneBar: View {
                         Text(title)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
+                        status
                         Spacer(minLength: 8)
                         Text(reason)
                             .foregroundStyle(.secondary)
@@ -235,7 +236,7 @@ private struct HiddenPaneBar: View {
                 }
                 .buttonStyle(.plain)
                 .help("Ver «\(title)» acá (\(side.shortcut.description))")
-                .accessibilityLabel("Ver \(title), \(StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)). \(reason)")
+                .accessibilityLabel("Ver \(title), \(status.accessibilityText). \(reason)")
                 ClosePaneButton { store.toggleBeside() }
                     .padding(.leading, 8)
             }
