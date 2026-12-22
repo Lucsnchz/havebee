@@ -47,7 +47,7 @@ struct UsagePauseTests {
         var unknown = pause(nil)
         unknown.stopWaiting()
         #expect(unknown.text(now: now, calendar: calendar)
-            == "Llegaste al límite de uso. En la terminal dice cuándo se libera: ahí escribile para seguir.")
+            == "Llegaste al límite de uso. Fijate en la terminal cuándo se libera y ahí escribile; si no lo dice, reintentá en un rato.")
         #expect(pause(usage(fiveHours: (100, 24))).resumesAlone)
         #expect(!pause(usage(week: (100, 24.1))).resumesAlone)
     }
@@ -64,7 +64,7 @@ struct UsagePauseTests {
         #expect(pause(usage(fiveHours: (100, 2))).mayResumeAlone)
     }
 
-    @Test("Sin datos no inventa una hora", arguments: [
+    @Test("Sin datos no inventa una hora y dice qué hacer (con una API key no la hay)", arguments: [
         nil,
         UsageSnapshot(agent: .claude, contextPercent: 40, limits: [], updatedAt: .reference),
         // Ninguno agotado: es un límite que Claude no informa (el de un modelo, por ejemplo).
@@ -79,7 +79,7 @@ struct UsagePauseTests {
     func unknown(usage: UsageSnapshot?) {
         let pause = pause(usage)
         #expect(pause.releasesAt == nil && !pause.resumesAlone)
-        #expect(pause.text(now: now, calendar: calendar) == "Llegaste al límite de uso. En la terminal dice cuándo se libera.")
+        #expect(pause.text(now: now, calendar: calendar) == "Llegaste al límite de uso. Fijate en la terminal cuándo se libera; si no lo dice, reintentá en un rato.")
     }
 
     @Test("Con dos agotados manda el último en liberarse; con dos cerca y ninguno lleno, no adivina")

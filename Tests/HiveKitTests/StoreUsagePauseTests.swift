@@ -110,7 +110,7 @@ struct StoreUsagePauseTests {
         let (session, rt) = try w.open(.claude)
         w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
         w.hitLimit(session)
-        #expect(rt.notice == "Llegaste al límite de uso. En la terminal dice cuándo se libera.")
+        #expect(rt.notice == "Llegaste al límite de uso. Fijate en la terminal cuándo se libera; si no lo dice, reintentá en un rato.")
         w.wait(seconds: 5)
         try w.reportUsage(session, fiveHours: (100, 1))
         let text = w.releaseText(hours: 1, alone: true)
@@ -144,7 +144,7 @@ struct StoreUsagePauseTests {
         w.event(session, "UserPromptSubmit", ["prompt": "Hola"])
         w.hitLimit(session)
         w.wait(seconds: 60)
-        #expect(w.world.notifier.posts.map(\.body) == ["Llegaste al límite de uso. En la terminal dice cuándo se libera."])
+        #expect(w.world.notifier.posts.map(\.body) == ["Llegaste al límite de uso. Fijate en la terminal cuándo se libera; si no lo dice, reintentá en un rato."])
 
         w.world.appActive = true
         w.store.select(.session(session.id))

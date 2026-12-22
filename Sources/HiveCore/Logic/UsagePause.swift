@@ -75,7 +75,9 @@ public struct UsagePause: Equatable, Sendable {
     /// «Llegaste al límite de uso. Se libera hoy 15:45 y Claude sigue solo.»
     public func text(now: Date, calendar: Calendar = .current) -> String {
         guard let releasesAt else {
-            return "Llegaste al límite de uso. En la terminal dice cuándo se libera" + (autoContinues ? "." : ": ahí escribile para seguir.")
+            // Con una API key no hay hora ni espera: es cuestión de reintentar.
+            return "Llegaste al límite de uso. Fijate en la terminal cuándo se libera" + (autoContinues ? "" : " y ahí escribile")
+                + "; si no lo dice, reintentá en un rato."
         }
         let when = UsageReader.dayAndTime(releasesAt, now: now, calendar: calendar)
         let next = resumesAlone ? " y Claude sigue solo." : (menuAnswered ? ". Si Claude no sigue solo, escribile." : ": ahí escribile para seguir.")
