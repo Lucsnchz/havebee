@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import HiveCore
+import SwiftUI
 import Testing
 @testable import HiveKit
 
@@ -163,36 +164,101 @@ struct StoreMovedHeadTests {
         }
     }
 
-    @Test("Si no hay una rama con ese nombre, «Mover las sesiones ahí» renombra la rama")
+    @Test("La pregunta va en la sesión, sin alerta; si no hay una rama con ese nombre, moverlas renombra la rama")
     func renamesBranch() async throws {
         let s = try await Setup()
         let main = s.project.branches[0]
         try s.runSession(on: main.id)
+        #expect(s.store.movedHead(for: s.session.id) == nil)
+        s.store.select(.branch(main.id))
         s.repo.sh("git checkout -q -b fix/bar")
         await s.store.refreshGitNow()
-        let alert = try #require(s.store.alert)
-        #expect(alert.title == "Algo cambió la carpeta principal de «main» a «fix/bar»")
-        #expect(alert.message == "La sesión «Claude 1» quedó viendo «fix/bar» en «repo». ¿La movés a esa rama en Havebee?")
-        #expect(alert.actionTitle == "Mover las sesiones ahí" && alert.cancelTitle == "Dejar así")
-        #expect(!alert.isDestructive)
-        alert.action?()
+        #expect(s.store.movedHead(for: s.session.id) == "fix/bar")
+        // Pasó por detrás: ni alerta, ni aviso, ni otra pantalla.
+        #expect(s.store.alert == nil && s.world.notifier.posts.isEmpty && s.store.selection == .branch(main.id))
+        s.store.followHead(branchId: main.id, to: "fix/bar")
         let renamed = try #require(s.store.branchContext(main.id))
         #expect(renamed.branch.name == "fix/bar")
         #expect(renamed.branch.sessions.map(\.id) == [s.session.id])
         #expect(s.store.isActive(renamed.branch, in: renamed.project))
         await s.store.refreshGitNow()
-        #expect(s.store.alerts.count == 1) // no vuelve a preguntar
+        #expect(s.store.movedHead(for: s.session.id) == nil) // no vuelve a preguntar
     }
 
-    @Test("Con varias sesiones corriendo, la pregunta va en plural")
-    func pluralQuestion() async throws {
+    @Test("«Dejar así» vale para todas las sesiones de la rama y para ese cambio; si vuelve a cambiar, pregunta otra vez")
+    func keepsSessions() async throws {
         let s = try await Setup()
         let main = s.project.branches[0]
         try s.runSession(on: main.id)
+        let first = try #require(s.session)
         try s.runSession(on: main.id)
+        let both = [first.id, s.session.id]
         s.repo.sh("git checkout -q -b fix/bar")
         await s.store.refreshGitNow()
-        #expect(s.store.alert?.message == "Las 2 sesiones de esa rama quedaron viendo «fix/bar» en «repo». ¿Las movés a esa rama en Havebee?")
+        #expect(both.map(s.store.movedHead) == ["fix/bar", "fix/bar"])
+        s.store.keepSessions(branchId: main.id)
+        s.repo.write("nuevo.txt", "algo")
+        await s.store.refreshGitNow()
+        #expect(both.map(s.store.movedHead) == [nil, nil])
+        #expect(s.store.branchContext(main.id)?.branch.name == "main")
+
+        // Se va a otra: es otro cambio.
+        s.repo.sh("git checkout -q -b fix/baz")
+        await s.store.refreshGitNow()
+        #expect(both.map(s.store.movedHead) == ["fix/baz", "fix/baz"])
+        s.store.keepSessions(branchId: main.id)
+        // Vuelve a la suya y se va de nuevo: también.
+        s.repo.sh("git checkout -q main")
+        await s.store.refreshGitNow()
+        #expect(both.map(s.store.movedHead) == [nil, nil])
+        s.repo.sh("git checkout -q fix/baz")
+        await s.store.refreshGitNow()
+        #expect(both.map(s.store.movedHead) == ["fix/baz", "fix/baz"])
+        #expect(s.store.alert == nil)
+    }
+
+    @Test("Con un commit suelto no hay rama a dónde moverlas; si el agente se fue a otro worktree, no pregunta")
+    func detachedAndWorktree() async throws {
+        let s = try await Setup()
+        let main = s.project.branches[0]
+        #expect(await s.store.createBranch(NewBranchRequest(projectId: s.project.id, name: "aparte", isNew: true, mode: .worktree,
+                                                            copyIgnored: false, setupCommand: nil)) == nil)
+        let worktree = try #require(s.store.project(s.project.id)?.branches.first { $0.name == "aparte" }?.worktreePath)
+        try s.runSession(on: main.id)
+        s.repo.sh("git checkout -q --detach")
+        await s.store.refreshGitNow()
+        #expect(s.store.movedHead(for: s.session.id) == "")
+        s.repo.sh("git checkout -q -b fix/bar")
+        await s.store.refreshGitNow()
+        s.store.runtimes[s.session.id]?.workingDirectory = worktree
+        #expect(s.store.movedHead(for: s.session.id) == nil)
+    }
+
+    @Test("La franja entra en una ventana ancha y en la más angosta, con sus botones")
+    func banner() async throws {
+        let s = try await Setup()
+        try s.runSession(on: s.project.branches[0].id)
+        s.repo.sh("git checkout -q -b feature/checkout-nuevo-con-cuotas")
+        await s.store.refreshGitNow()
+        let project = try #require(s.store.project(s.project.id))
+        let view = VStack(alignment: .leading, spacing: 20) {
+            ForEach([900.0, 380.0], id: \.self) { width in
+                MovedHeadBanner(project: project, branch: project.branches[0], head: s.store.mainHead(of: project.id))
+                    .frame(width: width)
+            }
+            MovedHeadBanner(project: project, branch: project.branches[0], head: "").frame(width: 380)
+        }
+        .padding(20)
+        .environment(s.store)
+        let defaults = SnapshotDefaults()
+        for rep in await Snapshot.render(view, size: CGSize(width: 940, height: 360), name: "avisos-07-cambio-de-rama", defaults: defaults.defaults) {
+            #expect(Snapshot.distinctColors(rep) > 3)
+        }
+        s.store.select(.session(s.session.id))
+        let open = NavigationStack { SessionDetailView(sessionId: s.session.id) }.environment(s.store)
+        for rep in await Snapshot.render(open, size: CGSize(width: 1000, height: 420), name: "avisos-08-sesion-cambio-de-rama", defaults: defaults.defaults) {
+            #expect(Snapshot.distinctColors(rep) > 3)
+        }
     }
 
     @Test("Si ya hay una rama con ese nombre, le pasa las sesiones que corrían")
@@ -205,16 +271,17 @@ struct StoreMovedHeadTests {
         try s.runSession(on: main.id)
         s.repo.sh("git checkout -q otra")
         await s.store.refreshGitNow()
-        let alert = try #require(s.store.alert)
-        #expect(alert.title == "Algo cambió la carpeta principal de «main» a «otra»")
-        alert.action?()
+        #expect(s.store.movedHead(for: s.session.id) == "otra")
+        #expect(s.store.movedHead(for: dormant.id) == nil) // no corre: no ve nada
+        s.store.followHead(branchId: main.id, to: "otra")
         let otra = try #require(s.store.project(s.project.id)?.branches.first { $0.name == "otra" })
         #expect(otra.sessions.map(\.id) == [s.session.id])
         #expect(s.store.branchContext(main.id)?.branch.sessions.map(\.id) == [dormant.id])
         #expect(s.store.branchContext(main.id)?.branch.name == "main")
+        #expect(s.store.movedHead(for: s.session.id) == nil && s.store.alert == nil)
     }
 
-    @Test("Sin sesiones corriendo, o con un checkout de Hive, no pregunta nada")
+    @Test("Ni sin sesiones corriendo ni con un checkout de Hive aparece una alerta")
     func noQuestion() async throws {
         let s = try await Setup()
         s.repo.sh("git checkout -q -b afuera")
@@ -232,5 +299,7 @@ struct StoreMovedHeadTests {
         #expect(await s.store.performCheckout(try #require(s.store.pendingCheckout)))
         await s.store.refreshGitNow()
         #expect(s.store.alert == nil)
+        // La sesión que quedó en main también lo dice.
+        #expect(s.store.movedHead(for: s.session.id) == "de-hive")
     }
 }

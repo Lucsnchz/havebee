@@ -35,8 +35,8 @@ struct SessionDetailView: View {
                             store.openInactiveSession(sessionId)
                         }
                     } else {
-                        if !active && rt.isRunning {
-                            MovedHeadBanner(project: ctx.project, branch: ctx.branch)
+                        if let head = store.movedHead(for: sessionId) {
+                            MovedHeadBanner(project: ctx.project, branch: ctx.branch, head: head)
                         }
                         if let draft = ctx.session.recoveredDraft {
                             RecoveredDraftBanner(sessionId: sessionId, draft: draft)
@@ -536,23 +536,62 @@ enum MissingAgent {
 }
 
 /// La sesión corre en la carpeta principal, pero alguien hizo checkout de otra rama.
-private struct MovedHeadBanner: View {
+struct MovedHeadBanner: View {
     @Environment(AppStore.self) private var store
     let project: Project
     let branch: Branch
+    /// La rama que tiene ahora la carpeta principal ("" si ninguna).
+    let head: String
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Theme.danger)
-            Text("La carpeta principal ahora está en «\(store.mainHeads[project.id] ?? "")»: esta sesión está viendo esa rama, no «\(branch.name)».")
-                .font(.callout)
-            Spacer()
-            Button("Volver a «\(branch.name)»") { store.requestCheckout(branchId: branch.id) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                message
+                Spacer(minLength: 0)
+                actions
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                message
+                actions
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Theme.danger.opacity(0.1))
+        .background(Theme.info.opacity(0.1))
+    }
+
+    private var message: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "arrow.triangle.branch")
+                .foregroundStyle(Theme.info)
+                .accessibilityHidden(true)
+            Text(head.isEmpty
+                 ? "La carpeta principal no está en ninguna rama: esta sesión ya no ve «\(branch.name)»."
+                 : "La carpeta principal pasó a «\(head)»: esta sesión ve esa rama, no «\(branch.name)».")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if !head.isEmpty {
+                Button("Mover las sesiones") { store.followHead(branchId: branch.id, to: head) }
+                    .help("Las sesiones abiertas de «\(branch.name)» pasan a «\(head)» en Havebee. No toca git ni corta lo que están haciendo.")
+                    .fixedSize()
+            }
+            Button("Dejar así") { store.keepSessions(branchId: branch.id) }
+                .help("Siguen en «\(branch.name)». No te vuelvo a preguntar por este cambio.")
+                .fixedSize()
+            // Con un rebase o un merge a medias, git no deja cambiar de rama.
+            if store.dirStatus[project.path]?.operation == nil {
+                Button("Volver a «\(branch.name)»") { store.requestCheckout(branchId: branch.id) }
+                    .help("Hacer checkout de «\(branch.name)» en la carpeta principal")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
     }
 }
 

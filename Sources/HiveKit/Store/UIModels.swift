@@ -37,6 +37,12 @@ public struct UndoAction: Identifiable {
     public var canUndo: Bool { undo != nil }
 }
 
+/// La rama que tenía la carpeta principal cuando elegiste «Dejar así».
+struct KeptHead: Equatable {
+    let projectId: UUID
+    let head: String
+}
+
 /// Qué hacer después de un checkout que se pidió para abrir algo.
 public enum AfterCheckout: Equatable {
     case createSession(SessionKind)

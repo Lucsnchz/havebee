@@ -361,8 +361,8 @@ extension AppStore {
         applyHeads(heads)
     }
 
-    /// Aplica la rama leída de cada carpeta principal: la da por confirmada, avisa si cambió por fuera
-    /// con sesiones corriendo y lanza las sesiones abiertas que esperaban saberla.
+    /// Aplica la rama leída de cada carpeta principal: la da por confirmada y lanza las sesiones abiertas
+    /// que esperaban saberla.
     private func applyHeads(_ heads: [UUID: String]) {
         // La sesión abierta dormida porque su rama no estaba activa: si ahora lo está, se lanza.
         let selected = selectedDormantSession()
@@ -371,10 +371,8 @@ extension AppStore {
         for (id, head) in heads where project(id) != nil { merged[id] = head }
         merged = merged.filter { project($0.key) != nil }
         if mainHeads != merged {
-            let before = mainHeads
             mainHeads = merged
             scheduleSave()
-            for (id, head) in merged { warnIfHeadMoved(projectId: id, from: before[id], to: head) }
         }
         if let selected, let ctx = sessionContext(selected), isActive(ctx.branch, in: ctx.project) {
             activate(selected)
@@ -386,24 +384,23 @@ extension AppStore {
         for id in waiting where selection == .session(id) { activate(id) }
     }
 
-    /// Algo (vos en una terminal, otra app) cambió la rama de la carpeta principal sin pasar por
-    /// Hive. Si la rama de antes tenía sesiones corriendo, ahora están viendo otra: preguntamos.
-    private func warnIfHeadMoved(projectId: UUID, from old: String?, to new: String) {
-        guard let old, !old.isEmpty, !new.isEmpty, old != new, let project = project(projectId),
-              let branch = project.branches.first(where: { $0.mode == .main && $0.name == old }) else { return }
-        let running = branch.sessions.filter { runtimes[$0.id]?.isRunning == true }
-        guard !running.isEmpty else { return }
-        let branchId = branch.id
-        let message = running.count == 1
-            ? "La sesión «\(running[0].name)» quedó viendo «\(new)» en «\(project.name)». ¿La movés a esa rama en Havebee?"
-            : "Las \(running.count) sesiones de esa rama quedaron viendo «\(new)» en «\(project.name)». ¿Las movés a esa rama en Havebee?"
-        alert = AppAlert(title: "Algo cambió la carpeta principal de «\(old)» a «\(new)»",
-                         message: message,
-                         actionTitle: "Mover las sesiones ahí", cancelTitle: "Dejar así",
-                         action: { [weak self] in self?.followHead(branchId: branchId, to: new) })
+    /// A qué rama se fue la carpeta principal ("" si a ninguna) mientras esta sesión corría ahí: ahora ve
+    /// otra que la suya. Nil si no hay nada que preguntar, también si ya elegiste «Dejar así».
+    func movedHead(for sessionId: UUID) -> String? {
+        guard let ctx = sessionContext(sessionId), runtimes[sessionId]?.isRunning == true, !isActive(ctx.branch, in: ctx.project),
+              let head = mainHeads[ctx.project.id], keptHeads[ctx.branch.id]?.head != head else { return nil }
+        // Si el agente se pasó a otro worktree, no está viendo la carpeta principal.
+        if let drift = agentDrift(sessionId), drift.directory != ctx.project.path { return nil }
+        return head
     }
 
-    /// «Mover las sesiones ahí»: si Hive no tiene una rama con ese nombre, la rama se renombra;
+    /// «Dejar así»: no se vuelve a preguntar por este cambio en ninguna sesión de la rama.
+    func keepSessions(branchId: UUID) {
+        guard let ctx = branchContext(branchId), let head = mainHeads[ctx.project.id] else { return }
+        keptHeads[branchId] = KeptHead(projectId: ctx.project.id, head: head)
+    }
+
+    /// «Mover las sesiones»: si Hive no tiene una rama con ese nombre, la rama se renombra;
     /// si la tiene, le pasamos las sesiones que estaban corriendo.
     func followHead(branchId: UUID, to name: String) {
         guard let ctx = branchContext(branchId) else { return }

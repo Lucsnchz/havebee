@@ -83,7 +83,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
   - ⌘O deja elegir varias carpetas.
   - La carpeta de un worktree agrega el repo principal.
   - Un repo con HEAD desacoplado ya no crea una rama «HEAD».
-- **Si la carpeta principal cambia de rama por fuera de Hive**, avisa y ofrece «Mover las sesiones ahí».
+- **Si la carpeta principal cambia de rama por fuera de Hive** (la cambió el agente, por ejemplo), una franja en la sesión ofrece «Mover las sesiones», «Dejar así» o volver a la de antes. No interrumpe lo que estés haciendo.
 - **Nombre automático.** Una sesión de Claude o de Codex toma el nombre de tu primer pedido, sin palabras colgadas al final («Agregá validación de stock»). Si la renombraste a mano, no se toca.
 - **Lanzar no traba la app.** Mientras arranca se ve «Abriendo Claude Code…».
 - **Foco.** Elegir una sesión le da el foco a su terminal: un clic, ⌘K, ⌘J, ⌘1…⌘9, el Inicio, un aviso o ⏎ en el sidebar.

@@ -31,7 +31,12 @@ public final class AppStore {
     /// Estado de git por carpeta (carpeta principal de cada proyecto y cada worktree).
     var dirStatus: [String: GitStatus] = [:]
     /// Rama que tiene hoy la carpeta principal de cada proyecto ("" si HEAD está desacoplado).
-    var mainHeads: [UUID: String] = [:]
+    var mainHeads: [UUID: String] = [:] {
+        didSet { keptHeads = keptHeads.filter { mainHeads[$0.value.projectId] == $0.value.head } }
+    }
+    /// Las ramas en las que elegiste «Dejar así» cuando la carpeta principal se fue a otra (ver
+    /// `movedHead`). Vale hasta que cambie de nuevo.
+    var keptHeads: [UUID: KeptHead] = [:]
     /// Carpetas de worktrees que ya no existen (se borraron o movieron por fuera de Hive).
     public internal(set) var missingWorktrees: Set<String> = []
     /// Ramas cuyo worktree se está borrando: mientras tanto sus sesiones no se vuelven a lanzar (lo
