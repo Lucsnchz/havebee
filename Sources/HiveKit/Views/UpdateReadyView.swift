@@ -84,11 +84,12 @@ struct UpdateReadyPopover: View {
                     case .stops: row("xmark.circle", Theme.danger, line.text)
                     case .resumes: row("arrow.clockwise", Theme.info, line.text)
                     case .unsent: row("pencil", Theme.danger, line.text)
+                    case .continues: row("play.circle", Theme.info, line.text)
                     }
                 }
-                row("checkmark.circle", Theme.info, summary.isEmpty ? String(localized: "No hay nada trabajando: todas las conversaciones quedan guardadas.")
+                row("checkmark.circle", Theme.info, summary.isEmpty && summary.continuing.isEmpty ? String(localized: "No hay nada trabajando: todas las conversaciones quedan guardadas.")
                     : String(localized: "Las demás conversaciones quedan guardadas."))
-                if summary.unsent.isEmpty {
+                if summary.unsent.isEmpty, store.leavingOnRestart == .nothing {
                     row("pencil", Theme.secondaryText, String(localized: "Lo que tengas escrito sin mandar se pierde."))
                 }
             }
@@ -106,11 +107,14 @@ struct UpdateReadyPopover: View {
                     Button { close(); updates.stopWaiting() } label: { wide(String(localized: "Dejar de esperar")) }
                         .help("Se instala cuando cierres Havebee")
                 } else {
-                    Button {
-                        close()
-                        updates.restartWhenCalm { [store] in store.isBusyForRestart }
-                    } label: { wide(String(localized: "Cuando nadie esté trabajando")) }
-                        .help("Espera a que no haya agentes trabajando o pidiendo permiso, comandos corriendo ni un pedido a medio escribir. Lo podés cancelar.")
+                    // Si lo que trabaja sigue igual, no hay nada que esperar.
+                    if store.isBusyForRestart || summary.continuing.isEmpty {
+                        Button {
+                            close()
+                            updates.restartWhenCalm { [store] in store.isBusyForRestart }
+                        } label: { wide(String(localized: "Cuando nadie esté trabajando")) }
+                            .help("Espera a que no haya agentes trabajando o pidiendo permiso, comandos corriendo ni un pedido a medio escribir. Lo podés cancelar.")
+                    }
                     Button(action: close) { wide(String(localized: "Al cerrar")) }
                         .help("No reinicia: se instala cuando cierres Havebee")
                 }

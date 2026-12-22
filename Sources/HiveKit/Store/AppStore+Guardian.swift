@@ -120,6 +120,35 @@ extension AppStore {
         terminal.keeper = HiveTerminalView.Keeper(access: access, id: id, note: note.data)
     }
 
+    /// Qué sigue cuando Havebee se cierra, de lo que está a cargo del guardián.
+    public enum Leaving: Sendable {
+        case nothing
+        /// Lo que está haciendo algo. Lo demás se cierra, y vuelve al abrirlo como siempre.
+        case busy
+        /// Todo: cada terminal queda como estaba. Para volver enseguida.
+        case everything
+    }
+
+    /// Un reinicio no corta nada, con el ajuste prendido.
+    var leavingOnRestart: Leaving { environment.settings().keepsAgentsRunning ? .everything : .nothing }
+
+    func stays(_ rt: SessionRuntime, leaving: Leaving) -> Bool {
+        guard leaving != .nothing, rt.terminal?.outlivesHavebee == true else { return false }
+        return leaving == .everything || isBusy(rt)
+    }
+
+    func stays(_ run: CommandRun, leaving: Leaving) -> Bool {
+        leaving != .nothing && run.running && run.terminal?.outlivesHavebee == true
+    }
+
+    /// Está haciendo algo, o a mitad de algo que te pregunta.
+    func isBusy(_ rt: SessionRuntime) -> Bool {
+        guard rt.isRunning, !rt.isStopping else { return false }
+        guard rt.kind.isAgent else { return rt.runningJob != nil }
+        return [.working, .attention, .paused].contains(rt.status) || rt.backgroundCommands > 0 || rt.backgroundAgents > 0
+            || (rt.status == .waiting && rt.statusNotice == Self.startStalledNotice)
+    }
+
     func note(of rt: SessionRuntime) -> TerminalNote {
         var part = TerminalNote.SessionPart(id: rt.sessionId, kind: rt.kind)
         part.status = rt.status

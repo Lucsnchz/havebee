@@ -38,6 +38,8 @@ public struct AppSettings: Equatable, Sendable {
     static let answersPermissionsKey = "answersPermissionsFromHome"
     /// Que las terminales sigan sin Havebee (Bool, false por defecto). No viaja con la cuenta.
     static let keepsAgentsRunningKey = "keepsAgentsRunning"
+    /// Qué hace ⌘Q con algo trabajando que puede seguir (`QuitChoice`). No viaja con la cuenta.
+    static let quitChoiceKey = "quitWhileWorking"
     /// Uso de Claude en su barra de estado (Bool, true por defecto).
     static let showClaudeUsageKey = "showClaudeUsage"
     /// «Qué se guarda» en la cuenta, en esta computadora (no viajan: cada una elige).

@@ -564,22 +564,37 @@ extension AppStore {
     }
 
     /// Sesiones de agente esperando tu permiso (a mitad de una herramienta): al salir también se cortan.
-    var permissionCount: Int { runtimes.values.filter { $0.kind.isAgent && $0.isRunning && $0.status == .attention }.count }
+    var permissionCount: Int { runtimes.values.filter(isAskingPermission).count }
+    private func isAskingPermission(_ rt: SessionRuntime) -> Bool { rt.kind.isAgent && rt.isRunning && rt.status == .attention }
 
     /// Sesiones en pausa por el límite de uso: al salir, Claude pierde la espera.
-    var pausedCount: Int { runtimes.values.filter { $0.isRunning && $0.status == .paused }.count }
+    var pausedCount: Int { runtimes.values.filter(isPaused).count }
+    private func isPaused(_ rt: SessionRuntime) -> Bool { rt.isRunning && rt.status == .paused }
 
     /// Sesiones de Terminal con un proceso en primer plano (un `npm run dev`, un build).
-    var busyTerminalsCount: Int {
-        runtimes.values.filter { !$0.kind.isAgent && $0.isRunning && $0.terminal?.foregroundJob != nil }.count
+    var busyTerminalsCount: Int { runtimes.values.filter(hasForegroundJob).count }
+    private func hasForegroundJob(_ rt: SessionRuntime) -> Bool { !rt.kind.isAgent && rt.isRunning && rt.terminal?.foregroundJob != nil }
+
+    /// Lo que está trabajando o se perdería al salir, sin lo que sigue solo; nil si no hay nada que preguntar.
+    func quitMessage(leaving: Leaving) -> String? {
+        let cut = runtimes.values.filter { !stays($0, leaving: leaving) }
+        return QuitWarning.message(working: cut.filter { $0.status == .working }.count,
+                                   commands: commandRuns.filter { $0.running && !stays($0, leaving: leaving) }.count,
+                                   permission: cut.filter(isAskingPermission).count, paused: cut.filter(isPaused).count,
+                                   processes: cut.filter(hasForegroundJob).count,
+                                   texts: unsentTexts(leaving: leaving).count, comments: unsentDiffComments)
     }
 
-    /// Qué se corta y qué vuelve si Havebee se reinicia ahora.
-    func restartSummary() -> RestartSummary {
-        var summary = RestartSummary(unsent: unsentTexts)
+    /// Qué se corta y qué vuelve si Havebee se reinicia ahora. `leaving`: lo que sigue sin ella; si no se dice, lo de
+    /// un reinicio.
+    func restartSummary(leaving: Leaving? = nil) -> RestartSummary {
+        let leaving = leaving ?? leavingOnRestart
+        var summary = RestartSummary(unsent: unsentTexts(leaving: leaving))
         for session in projects.flatMap(\.allSessions) where !session.isArchived {
             guard let rt = runtimes[session.id], rt.isRunning else { continue }
-            if !rt.kind.isAgent {
+            if stays(rt, leaving: leaving) {
+                if isBusy(rt) { summary.continuing.append(rt.runningJob.flatMap { $0.isEmpty ? nil : $0 } ?? session.name) }
+            } else if !rt.kind.isAgent {
                 if let job = rt.runningJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention || (rt.status == .waiting && rt.statusNotice == Self.startStalledNotice) {
                 // Pide permiso, o pregunta algo antes de empezar con tu pedido, que volvería como borrador.
@@ -596,20 +611,25 @@ extension AppStore {
             }
         }
         summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { String(localized: "el diff de \(($0 as NSString).lastPathComponent)") }
-        summary.lost += commandRuns.filter(\.running).map(\.name)
+        for run in commandRuns where run.running {
+            if stays(run, leaving: leaving) { summary.continuing.append(run.name) } else { summary.lost.append(run.name) }
+        }
         summary.operations = runningOperations()
         return summary
     }
 
     /// Dónde dejaste algo escrito sin mandar, sin los comentarios de los diffs (ver `unsentDiffComments`).
-    var unsentTexts: [String] {
+    var unsentTexts: [String] { unsentTexts(leaving: .nothing) }
+
+    /// Lo escrito en una terminal que sigue queda ahí.
+    private func unsentTexts(leaving: Leaving) -> [String] {
         // Una archivada ya no está en el Inicio: lo que le dejaste escrito ahí no lo podrías ver ni borrar.
         // Vuelve con ella si la restaurás.
         let sessions = projects.flatMap(\.allSessions).filter { session in
             guard !session.isArchived else { return false }
             if homeReplies.hasDraft(session.id) { return true }
             guard let rt = runtimes[session.id] else { return false }
-            return rt.isRunning && rt.kind.isAgent && rt.draft.hasText
+            return rt.isRunning && rt.kind.isAgent && rt.draft.hasText && !stays(rt, leaving: leaving)
         }
         return sessions.map(\.name) + (homeReplies.hasManyText ? [String(localized: "Responder a varias")] : []) + unsentPrompts
     }

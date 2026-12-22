@@ -133,10 +133,13 @@ public struct GuardianFinish: Codable, Equatable, Sendable {
     public var grace: TimeInterval
     /// Sin el SIGHUP del medio, que corta a un agente que todavía está guardando la conversación.
     public var letsItSave: Bool
+    /// Nadie va a volver a buscarla: desde ahora no está más en la lista, aunque tarde en cerrarse.
+    public var forgets: Bool?
 
-    public init(grace: TimeInterval = 1, letsItSave: Bool = false) {
+    public init(grace: TimeInterval = 1, letsItSave: Bool = false, forgets: Bool = false) {
         self.grace = grace
         self.letsItSave = letsItSave
+        self.forgets = forgets
     }
 }
 

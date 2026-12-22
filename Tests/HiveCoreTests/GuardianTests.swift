@@ -292,6 +292,21 @@ struct GuardianTests {
         #expect(await shell.eventually(2.5) { $0.ending != nil })
     }
 
+    @Test("Lo que se corta al salir no está más en la lista, aunque tarde en cerrarse")
+    func forgetsWhatWasCut() async throws {
+        let bench = try Bench()
+        let slow = bench.run("trap 'sleep 0.4; exit 0' TERM; echo listo; while :; do sleep 0.02; done")
+        #expect(await slow.eventually { !$0.output.isEmpty })
+        let pid = try #require(try bench.sessions.first?.pid)
+        slow.connection.finish(GuardianFinish(grace: 3, letsItSave: true, forgets: true))
+        #expect(await slow.eventually { _ in (try? bench.sessions.isEmpty) == true })
+        #expect(kill(pid, 0) == 0)
+        #expect(await slow.eventually { _ in kill(pid, 0) != 0 })
+        // Havebee de antes no lo manda.
+        let old = try JSONDecoder().decode(GuardianFinish.self, from: Data(#"{"grace":1,"letsItSave":true}"#.utf8))
+        #expect(old == GuardianFinish(grace: 1, letsItSave: true) || old.forgets == nil)
+    }
+
     @Test("Le llega que lo cierre aunque Havebee se vaya enseguida y el programa no pare de escribir")
     func finishesWhileWriting() async throws {
         let bench = try Bench()
@@ -354,7 +369,8 @@ struct GuardianTests {
         try GuardianSocket.sendAll(Data(repeating: 0xFF, count: 64), to: garbled)
         var byte: UInt8 = 0
         #expect(read(garbled, &byte, 1) <= 0)
-        #expect(try bench.sessions.count == 1)
+        // Lo que alcanzó a abrir el otro no queda.
+        #expect(try bench.sessions.isEmpty)
     }
 }
 

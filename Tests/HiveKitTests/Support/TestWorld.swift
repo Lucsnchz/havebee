@@ -104,6 +104,7 @@ final class TestWorld {
     var realProcesses: ProcessStarting?
     /// Sin guardián por defecto: las terminales son de Havebee.
     var guardian: GuardianAccess?
+    var quitChoice: QuitChoice?
     var settings = AppSettings()
     var appActive = false
     var now = Date.reference
@@ -160,6 +161,7 @@ final class TestWorld {
             account: account)
         environment.defaults = defaults
         environment.guardian = guardian
+        environment.quitChoice = { [weak self] in self?.quitChoice }
         environment.currentEvent = { [weak self] in self?.currentEvent }
         return environment
     }

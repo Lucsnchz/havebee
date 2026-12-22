@@ -102,10 +102,11 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let restart = AppUpdates.shared.pendingRestart()
-            let reply = Self.terminateReply(store: AppStore.shared, restart: restart) { message in
+            let reply = Self.terminateReply(store: AppStore.shared, restart: restart, reopens: AppRelaunch.isRequested,
+                                            isLoggingOut: Self.isLoggingOut, leave: Self.askToLeave) { message, summary in
                 let alert = NSAlert()
                 alert.messageText = message
-                alert.informativeText = QuitWarning.detail(AppStore.shared.restartSummary())
+                alert.informativeText = QuitWarning.detail(summary)
                 alert.addButton(withTitle: String(localized: "Salir"))
                 alert.addButton(withTitle: String(localized: "Cancelar"))
                 return alert.runModal() == .alertFirstButtonReturn
@@ -124,18 +125,84 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     /// Si cancelás, no se corta nada. `restart`: el reinicio para actualizar que pidió la salida, si fue uno.
     @MainActor
     static func terminateReply(store: AppStore, restart: UpdateRestart? = nil, confirm: (String) -> Bool) -> NSApplication.TerminateReply {
-        if restart == .whenCalm {
-            guard !store.isBusyForRestart else { return .terminateCancel }
-        } else if restart != .now,
-                  let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
-                                                    permission: store.permissionCount, paused: store.pausedCount,
-                                                    processes: store.busyTerminalsCount, texts: store.unsentTexts.count,
-                                                    comments: store.unsentDiffComments),
-                  !confirm(message) {
+        terminateReply(store: store, restart: restart, reopens: false, isLoggingOut: false, leave: { _, _ in nil }) { message, _ in confirm(message) }
+    }
+
+    /// `reopens`: se cierra para volver a abrirse. `leave`: qué hacer con lo que puede seguir sin Havebee; nil cancela.
+    @MainActor
+    static func terminateReply(store: AppStore, restart: UpdateRestart?, reopens: Bool, isLoggingOut: Bool,
+                               leave: (_ message: String, _ summary: RestartSummary) -> QuitChoice?,
+                               confirm: (_ message: String, _ summary: RestartSummary) -> Bool) -> NSApplication.TerminateReply {
+        /// Pregunta por lo que se pierde, si se pierde algo.
+        func accepts(_ leaving: AppStore.Leaving) -> Bool {
+            store.quitMessage(leaving: leaving).map { confirm($0, store.restartSummary(leaving: leaving)) } ?? true
+        }
+        var leaving = AppStore.Leaving.nothing
+        if restart != nil || reopens {
+            leaving = store.leavingOnRestart
+            if restart == .whenCalm, store.isBusyForRestart { return .terminateCancel }
+            if restart == nil, !accepts(leaving) { return .terminateCancel }
+        } else if case let summary = store.restartSummary(leaving: .busy), !summary.continuing.isEmpty, store.leavingOnRestart != .nothing, !isLoggingOut {
+            // Al salir de tu sesión de macOS se corta igual: ahí no hay nada que elegir.
+            switch store.environment.quitChoice() {
+            case .leave:
+                guard accepts(.busy) else { return .terminateCancel }
+                leaving = .busy
+            case .cut: break
+            case nil:
+                let message = store.quitMessage(leaving: .nothing) ?? QuitWarning.message(working: summary.continuing.count, commands: 0) ?? ""
+                guard let choice = leave(message, summary) else { return .terminateCancel }
+                if choice == .leave { leaving = .busy }
+            }
+        } else if !accepts(.nothing) {
             return .terminateCancel
         }
-        store.shutdown()
+        store.shutdown(leaving: leaving)
         return .terminateNow
+    }
+
+    /// «Dejarlos trabajando» o «Cortar todo». nil: no salir.
+    @MainActor
+    private static func askToLeave(_ message: String, _ summary: RestartSummary) -> QuitChoice? {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = QuitWarning.leavingDetail(summary)
+        alert.addButton(withTitle: String(localized: "Dejarlos trabajando"))
+        alert.addButton(withTitle: String(localized: "Cortar todo"))
+        alert.addButton(withTitle: String(localized: "Cancelar"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Hacer siempre esto")
+        let choice: QuitChoice
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: choice = .leave
+        case .alertSecondButtonReturn: choice = .cut
+        default: return nil
+        }
+        if alert.suppressionButton?.state == .on { UserDefaults.standard.set(choice.rawValue, forKey: AppSettings.quitChoiceKey) }
+        return choice
+    }
+
+    /// macOS está cerrando tu sesión (o la Mac): lo dice en el pedido de salir.
+    @MainActor
+    private static var isLoggingOut: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEQuitApplication) else { return false }
+        return QuitChoice.isLoggingOut(event)
+    }
+}
+
+/// Qué hace ⌘Q con lo que puede seguir sin Havebee.
+enum QuitChoice: String, Equatable, Sendable {
+    case leave, cut
+
+    static func read(_ defaults: UserDefaults = .standard) -> QuitChoice? {
+        defaults.string(forKey: AppSettings.quitChoiceKey).flatMap(QuitChoice.init)
+    }
+
+    static func isLoggingOut(_ event: NSAppleEventDescriptor) -> Bool {
+        let why = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) ?? event.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        guard let why else { return false }
+        let reasons = [kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAERestart, kAEShowShutdownDialog, kAEShutDown].map { OSType($0) }
+        return reasons.contains(why.enumCodeValue) || reasons.contains(why.typeCodeValue)
     }
 }
 
@@ -244,6 +311,12 @@ enum QuitWarning {
         if texts > 0 { parts.append(texts == 1 ? String(localized: "un texto sin mandar") : String(localized: "\(texts) textos sin mandar")) }
         if comments > 0 { parts.append(comments == 1 ? String(localized: "un comentario de un diff sin mandar") : String(localized: "\(comments) comentarios de un diff sin mandar")) }
         return parts.isEmpty ? nil : String(localized: "Hay \(NameList.text(parts, limit: parts.count, quoted: false))")
+    }
+
+    /// Qué pasa si lo dejás trabajando, y qué se corta o se pierde igual.
+    static func leavingDetail(_ summary: RestartSummary) -> String {
+        ([String(localized: "Si los dejás, siguen sin Havebee: quedan a la vista en la barra de menú y siguen gastando tu límite de uso.")]
+            + summary.lines.filter { $0.kind != .continues }.map(\.text)).joined(separator: "\n\n")
     }
 
     /// Qué pasa si salís igual: lo que se corta y vuelve, y dónde está lo escrito que se pierde.

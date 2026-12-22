@@ -147,7 +147,7 @@ public final class GuardianConnection: @unchecked Sendable {
                     guard let welcome = GuardianMessage.decode(GuardianWelcome.self, from: payload), let session = welcome.session, trust.accepts(socket) else {
                         if terminal >= 0 { Darwin.close(terminal) }
                         // No es el nuestro, o no pudo: que no quede nada corriendo ahí.
-                        try? GuardianSocket.sendAll(GuardianMessage.finish.framed(json: GuardianFinish(grace: 0)), to: socket)
+                        try? GuardianSocket.sendAll(GuardianMessage.finish.framed(json: GuardianFinish(grace: 0, forgets: true)), to: socket)
                         let failure = GuardianMessage.decode(GuardianWelcome.self, from: payload)?.failure
                         give(.lost(failure.flatMap(POSIXErrorCode.init(rawValue:)) ?? .EPERM))
                         return true

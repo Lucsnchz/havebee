@@ -82,25 +82,25 @@ extension AppStore {
         }
     }
 
-    /// `leavesRunning`: lo que está a cargo del guardián sigue.
-    public func shutdown(leavesRunning: Bool = false) {
+    /// `leaving`: lo que sigue sin Havebee.
+    public func shutdown(leaving: Leaving = .nothing) {
         guard !isShuttingDown else { return }
-        if leavesRunning { updateNotes() }
+        if leaving != .nothing { updateNotes() }
+        let staying = Set(runtimes.values.filter { stays($0, leaving: leaving) }.map(\.sessionId))
+        let stayingRuns = Set(commandRuns.filter { stays($0, leaving: leaving) }.map(\.id))
         isShuttingDown = true
         saveNow()
-        func close(_ terminal: HiveTerminalView, isAgent: Bool) {
-            if leavesRunning, terminal.outlivesHavebee {
-                terminal.leaveRunning()
-            } else {
-                terminal.finishForQuit(grace: isAgent ? environment.agentStopGrace : 1, letsItSave: isAgent)
-            }
-        }
-        for rt in runtimes.values {
+        for (id, rt) in runtimes {
             rt.isSwitchingAgent = false
             rt.isLaunching = false
-            if let terminal = rt.terminal { close(terminal, isAgent: rt.kind.isAgent) }
+            guard let terminal = rt.terminal else { continue }
+            if staying.contains(id) { terminal.leaveRunning() } else {
+                terminal.finishForQuit(grace: rt.kind.isAgent ? environment.agentStopGrace : 1, letsItSave: rt.kind.isAgent)
+            }
         }
-        for run in commandRuns where run.running { run.terminal.map { close($0, isAgent: false) } }
+        for run in commandRuns where run.running {
+            if stayingRuns.contains(run.id) { run.terminal?.leaveRunning() } else { run.terminal?.finishForQuit(grace: 1, letsItSave: false) }
+        }
         watcher?.stop()
         syncPermissionDesk()
         timers.forEach { $0.invalidate() }

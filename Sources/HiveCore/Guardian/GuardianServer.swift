@@ -126,6 +126,8 @@ public final class GuardianServer: @unchecked Sendable {
         var exited = false
         var code: Int32?
         var ending: GuardianEnding?
+        /// La cortaron y nadie la espera: existe solo hasta que termine de cerrarse.
+        var isForgotten = false
         weak var client: Client?
 
         init(id: UUID, pid: pid_t, directory: String, master: Int32, note: Data?, log: OutputLog) {
@@ -229,7 +231,9 @@ public final class GuardianServer: @unchecked Sendable {
             client.session?.note = Data(payload)
         case .finish:
             guard let session = client.session, let how = GuardianMessage.decode(GuardianFinish.self, from: payload) else { return }
+            if how.forgets == true { session.isForgotten = true }
             finish(session, how)
+            if session.isForgotten, session.ending != nil { sessions[session.id] = nil }
         case .forget:
             guard let session = client.session, session.ending != nil else { return }
             sessions[session.id] = nil
@@ -242,7 +246,7 @@ public final class GuardianServer: @unchecked Sendable {
     private func answer(_ request: GuardianRequest, _ client: Client) {
         switch request.action {
         case .list:
-            answer(client, GuardianWelcome(sessions: sessions.values.map(\.summary)))
+            answer(client, GuardianWelcome(sessions: sessions.values.filter { !$0.isForgotten }.map(\.summary)))
         case .start:
             guard let id = request.id, let program = request.program, sessions[id] == nil else {
                 return answer(client, GuardianWelcome(failure: EINVAL))
@@ -256,7 +260,7 @@ public final class GuardianServer: @unchecked Sendable {
                 answer(client, GuardianWelcome(failure: (error as? POSIXError)?.code.rawValue ?? EIO))
             }
         case .attach:
-            guard let session = request.id.flatMap({ sessions[$0] }) else {
+            guard let session = request.id.flatMap({ sessions[$0] }), !session.isForgotten else {
                 return answer(client, GuardianWelcome(failure: ESRCH))
             }
             attach(client, to: session, from: session.log.start)
@@ -478,6 +482,7 @@ public final class GuardianServer: @unchecked Sendable {
         guard session.ending == nil else { return }
         session.ending = GuardianEnding(code: session.code)
         if let client = session.client { pump(client) }
+        if session.isForgotten { sessions[session.id] = nil }
         checkIdle()
     }
 

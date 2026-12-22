@@ -116,7 +116,7 @@ final class GuardedProcess: TerminalProcess {
 
     deinit {
         // Soltar la terminal no la cierra, como pasa con una propia: hay que pedirlo.
-        if !isLeft { connection.finish(GuardianFinish(grace: 2)) }
+        if !isLeft { connection.finish(GuardianFinish(grace: 2, forgets: true)) }
         connection.close()
         writer?.close()
     }
@@ -148,7 +148,8 @@ final class GuardedProcess: TerminalProcess {
 
     /// Havebee se cierra y el programa también: el guardián termina de cerrarlo.
     func finishAndLeave(grace: TimeInterval, letsItSave: Bool) {
-        hangUp(grace: grace, letsItSave: letsItSave)
+        isEnding = true
+        connection.finish(GuardianFinish(grace: grace, letsItSave: letsItSave, forgets: true))
         leave()
     }
 

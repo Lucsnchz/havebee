@@ -118,8 +118,8 @@ public final class AppUpdates {
     func installAndRelaunch(_ summary: RestartSummary,
                             confirm: @MainActor (_ version: String, _ cost: String) -> Bool = AppUpdates.confirmRestart) {
         guard let readyVersion else { return }
-        let lines = summary.lines.map(\.text)
-        guard lines.isEmpty || confirm(readyVersion, lines.joined(separator: "\n")) else { return }
+        let cost = summary.lines
+        guard !cost.contains(where: { $0.kind != .continues }) || confirm(readyVersion, cost.map(\.text).joined(separator: "\n")) else { return }
         restartNow()
     }
 

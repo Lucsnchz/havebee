@@ -67,6 +67,8 @@ public struct AppEnvironment {
     public var account: AccountEnvironment
     /// El guardián, dueño de las terminales que siguen cuando Havebee se cierra. nil si esta app no lo trae.
     public var guardian: GuardianAccess?
+    /// Qué hace ⌘Q con lo que puede seguir, si pediste recordarlo.
+    var quitChoice: () -> QuitChoice? = { QuitChoice.read() }
     /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
     public var defaults: UserDefaults = .standard
     /// El evento en curso (los tests ponen el suyo).

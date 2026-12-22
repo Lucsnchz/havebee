@@ -12,20 +12,24 @@ public struct RestartSummary: Equatable, Sendable {
     public var operations: [String]
     /// Sesiones donde escribiste algo y no lo mandaste.
     public var unsent: [String]
+    /// Lo que sigue sin Havebee, a cargo del guardián.
+    public var continuing: [String]
 
-    public init(resuming: [String] = [], cut: [String] = [], lost: [String] = [], operations: [String] = [], unsent: [String] = []) {
+    public init(resuming: [String] = [], cut: [String] = [], lost: [String] = [], operations: [String] = [], unsent: [String] = [],
+                continuing: [String] = []) {
         self.resuming = resuming
         self.cut = cut
         self.lost = lost
         self.operations = operations
         self.unsent = unsent
+        self.continuing = continuing
     }
 
-    /// No hay nada trabajando (puede haber algo sin mandar).
+    /// No se corta nada (puede haber algo sin mandar, o que sigue solo).
     public var isEmpty: Bool { resuming.isEmpty && cut.isEmpty && lost.isEmpty && operations.isEmpty }
 
     public struct Line: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable { case resumes, stops, unsent }
+        public enum Kind: Equatable, Sendable { case resumes, stops, unsent, continues }
         public let kind: Kind
         public let text: String
     }
@@ -44,6 +48,9 @@ public struct RestartSummary: Equatable, Sendable {
         }
         if !resuming.isEmpty {
             lines.append(Line(kind: .resumes, text: resuming.count == 1 ? String(localized: "Se corta y se retoma al abrirla: \(Self.list(resuming))") : String(localized: "Se cortan y se retoman al abrirlas: \(Self.list(resuming))")))
+        }
+        if !continuing.isEmpty {
+            lines.append(Line(kind: .continues, text: continuing.count == 1 ? String(localized: "Sigue trabajando mientras tanto: \(Self.list(continuing))") : String(localized: "Siguen trabajando mientras tanto: \(Self.list(continuing))")))
         }
         if !unsent.isEmpty {
             lines.append(Line(kind: .unsent, text: String(localized: "Se pierde lo que escribiste sin mandar en \(Self.list(unsent))")))

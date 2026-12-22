@@ -40,14 +40,14 @@ private final class ReopenWorld {
     }
 
     /// Se cierra dejándolo todo corriendo, y se abre de nuevo.
-    func reopen(leavesRunning: Bool = true, crashing: Bool = false) {
+    func reopen(leaving: AppStore.Leaving = .everything, crashing: Bool = false) {
         if crashing {
             store.updateNotes()
             store.runtimes.values.forEach { $0.terminal?.leaveRunning() }
             store.commandRuns.forEach { $0.terminal?.leaveRunning() }
             store.isShuttingDown = true
         } else {
-            store.shutdown(leavesRunning: leavesRunning)
+            store.shutdown(leaving: leaving)
         }
         store = world.makeStore()
     }
@@ -116,7 +116,7 @@ struct StoreGuardianTests {
         let w = try ReopenWorld()
         let id = try w.open("echo listo; while [ ! -e $D/fin ]; do sleep 0.02; done; echo chau; exit 0")
         #expect(await w.shows("listo", id))
-        w.store.shutdown(leavesRunning: true)
+        w.store.shutdown(leaving: .everything)
         try w.bench.touch("fin")
         #expect(await waitUntil { w.bench.running.isEmpty })
         w.reopen()
@@ -193,9 +193,97 @@ struct StoreGuardianTests {
         let w = try ReopenWorld()
         let id = try w.open("trap 'echo guardé > $D/guardado; exit 0' TERM; echo listo; while :; do sleep 0.02; done")
         #expect(await w.shows("listo", id))
-        w.reopen(leavesRunning: false)
-        #expect(await waitUntil { w.bench.running.isEmpty })
+        let pid = try #require(w.bench.running.first?.pid)
+        w.reopen(leaving: .nothing)
+        // Al volver no la encuentra a medio cerrar.
+        #expect(try w.rt(id).status == .dormant)
+        #expect(await waitUntil { kill(pid, 0) != 0 && w.bench.running.isEmpty })
         #expect(FileManager.default.fileExists(atPath: w.bench.dir.appendingPathComponent("guardado").path))
+    }
+
+    /// Una sesión que trabaja y otra que espera, las dos a cargo del guardián.
+    private func busyAndIdle(_ w: ReopenWorld) async throws -> (busy: UUID, idle: UUID) {
+        let ids = (try w.open("echo listo; read x"), try w.open("echo listo; read x"))
+        #expect(await w.shows("listo", ids.0))
+        #expect(await w.shows("listo", ids.1))
+        w.store.handle([HiveEvent(sessionId: ids.0, source: "claude", name: "UserPromptSubmit", payload: ["prompt": "Hacé el deploy"], launchId: try w.rt(ids.0).launchId)])
+        #expect(try w.rt(ids.0).status == .working)
+        return ids
+    }
+
+    private func quit(_ w: ReopenWorld, restart: UpdateRestart? = nil, reopens: Bool = false, loggingOut: Bool = false,
+                      leave: @escaping (String, RestartSummary) -> QuitChoice? = { _, _ in Issue.record("no tenía que preguntar"); return nil },
+                      confirm: @escaping (String) -> Bool = { _ in Issue.record("no tenía que preguntar"); return false }) -> Bool {
+        HiveAppDelegate.terminateReply(store: w.store, restart: restart, reopens: reopens, isLoggingOut: loggingOut, leave: leave) { message, _ in confirm(message) } == .terminateNow
+    }
+
+    @Test("Actualizar no corta nada, tampoco lo que dejaste escrito en una terminal", arguments: [UpdateRestart.now, .whenCalm, nil])
+    func restartCutsNothing(restart: UpdateRestart?) async throws {
+        let w = try ReopenWorld()
+        let ids = try await busyAndIdle(w)
+        try w.rt(ids.idle).draft.type(Array("hola che".utf8)[...])
+        let name = try #require(w.store.sessionContext(ids.busy)?.session.name)
+        #expect(w.store.restartSummary() == RestartSummary(continuing: [name]) && !w.store.isBusyForRestart)
+        #expect(w.store.restartSummary().lines.map(\.text) == ["Sigue trabajando mientras tanto: «\(name)»."])
+        // Desde el menú tampoco hay nada que avisar.
+        #expect(quit(w, restart: restart, reopens: restart == nil))
+        w.reopen()
+        #expect(w.bench.running.count == 2)
+        #expect(try w.rt(ids.busy).status == .working && w.rt(ids.idle).draft.hasText && w.rt(ids.idle).isRunning)
+        w.store.shutdown()
+    }
+
+    @Test("Con ⌘Q elegís: dejarlos trabajando deja solo lo que está haciendo algo")
+    func quitLeavingThem() async throws {
+        let w = try ReopenWorld()
+        let ids = try await busyAndIdle(w)
+        var asked: [String] = []
+        var detail = ""
+        let left = quit(w, leave: { message, summary in
+            asked.append(message)
+            detail = QuitWarning.leavingDetail(summary)
+            return nil
+        })
+        #expect(!left && detail == "Si los dejás, siguen sin Havebee: quedan a la vista en la barra de menú y siguen gastando tu límite de uso.")
+        #expect(asked == ["Hay una sesión trabajando"] && w.bench.running.count == 2)
+        #expect(quit(w, leave: { _, _ in .leave }))
+        #expect(await waitUntil { w.bench.running.count == 1 })
+        w.reopen()
+        #expect(try w.rt(ids.busy).status == .working && w.rt(ids.idle).status == .dormant)
+        #expect(quit(w, leave: { _, _ in .cut }))
+        #expect(await waitUntil { w.bench.running.isEmpty })
+    }
+
+    @Test("Lo que elegiste recordar no se pregunta más, salvo que se pierda algo")
+    func quitRemembered() async throws {
+        let w = try ReopenWorld()
+        let ids = try await busyAndIdle(w)
+        w.world.quitChoice = .leave
+        try w.rt(ids.idle).draft.type(Array("hola che".utf8)[...])
+        var asked: [String] = []
+        let left = quit(w, confirm: { asked.append($0); return false })
+        #expect(!left && asked == ["Hay un texto sin mandar"] && w.bench.running.count == 2)
+        try w.rt(ids.idle).draft = PromptDraft()
+        #expect(quit(w))
+        #expect(await waitUntil { w.bench.running.count == 1 })
+        w.world.quitChoice = .cut
+        w.reopen()
+        #expect(quit(w))
+        #expect(await waitUntil { w.bench.running.isEmpty })
+    }
+
+    @Test("Al salir de tu sesión de macOS se corta como siempre: no hay nada que dejar")
+    func loggingOut() async throws {
+        let w = try ReopenWorld()
+        _ = try await busyAndIdle(w)
+        var asked: [String] = []
+        let left = quit(w, loggingOut: true, confirm: { asked.append($0); return true })
+        #expect(left && asked == ["Hay una sesión trabajando"])
+        #expect(await waitUntil { w.bench.running.isEmpty })
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: nil, returnID: 0, transactionID: 0)
+        #expect(!QuitChoice.isLoggingOut(event))
+        event.setAttribute(NSAppleEventDescriptor(enumCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+        #expect(QuitChoice.isLoggingOut(event))
     }
 
     @Test("Con el ajuste apagado, las terminales son de Havebee como siempre")
@@ -213,7 +301,7 @@ struct StoreGuardianTests {
         let w = try ReopenWorld()
         let id = try w.open("echo listo; read x")
         #expect(await w.shows("listo", id))
-        w.store.shutdown(leavesRunning: true)
+        w.store.shutdown(leaving: .everything)
         w.world.settings.keepsAgentsRunning = false
         w.reopen()
         #expect(await w.shows("listo", id))
@@ -225,13 +313,13 @@ struct StoreGuardianTests {
         let w = try ReopenWorld()
         let id = try w.open("echo listo; read x")
         #expect(await w.shows("listo", id))
-        w.store.shutdown(leavesRunning: true)
+        w.store.shutdown(leaving: .everything)
         let state = try Data(contentsOf: w.world.paths.stateFile)
         try Data("roto".utf8).write(to: w.world.paths.stateFile)
         w.reopen()
         try? await Task.sleep(for: .milliseconds(300))
         #expect(w.bench.running.count == 1)
-        w.store.shutdown(leavesRunning: true)
+        w.store.shutdown(leaving: .everything)
         // Alguien la borró del estado.
         var saved = try #require(try JSONSerialization.jsonObject(with: state) as? [String: Any])
         var projects = try #require(saved["projects"] as? [[String: Any]])
