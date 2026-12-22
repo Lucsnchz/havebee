@@ -77,6 +77,14 @@ struct DiffCommentTests {
         #expect(DiffCommentMessage.text([comment(1)]).hasPrefix("Un comentario sobre los cambios:\n\napp/Order.php, línea 10:\n"))
     }
 
+    @Test("Sobre la parte preparada lo aclara: sus números son los de git, no los del archivo como está ahora")
+    func staged() {
+        let text = DiffCommentMessage.text([comment(3, staged: true, note: "Sacalo"), comment(8, staged: true, note: "Volvelo a poner"), comment(4, note: "Bien")])
+        #expect(text.contains("1. app/Order.php, línea 11 (parte preparada con git add):\n"))
+        #expect(text.contains("2. app/Order.php, línea 41, borrada (parte preparada con git add):\n"))
+        #expect(text.contains("3. app/Order.php, línea 12:\n"))
+    }
+
     @Test("Un rango enorme o una línea minificada se recortan, y el código con ``` no rompe el mensaje")
     func snippets() {
         let many = (1...50).map { DiffLine(id: $0, kind: .added, oldNumber: nil, newNumber: $0, text: "fila \($0)") }

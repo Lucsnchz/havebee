@@ -29,6 +29,10 @@ public struct DiffComment: Identifiable, Equatable, Sendable {
 
     public var place: String { Self.place(lines) }
 
+    /// Fuera de su diff, un comentario sobre la parte preparada lo aclara: si después cambiaste el archivo, sus
+    /// líneas están en otro lugar.
+    public var fullPlace: String { staged ? place + " (parte preparada con git add)" : place }
+
     /// La última línea del comentario en el diff de ahora, para mostrarlo debajo. Nil si esas líneas ya no están
     /// tal cual.
     public static func anchor(of lines: [DiffLine], in diff: [DiffLine]) -> Int? {
@@ -74,7 +78,7 @@ public enum DiffCommentMessage {
         let title = ordered.count == 1 ? "Un comentario sobre los cambios:" : "\(ordered.count) comentarios sobre los cambios:"
         let items = ordered.enumerated().map { index, comment in
             let number = ordered.count == 1 ? "" : "\(index + 1). "
-            return "\(number)\(comment.path), \(comment.place):\n\(snippet(comment.lines))\n\(comment.note.trimmingCharacters(in: .whitespacesAndNewlines))"
+            return "\(number)\(comment.path), \(comment.fullPlace):\n\(snippet(comment.lines))\n\(comment.note.trimmingCharacters(in: .whitespacesAndNewlines))"
         }
         return ([title] + items).joined(separator: "\n\n")
     }

@@ -127,7 +127,7 @@ struct DiffCommentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(showsPath ? "\((comment.path as NSString).lastPathComponent), \(comment.place)" : comment.place.capitalizedFirst)
+                Text(showsPath ? "\((comment.path as NSString).lastPathComponent), \(comment.fullPlace)" : comment.place.capitalizedFirst)
                     .font(HiveFont.meta.weight(.semibold))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
