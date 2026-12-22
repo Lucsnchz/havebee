@@ -64,6 +64,20 @@ struct StoreStopTests {
         #expect(FileManager.default.fileExists(atPath: "\(real.repo.path)/conversacion"))
     }
 
+    @Test("Si no maneja SIGHUP, tiene el plazo entero para guardar, no la mitad")
+    func savesWithinTheWholeGrace() async throws {
+        let real = try await RealSessionStore(kind: .claude, script: """
+        trap 'sleep 1.7; echo guardada > conversacion; exit 0' TERM
+        echo listo
+        while :; do sleep 0.05; done
+        """, stopGrace: 3.2)
+        let rt = try await ready(real)
+        real.store.stop(real.session.id)
+        #expect(await waitUntil(timeout: realProcessTimeout) { rt.status.isExited })
+        #expect(rt.status == .exited(0))
+        #expect(FileManager.default.fileExists(atPath: "\(real.repo.path)/conversacion"))
+    }
+
     @Test("Detener y Reiniciar seguidos: vale lo último que pediste, y arranca una sola vez", arguments: [
         ["stop", "restart"], ["restart", "stop"], ["stop", "restart", "stop", "restart"], ["restart", "stop", "restart", "stop"],
         ["stop", "stop"], ["restart", "restart"],

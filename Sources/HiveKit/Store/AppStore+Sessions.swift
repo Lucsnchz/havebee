@@ -243,7 +243,7 @@ extension AppStore {
         setStatus(rt, .stopping(restarting: restarting), quiet: true, recordWork: false)
         guard !closing else { return }
         let grace = rt.kind.isAgent ? environment.agentStopGrace : 1
-        terminal.hangUp(grace: grace)
+        terminal.hangUp(grace: grace, letsItSave: rt.kind.isAgent)
         Task { [weak self, weak rt, weak terminal] in
             try? await Task.sleep(nanoseconds: UInt64((grace + 3) * 1_000_000_000))
             guard let self, !isShuttingDown, let rt, let terminal, rt.terminal === terminal, terminal.isProcessRunning else { return }

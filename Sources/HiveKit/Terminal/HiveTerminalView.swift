@@ -94,11 +94,18 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// de Terminal y el de los comandos compuestos). Primero SIGTERM; si a la mitad de `grace` sigue
     /// vivo, SIGHUP (como al cerrar una ventana de Terminal: zsh se lo pasa a sus trabajos), y si al
     /// terminar el plazo todavía sigue, SIGKILL a todo su grupo: lo que lanzó tampoco queda vivo.
-    func hangUp(grace: TimeInterval = 1) {
+    /// `letsItSave`: sin el SIGHUP del medio, que corta a un agente que todavía está guardando la
+    /// conversación si no lo maneja; el plazo entero es suyo.
+    func hangUp(grace: TimeInterval = 1, letsItSave: Bool = false) {
         guard process.running else { return }
         let child = ProcessIdentity(pid: process.shellPid)
         process.terminate()
-        if let child { escalate(child, signals: [SIGHUP, SIGKILL], every: grace / 2) }
+        guard let child else { return }
+        if letsItSave {
+            escalate(child, signals: [SIGKILL], every: grace)
+        } else {
+            escalate(child, signals: [SIGHUP, SIGKILL], every: grace / 2)
+        }
     }
 
     private func escalate(_ child: ProcessIdentity, signals: [Int32], every delay: TimeInterval) {
