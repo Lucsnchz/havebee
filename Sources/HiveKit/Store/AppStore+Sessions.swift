@@ -149,6 +149,9 @@ extension AppStore {
         rt.startupFailure = nil
         rt.lostConversation = false
         rt.draft = PromptDraft()
+        rt.runningCommand = nil
+        rt.foreground = nil
+        rt.longCommand = LongCommandRule()
         var plan = plan
         plan.environment["HIVE_LAUNCH_ID"] = rt.launchId.uuidString
         let terminal = HiveTerminalView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))

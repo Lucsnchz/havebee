@@ -8,7 +8,10 @@ extension AppStore {
     func userInput(_ id: UUID, _ data: ArraySlice<UInt8>) {
         guard !isShuttingDown, let rt = runtimes[id], !rt.isSwitchingAgent, !rt.status.isStopping, !rt.isStopping else { return }
         if rt.unseen { markSeen(rt) }
-        guard rt.kind.isAgent else { return }
+        guard rt.kind.isAgent else {
+            rt.lastKey = environment.now()
+            return
+        }
         rt.closeRequest.typed(data, at: environment.now())
         // Con un permiso pendiente las teclas lo contestan: no son parte de un pedido.
         if rt.status != .attention { rt.draft.type(data) }
@@ -257,7 +260,7 @@ extension AppStore {
     func tick() {
         guard !isShuttingDown else { return }
         let now = environment.now()
-        for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt) }
+        for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {

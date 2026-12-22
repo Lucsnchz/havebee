@@ -634,7 +634,7 @@ extension AppStore {
 
     static let settingsRef = "settings"
 
-    /// Los que viajan: apariencia, la terminal, historial y agentes, y el sonido de los avisos. Las
+    /// Los que viajan: apariencia, la terminal, historial y agentes, y los avisos. Las
     /// actualizaciones, el editor, la vista y la carpeta de «Seguir en otro dispositivo» quedan en cada una.
     static let syncedSettings = [
         AppAppearance.key,
@@ -642,6 +642,7 @@ extension AppStore {
         TerminalPreferences.themeKey, TerminalPreferences.optionKeyKey,
         AppSettings.claudeInlineKey, AppSettings.historyHintKey, AppSettings.showClaudeUsageKey,
         AppSettings.notificationSoundKey,
+        AppSettings.longCommandsKey,
     ]
 
     /// Solo los que elegiste a mano: los de fábrica de una computadora recién sumada no pisan los tuyos.

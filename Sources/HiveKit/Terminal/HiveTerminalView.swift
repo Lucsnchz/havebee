@@ -164,8 +164,13 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Lo mismo, con la línea para mostrar en la pestaña. De otro usuario (`sudo`) solo se sabe el nombre.
     var foregroundCommand: ForegroundCommand? {
         guard let group = foregroundGroup else { return nil }
+        let shell = process.shellPid
         let arguments = ProcessArguments.read(group) ?? foregroundJob.map { [$0] } ?? []
-        return ForegroundCommand(group: group, label: CommandLabel.text(arguments))
+        // Con los argumentos del propio shell es una copia suya: un `( … )`, o todavía no lanzó el programa.
+        let label = arguments == ProcessArguments.read(shell) ? nil : CommandLabel.text(arguments)
+        var children = [pid_t](repeating: 0, count: 64)
+        _ = proc_listchildpids(shell, &children, Int32(children.count * MemoryLayout<pid_t>.size))
+        return ForegroundCommand(group: group, label: label, isPipeline: children.filter { $0 > 0 && getpgid($0) == group }.count > 1)
     }
 
     /// Si alguna vez se le pidió lanzar un proceso. Una sesión de agente que terminó sin haberlo

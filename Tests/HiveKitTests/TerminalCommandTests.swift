@@ -12,6 +12,8 @@ private final class Terminals {
     let folder = TempDir("hive-terminales")
     let store: AppStore
     var running: [ObjectIdentifier: ForegroundCommand] = [:]
+    /// Cómo termina lo que corra desde ahora.
+    var ending: ProcessEnding? = .code(0)
     let ids: [UUID]
 
     init(_ sessions: [Session] = [Session(name: "Terminal 1", kind: .shell)]) throws {
@@ -22,6 +24,7 @@ private final class Terminals {
         var environment = world.environment
         let table = Table()
         environment.foregroundCommand = { table.owner?.running[ObjectIdentifier($0)] }
+        environment.watchExit = { _ in { table.owner?.ending } }
         store = AppStore(environment: environment)
         table.owner = self
         for id in ids { store.launch(id) }
@@ -35,6 +38,22 @@ private final class Terminals {
     func run(_ label: String?, group: pid_t = 100, in index: Int = 0) throws {
         let terminal = try #require(try rt(index).terminal)
         running[ObjectIdentifier(terminal)] = label.map { ForegroundCommand(group: group, label: $0) }
+    }
+
+    /// Pasan los segundos, con una mirada en cada uno.
+    func pass(_ seconds: Int) {
+        for _ in 0..<seconds {
+            world.advance(1)
+            store.tick()
+        }
+    }
+
+    /// Corre ese tiempo y vuelve al shell.
+    func finish(_ label: String?, group: pid_t = 100, after seconds: Int, in index: Int = 0) throws {
+        try run(label, group: group, in: index)
+        pass(seconds)
+        try run(nil, in: index)
+        pass(3)
     }
 
     func title(_ index: Int = 0) throws -> String {
@@ -132,5 +151,123 @@ struct TerminalCommandTests {
             let reps = await Snapshot.render(view.environment(t.store), size: size, name: name, defaults: defaults.defaults, settle: 0.6)
             #expect(reps.count == 2)
         }
+    }
+}
+
+@MainActor
+@Suite("Terminal: avisar que terminó algo largo", .serialized)
+struct TerminalFinishedTests {
+    @Test("Dice qué terminó y cuánto tardó, y la pestaña queda sin ver hasta que la abrís")
+    func finished() throws {
+        let t = try Terminals()
+        t.world.appActive = true
+        try t.finish("npm run build", after: 134)
+        #expect(t.world.notifier.posts == [.init(sessionId: t.ids[0], title: "ecommerce › main", subtitle: "Terminal 1 · Terminó",
+                                                 body: "«npm run build» tardó 2:14.", kind: .info)])
+        #expect(try t.rt().unseen && t.world.badge == "1")
+        #expect(try t.rt().status == .idle)
+        t.store.activate(t.ids[0])
+        #expect(try !t.rt().unseen && t.world.badge == nil)
+    }
+
+    @Test("«Falló» solo con el código de salida; si lo cortó una señal, «Se cortó»", arguments: [
+        (ProcessEnding.code(1), "Falló", "«npm test» salió con el código 1 después de 0:30."),
+        (.signal(9), "Se cortó", "«npm test» se cortó después de 0:30."),
+        (.unknown, "Terminó", "«npm test» tardó 0:30."),
+    ])
+    func endings(ending: ProcessEnding, label: String, body: String) throws {
+        let t = try Terminals()
+        t.ending = ending
+        try t.finish("npm test", after: 30)
+        #expect(t.world.notifier.posts.map(\.subtitle) == ["Terminal 1 · \(label)"])
+        #expect(t.world.notifier.posts.map(\.body) == [body])
+    }
+
+    @Test("Nada si la estás mirando, si es corto, si lo cerraste con una tecla o si lo apagaste en Ajustes")
+    func quiet() throws {
+        let t = try Terminals()
+        t.world.appActive = true
+        t.store.select(.session(t.ids[0]))
+        try t.finish("npm run build", after: 60)
+        t.store.select(nil)
+        try t.finish("npm run lint", group: 101, after: 9)
+        // `q` en less.
+        try t.run("less registro.log", group: 102)
+        t.pass(120)
+        t.store.userInput(t.ids[0], Array("q".utf8)[...])
+        try t.run(nil)
+        t.pass(3)
+        t.world.settings.notifiesLongCommands = false
+        try t.finish("npm run build", group: 103, after: 60)
+        #expect(t.world.notifier.posts.isEmpty)
+        #expect(try !t.rt().unseen && t.world.badge == nil)
+        // Con la app atrás, tenerla elegida no es mirarla.
+        t.world.settings.notifiesLongCommands = true
+        t.world.appActive = false
+        t.store.select(.session(t.ids[0]))
+        try t.finish("npm run build", group: 104, after: 60)
+        #expect(t.world.notifier.posts.count == 1)
+    }
+
+    @Test("Detener, reiniciar o cerrar la sesión no es una novedad")
+    func closing() throws {
+        let t = try Terminals([Session(name: "Terminal 1", kind: .shell), Session(name: "Terminal 2", kind: .shell)])
+        try t.run("npm run dev", in: 0)
+        try t.run("npm run dev", in: 1)
+        t.pass(60)
+        t.store.relaunch(t.ids[0])
+        t.store.processExited(t.ids[1], terminal: try #require(try t.rt(1).terminal), code: nil)
+        t.running = [:]
+        t.pass(5)
+        #expect(t.world.notifier.posts.isEmpty)
+    }
+
+    @Test("Con zsh: un build que falla, less que cerrás y un proceso suspendido")
+    func realShell() async throws {
+        let world = TestWorld()
+        var real = world.environment
+        real.processes = TerminalProcessStarter()
+        let store = AppStore(environment: real)
+        let branch = try #require(store.scratchProject?.branches.first)
+        store.requestNewSession(branchId: branch.id, kind: .shell)
+        let id = try #require(store.scratchProject?.branches.first?.sessions.last).id
+        store.activate(id)
+        let rt = try #require(store.runtimes[id])
+        let terminal = try #require(rt.terminal)
+        defer { terminal.hangUp(grace: 0.4) }
+        #expect(await waitUntil { terminal.isProcessRunning })
+        /// Escribe el comando y, cuando arranca, hace como que pasaron 40 segundos.
+        func run(_ line: String) async {
+            terminal.sendInput(Array("\(line)\r".utf8)[...])
+            #expect(await waitUntil { store.tick(); return rt.foreground != nil }, "no arrancó \(line)")
+            world.advance(40)
+        }
+        func prompt() async {
+            #expect(await waitUntil { store.tick(); return rt.foreground == nil })
+            store.tick()
+        }
+        await run("sh -c 'sleep 1.5; exit 3'")
+        await prompt()
+        #expect(world.notifier.posts.map(\.subtitle) == ["\(try #require(store.sessionContext(id)).session.name) · Falló"])
+        #expect(world.notifier.posts.first?.body == "«sh» salió con el código 3 después de 0:40.")
+
+        await run("sleep 1.5 | cat")
+        #expect(rt.foreground?.isPipeline == true)
+        await prompt()
+        #expect(world.notifier.posts.count == 2 && world.notifier.posts.last?.subtitle.hasSuffix("Terminó") == true)
+
+        await run("less /etc/services")
+        try await Task.sleep(for: .milliseconds(300))
+        terminal.sendInput(Array("q".utf8)[...])
+        await prompt()
+        #expect(world.notifier.posts.count == 2, "less lo cerraste vos")
+
+        await run("sleep 30")
+        kill(-(try #require(rt.foreground?.group)), SIGTSTP)
+        await prompt()
+        #expect(world.notifier.posts.count == 2, "suspendido no es terminado")
+        terminal.sendInput(Array("kill %1; exit\r".utf8)[...])
+        terminal.sendInput(Array("exit\r".utf8)[...])
+        #expect(await waitUntil { !terminal.isProcessRunning })
     }
 }

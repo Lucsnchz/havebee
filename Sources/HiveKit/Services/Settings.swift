@@ -11,17 +11,22 @@ public struct AppSettings: Equatable, Sendable {
     public var historyHint: Bool
     /// Claude muestra en su barra de estado cuánto contexto y cuánto de tus límites usaste.
     public var showClaudeUsage: Bool
+    /// Avisar cuando termina algo largo en una Terminal que no estás mirando.
+    public var notifiesLongCommands: Bool
 
-    public init(claudeInline: Bool = true, historyHint: Bool = true, showClaudeUsage: Bool = true) {
+    public init(claudeInline: Bool = true, historyHint: Bool = true, showClaudeUsage: Bool = true, notifiesLongCommands: Bool = true) {
         self.claudeInline = claudeInline
         self.historyHint = historyHint
         self.showClaudeUsage = showClaudeUsage
+        self.notifiesLongCommands = notifiesLongCommands
     }
 
     static let claudeInlineKey = "claudeInlineTerminal"
     static let historyHintKey = "historyHintForAgents"
     /// Sonido en los avisos del sistema (Bool, true por defecto).
     static let notificationSoundKey = "notificationSound"
+    /// Aviso de lo que termina en una Terminal (Bool, true por defecto).
+    static let longCommandsKey = "notifyLongCommands"
     /// Uso de Claude en su barra de estado (Bool, true por defecto).
     static let showClaudeUsageKey = "showClaudeUsage"
     /// «Qué se guarda» en la cuenta, en esta computadora (no viajan: cada una elige).
@@ -32,7 +37,8 @@ public struct AppSettings: Equatable, Sendable {
     public static func read(_ defaults: UserDefaults = .standard) -> AppSettings {
         AppSettings(claudeInline: defaults.object(forKey: claudeInlineKey) as? Bool ?? true,
                     historyHint: defaults.object(forKey: historyHintKey) as? Bool ?? true,
-                    showClaudeUsage: defaults.object(forKey: showClaudeUsageKey) as? Bool ?? true)
+                    showClaudeUsage: defaults.object(forKey: showClaudeUsageKey) as? Bool ?? true,
+                    notifiesLongCommands: defaults.object(forKey: longCommandsKey) as? Bool ?? true)
     }
 }
 
@@ -291,6 +297,7 @@ struct SettingsTerminalPane: View {
 /// Estado de los avisos del sistema y sonido.
 struct SettingsNotificationsPane: View {
     @AppStorage(AppSettings.notificationSoundKey) private var notificationSound = true
+    @AppStorage(AppSettings.longCommandsKey) private var longCommands = true
     @State private var status: UNAuthorizationStatus?
 
     /// Los avisos solo existen dentro de Hive.app (con bundle). En los tests y con `swift run`,
@@ -316,6 +323,10 @@ struct SettingsNotificationsPane: View {
                 Toggle(isOn: $notificationSound) {
                     Text("Sonido en los avisos")
                     Text("Suena cuando una sesión termina su turno o necesita permiso.")
+                }
+                Toggle(isOn: $longCommands) {
+                    Text("Avisar cuando termina algo en una Terminal")
+                    Text("Si tardó más de 10 segundos y no la estabas mirando, dice qué terminó y cuánto tardó.")
                 }
             } header: {
                 Text("Avisos")

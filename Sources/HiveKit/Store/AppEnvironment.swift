@@ -69,6 +69,11 @@ public struct AppEnvironment {
     public var defaults: UserDefaults = .standard
     /// Qué corre en primer plano en una terminal (en los tests, lo que diga cada uno).
     var foregroundCommand: (HiveTerminalView) -> ForegroundCommand? = { $0.foregroundCommand }
+    /// Empieza a esperar el final de un proceso; lo que devuelve dice cómo terminó, o nil si sigue vivo.
+    var watchExit: (pid_t) -> () -> ProcessEnding? = { pid in
+        let watch = ProcessExitWatch(pid: pid)
+        return { watch.check() }
+    }
 
     public init(paths: HivePaths, git: GitClient, agents: AgentStorage, notifier: SessionNotifying, processes: ProcessStarting,
                 settings: @escaping () -> AppSettings, inheritedEnvironment: [String: String], home: URL, loginShell: String,
