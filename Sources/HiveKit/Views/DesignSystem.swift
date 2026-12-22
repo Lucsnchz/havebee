@@ -57,6 +57,13 @@ enum Theme {
     static let secondaryTextNSColor = dynamicNSColor(light: NSColor(white: 0, alpha: 0.58), dark: NSColor(white: 1, alpha: 0.55))
     static let secondaryText = Color(nsColor: secondaryTextNSColor)
 
+    /// Lo que tenés abierto (el proyecto, el Inicio): gris, para que los colores queden solo para los
+    /// estados. Se nota tanto como el miel que reemplazó, que era el mismo de «trabajando».
+    static let selectionNSColor = dynamicNSColor(light: NSColor(white: 0, alpha: 0.62), dark: NSColor(white: 1, alpha: 0.78))
+    static let selection = Color(nsColor: selectionNSColor)
+    static let selectionFillNSColor = dynamicNSColor(light: NSColor(white: 0, alpha: 0.11), dark: NSColor(white: 1, alpha: 0.2))
+    static let selectionFill = Color(nsColor: selectionFillNSColor)
+
     /// Un NSColor que elige el valor según la apariencia (claro u oscuro, también en alto contraste).
     static func dynamicNSColor(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { appearance in

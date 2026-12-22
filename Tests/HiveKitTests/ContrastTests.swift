@@ -159,6 +159,30 @@ struct ContrastTests {
         }
     }
 
+    @Test("Lo abierto va en gris y se nota tanto como antes en miel; el aro de «Trabajando» y el de permiso se distinguen de él")
+    func selectionIsNeutral() {
+        func saturation(_ color: NSColor) -> CGFloat {
+            max(color.redComponent, color.greenComponent, color.blueComponent) - min(color.redComponent, color.greenComponent, color.blueComponent)
+        }
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            // El riel, sobre el material de la barra lateral.
+            let rail = appearance == .aqua ? Theme.srgb(0xEFEFEF) : Theme.srgb(0x292929)
+            let color = { (token: NSColor) in HiveContrast.composite(HiveContrast.resolve(token, in: appearance), over: rail) }
+            let border = color(Theme.selectionNSColor), fill = color(Theme.selectionFillNSColor)
+            #expect(saturation(border) < 0.02 && saturation(fill) < 0.02, "\(appearance.rawValue)")
+            // Lo de antes: el borde en acento y el relleno miel al 22 % (28 % en oscuro).
+            let honey = HiveContrast.resolve(Theme.accentFillNSColor, in: appearance).withAlphaComponent(appearance == .aqua ? 0.22 : 0.28)
+            #expect(HiveContrast.ratio(border, on: rail) >= HiveContrast.ratio(color(Theme.accentNSColor), on: rail), "\(appearance.rawValue)")
+            #expect(HiveContrast.ratio(fill, on: rail) >= HiveContrast.ratio(HiveContrast.composite(honey, over: rail), on: rail),
+                    "\(appearance.rawValue)")
+            // El aro de estado va adentro, sobre el relleno: se ve (como sobre el miel) y es lo único con color.
+            for ring in [Theme.accentNSColor, Theme.attentionNSColor, Theme.pendingNSColor, Theme.dangerNSColor] {
+                #expect(HiveContrast.ratio(color(ring), on: fill) >= 2.6, "\(appearance.rawValue): \(ring)")
+                #expect(saturation(color(ring)) > 0.3, "\(appearance.rawValue): \(ring)")
+            }
+        }
+    }
+
     /// Los archivos de HiveKit que dibujan estados de sesión (o definen los colores): los únicos que
     /// pueden usar el naranja de permiso y el verde de «te espera».
     static let statusColorFiles: Set<String> = ["DesignSystem.swift", "StatusStyle.swift", "SessionCards.swift",

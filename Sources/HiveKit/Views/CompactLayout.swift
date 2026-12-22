@@ -184,7 +184,7 @@ private struct RailIndicator: View {
 
     var body: some View {
         Capsule()
-            .fill(selected ? Theme.accent : Color.primary.opacity(0.5))
+            .fill(selected ? Theme.selection : Color.primary.opacity(0.5))
             .frame(width: 4, height: selected ? 36 : (hovering ? 12 : 0))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovering)

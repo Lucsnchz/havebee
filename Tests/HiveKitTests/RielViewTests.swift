@@ -91,6 +91,17 @@ struct RielViewTests {
                     defaults: demo.defaults)
     }
 
+    @Test("Abierto y trabajando a la vez: la placa es gris y el aro, de color")
+    func openProjectStates() async throws {
+        let demo = try RielDemo()
+        let names = ["ecommerce", "bevo", "tienda", "dizeg"]
+        await check(HStack(spacing: 0) {
+            ForEach(demo.store.visibleProjects.filter { names.contains($0.project.name) }) { item in
+                RailItem(project: item.project, isCurrent: true)
+            }
+        }.padding(8).environment(demo.store), size: CGSize(width: 304, height: 72), name: "riel-04-abiertos", defaults: demo.defaults)
+    }
+
     @Test("El Resumen del proyecto: aro de permiso lleno y el «!» del globito")
     func projectHeader() async throws {
         let demo = try RielDemo()
