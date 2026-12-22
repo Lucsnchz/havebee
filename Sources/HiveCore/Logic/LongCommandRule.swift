@@ -49,11 +49,12 @@ public struct LongCommandRule {
 
     /// - Parameter watch: empieza a esperar el final de un comando y devuelve cómo preguntarlo.
     /// - Parameter isWatched: estás mirando esa terminal ahora mismo.
+    /// - Parameter lastInterrupt: la última vez que mandaste Ctrl+C, Ctrl+D o Ctrl+\.
     /// - Returns: lo que hay que avisar, si hay algo.
-    public mutating func observe(_ command: ForegroundCommand?, now: Date, isWatched: Bool, lastKey: Date,
+    public mutating func observe(_ command: ForegroundCommand?, now: Date, isWatched: Bool, lastKey: Date, lastInterrupt: Date,
                                  watch: (pid_t) -> () -> ProcessEnding?) -> Finished? {
         if let current, current.command.group != command?.group {
-            finish(current, at: now, isWatched: isWatched)
+            finish(current, at: now, isWatched: isWatched, lastInterrupt: lastInterrupt)
         }
         guard let command else {
             guard let start else { return nil }
@@ -81,17 +82,21 @@ public struct LongCommandRule {
         return nil
     }
 
-    private mutating func finish(_ job: Job, at now: Date, isWatched: Bool) {
+    private mutating func finish(_ job: Job, at now: Date, isWatched: Bool, lastInterrupt: Date) {
         current = nil
-        // Lo viste terminar: lo que siga en la terminal se cuenta desde cero.
-        guard !isWatched else {
+        // Lo viste terminar, o lo cortaste vos aunque haya tardado en cerrarse. Lo que siga en la terminal
+        // se cuenta desde cero.
+        guard !isWatched, lastInterrupt < job.start else {
             start = nil
             last = nil
             longest = nil
             return
         }
+        var ending = job.ending()
+        // El código de un programa que atendió un Ctrl+C.
+        if ending == .code(130) { ending = .signal(SIGINT) }
         // De varios unidos con «|» se sabe el código del primero, y el que vale es el del último.
-        let ending = job.ending().map { job.command.isPipeline ? .unknown : $0 }
+        if ending != nil, job.command.isPipeline { ending = .unknown }
         let done = Done(command: job.command, duration: now.timeIntervalSince(job.start), ending: ending)
         last = done
         if longest.map({ done.duration > $0.duration }) ?? true { longest = done }

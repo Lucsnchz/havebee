@@ -10,6 +10,7 @@ extension AppStore {
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else {
             rt.lastKey = environment.now()
+            if ["c", "d", "\\"].contains(where: { TerminalInput.isControl($0, data) }) { rt.lastInterrupt = rt.lastKey }
             return
         }
         rt.closeRequest.typed(data, at: environment.now())

@@ -199,6 +199,15 @@ struct TerminalFinishedTests {
         t.store.userInput(t.ids[0], Array("q".utf8)[...])
         try t.run(nil)
         t.pass(3)
+        // Ctrl+C, y tarda más que el margen de la tecla en cerrarse.
+        try t.run("docker compose up", group: 105)
+        t.pass(120)
+        t.store.userInput(t.ids[0], [3][...])
+        t.pass(20)
+        t.ending = .code(130)
+        try t.run(nil)
+        t.pass(3)
+        t.ending = .code(0)
         t.world.settings.notifiesLongCommands = false
         try t.finish("npm run build", group: 103, after: 60)
         #expect(t.world.notifier.posts.isEmpty)

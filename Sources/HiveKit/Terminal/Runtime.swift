@@ -41,6 +41,8 @@ public final class SessionRuntime {
     @ObservationIgnored var longCommand = LongCommandRule()
     /// En una Terminal, cuándo tocaste la última tecla.
     @ObservationIgnored var lastKey = Date.distantPast
+    /// Y cuándo le pediste al programa que termine (Ctrl+C, Ctrl+D o Ctrl+\).
+    @ObservationIgnored var lastInterrupt = Date.distantPast
     /// Error reconocido al arrancar Codex; el borrador recuperado se guarda en la sesión.
     var startupFailure: CodexStartupFailure?
     @ObservationIgnored var launchId = UUID()

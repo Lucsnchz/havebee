@@ -10,6 +10,7 @@ struct LongCommandRuleTests {
         var second = 0.0
         var isWatched = false
         var lastKey = -1_000.0
+        var lastInterrupt = -1_000.0
         /// Cómo terminó cada grupo; los que no están siguen vivos.
         var endings: [pid_t: ProcessEnding] = [:]
         private(set) var told: [LongCommandRule.Finished] = []
@@ -18,7 +19,9 @@ struct LongCommandRuleTests {
             for _ in 0..<seconds {
                 second += 1
                 let finished = rule.observe(command, now: Date(timeIntervalSince1970: second), isWatched: isWatched,
-                                            lastKey: Date(timeIntervalSince1970: lastKey), watch: { [self] group in { self.endings[group] } })
+                                            lastKey: Date(timeIntervalSince1970: lastKey),
+                                            lastInterrupt: Date(timeIntervalSince1970: lastInterrupt),
+                                            watch: { [self] group in { self.endings[group] } })
                 if let finished { told.append(finished) }
             }
         }
@@ -30,6 +33,12 @@ struct LongCommandRuleTests {
         }
 
         func prompt() { look(nil, seconds: 3) }
+
+        /// Ctrl+C, Ctrl+D o Ctrl+\.
+        func interrupt() {
+            lastKey = second
+            lastInterrupt = second
+        }
     }
 
     @Test("Más de 10 segundos: dice qué terminó, cuánto tardó y cómo, una sola vez")
@@ -120,6 +129,29 @@ struct LongCommandRuleTests {
         failed.run("ls", group: 2, seconds: 5, ending: .code(0))
         failed.prompt()
         #expect(failed.told.isEmpty)
+    }
+
+    @Test("Lo que cortaste vos no avisa, tarde lo que tarde en cerrarse")
+    func interrupted() {
+        let docker = Bench()
+        docker.look(ForegroundCommand(group: 1, label: "docker compose up"), seconds: 200)
+        docker.interrupt()
+        docker.run("docker compose up", group: 1, seconds: 90, ending: .code(130))
+        docker.prompt()
+        #expect(docker.told.isEmpty)
+
+        // El que sigue en la misma línea no lo cortaste.
+        docker.look(ForegroundCommand(group: 2, label: "npm run dev"), seconds: 60)
+        docker.interrupt()
+        docker.run("npm run dev", group: 2, seconds: 2, ending: .signal(2))
+        docker.run("npm run build", group: 3, seconds: 30, ending: .code(0))
+        docker.prompt()
+        #expect(docker.told == [.init(label: "npm run build", duration: 30, ending: .code(0))])
+
+        // Lo frenaron desde otro lado: con 130 se cortó, no falló.
+        docker.run("npm run dev", group: 4, seconds: 30, ending: .code(130))
+        docker.prompt()
+        #expect(docker.told.last == .init(label: "npm run dev", duration: 30, ending: .signal(2)))
     }
 
     @Test("Suspendido con Ctrl+Z no terminó; con «|», no se sabe cómo")
