@@ -31,10 +31,10 @@ struct RecoveredDraftBanner: View {
                 .lineLimit(2)
                 .textSelection(.enabled)
             Text("Lo guardé porque \(agent.label) no confirmó que lo recibió. Si no está en el chat, pegalo cuando esté listo.")
-                .font(.caption)
+                .font(HiveFont.meta)
                 .foregroundStyle(.secondary)
         }
-        .font(.callout)
+        .font(HiveFont.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Theme.info.opacity(0.1))

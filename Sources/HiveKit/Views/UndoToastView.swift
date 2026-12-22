@@ -28,13 +28,13 @@ struct UndoToastView: View {
                         store.dismissUndo()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(HiveIcon.mark)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                     .help("Cerrar")
                 }
-                .font(.system(size: 12.5))
+                .font(HiveFont.body)
                 .padding(.leading, 16)
                 .padding(.trailing, 12)
                 .padding(.vertical, 9)

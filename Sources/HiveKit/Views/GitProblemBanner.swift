@@ -22,7 +22,7 @@ struct GitProblemBanner: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(Self.title(in: store.gitProblemPlaces))
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(HiveFont.heading)
                         Text(problem.message)
                             .foregroundStyle(Color.primary.opacity(0.75))
                             .lineLimit(3)
@@ -31,7 +31,7 @@ struct GitProblemBanner: View {
                         if let fix = problem.fix {
                             HStack(spacing: 8) {
                                 Text(fix)
-                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .font(HiveFont.mono)
                                     .textSelection(.enabled)
                                 Button(copied ? "Copiado" : "Copiar") {
                                     ExternalApps.copyToPasteboard(fix)
@@ -52,7 +52,7 @@ struct GitProblemBanner: View {
                         store.hideGitProblem()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(HiveIcon.mark)
                             .foregroundStyle(.secondary)
                             .frame(width: 18, height: 18)
                             .contentShape(Rectangle())
@@ -61,7 +61,7 @@ struct GitProblemBanner: View {
                     .help("Cerrar")
                     .accessibilityLabel("Cerrar")
                 }
-                .font(.system(size: 12))
+                .font(HiveFont.secondary)
                 .padding(.leading, 14)
                 .padding(.trailing, 8)
                 .padding(.vertical, 10)

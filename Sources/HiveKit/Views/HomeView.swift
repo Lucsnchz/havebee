@@ -258,10 +258,10 @@ struct HomeView: View {
     private func header(_ now: HomeSessionGroups.Places) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Inicio")
-                .font(.system(size: 26, weight: .bold))
+                .font(HiveFont.welcome)
             Text(HomeSessionGroups.summary(waiting: now.count(.attention, .failed, .waiting), working: now.count(.working),
                                            interrupted: now.count(.interrupted)))
-                .font(.title3)
+                .font(HiveFont.lead)
                 .foregroundStyle(.secondary)
         }
     }
@@ -269,7 +269,7 @@ struct HomeView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Todavía no abriste ninguna sesión.")
-                .font(.headline)
+                .font(HiveFont.heading)
             Text("Elegí un proyecto a la izquierda y abrí Claude, Codex, Gemini, Grok o una terminal.")
                 .foregroundStyle(.secondary)
             // Archivaste las que quedaban: igual lo tenés que poder ver o borrar.
@@ -317,7 +317,7 @@ private struct HomeGroupTitle: View {
             Text(group.title)
                 .font(HiveFont.heading)
             Text("\(group.items.count)")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .font(HiveFont.meta.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)

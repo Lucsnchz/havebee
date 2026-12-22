@@ -16,9 +16,9 @@ struct WelcomeView: View {
                         .interpolation(.high)
                         .frame(width: 96, height: 96)
                     Text("Te damos la bienvenida a Havebee")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(HiveFont.welcome)
                     Text("Tus sesiones de Claude Code, Codex, Gemini, Grok y la terminal, ordenadas por proyecto y rama.")
-                        .font(.title3)
+                        .font(HiveFont.lead)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -38,10 +38,10 @@ struct WelcomeView: View {
     private var dropZone: some View {
         VStack(spacing: 10) {
             Image(systemName: "folder.badge.plus")
-                .font(.system(size: 28, weight: .regular))
+                .font(HiveIcon.hero)
                 .foregroundStyle(dropTargeted ? Theme.accent : .secondary)
             Text("Soltá acá las carpetas de tus repos")
-                .font(.headline)
+                .font(HiveFont.heading)
             Button("Elegir carpetas…") { store.addProjectInteractive() }
                 .buttonStyle(.hiveProminent)
                 .controlSize(.large)
@@ -74,15 +74,16 @@ private struct WelcomeStep: View {
     var body: some View {
         HStack(spacing: 12) {
             Text("\(number)")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(HiveFont.body.bold())
+                .fontDesign(.rounded)
                 .foregroundStyle(Theme.onAccentFill)
                 .frame(width: 24, height: 24)
                 .background(Theme.accentFill, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(HiveFont.heading)
                 Text(detail)
-                    .font(.callout)
+                    .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)
             }
         }

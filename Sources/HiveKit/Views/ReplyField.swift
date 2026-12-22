@@ -23,7 +23,7 @@ struct ReplyField: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.drawsBackground = false
-        view.font = .systemFont(ofSize: 13)
+        view.font = .systemFont(ofSize: HiveFont.Size.body)
         view.textColor = .labelColor
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0

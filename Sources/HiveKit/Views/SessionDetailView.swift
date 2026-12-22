@@ -217,7 +217,7 @@ struct ExitedBar: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Codex no pudo iniciar").fontWeight(.semibold)
                     Text("Se agotó el tiempo al consultar tu cuenta. Podés reintentar en este mismo chat.")
-                        .font(.callout)
+                        .font(HiveFont.secondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -333,7 +333,7 @@ struct MovedHeadBanner: View {
             Text(head.isEmpty
                  ? "La carpeta principal no está en ninguna rama: esta sesión ya no ve «\(branch.name)»."
                  : "La carpeta principal pasó a «\(head)»: esta sesión ve esa rama, no «\(branch.name)».")
-                .font(.callout)
+                .font(HiveFont.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
