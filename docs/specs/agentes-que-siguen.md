@@ -1,6 +1,6 @@
 # Spec: Que los agentes sigan trabajando sin Havebee abierta
 
-Estado: **aprobado** (22/12/2026), para después del inglés (`ingles.md`). ⌘Q pregunta (H1). No hay nada programado. Es la idea 1 de `docs/MEJORAS.md`.
+Estado: **aprobado** (22/12/2026), para después del inglés (`ingles.md`). ⌘Q pregunta (H1). Etapa 1 lista: macOS lo permite (ver 5.1). Es la idea 1 de `docs/MEJORAS.md`.
 
 ## 1. Objetivo
 
@@ -48,6 +48,24 @@ Con esto:
 | 3 | Actualizar y reiniciar sin cortar | Claude, Codex, Grok, una Terminal y un comando siguen después de actualizar de verdad |
 | 4 | ⌘Q, el ícono y la pregunta | No queda ningún proceso suelto después de «Cortar todo» |
 | 5 | Prendido para todos | Una semana de uso tuyo sin problemas |
+
+### 5.1 Qué dejó la etapa 1 (22/12/2026, macOS 27)
+
+Probado con programas firmados con el certificado de Havebee, que solo consultaban los permisos: no pedían ninguno ni grababan nada. Un programa suelto, sin relación con Havebee, daba «sin permiso»: la consulta distingue.
+
+| Caso | Micrófono y carpetas de la terminal |
+|---|---|
+| Havebee se cierra y el guardián sigue | **Siguen** |
+| La app se borra o se reemplaza (actualización), y el guardián corría desde ella | **Se pierden todos** |
+| Lo mismo, con el guardián corriendo desde una copia propia | **Siguen** |
+| La copia es un programa pelado, aunque lleve la firma y el identificador de Havebee | No los tiene nunca |
+
+El llavero y la sesión de macOS también siguen: el guardián no los pierde al cerrarse la app.
+
+De ahí sale cómo se arma:
+- El guardián va en un paquete chico (`guardian.bundle`) con el identificador y la firma de Havebee, y corre desde una copia en la carpeta de datos, una por versión. Con la extensión `.bundle`, macOS no lo cuenta como otra Havebee.
+- Se abre como responsable de sí mismo, así macOS no depende de que Havebee siga viva para saber de quién son los permisos.
+- Nadie más le puede pedir que abra programas: heredarían los permisos de Havebee. Por eso revisa la firma de quien se conecta.
 
 ## 6. Riesgos
 - **Toca el corazón de la app.** Cada sesión pasa por ahí, así que va detrás de un ajuste hasta la etapa 5 y se puede volver al modo de hoy.
