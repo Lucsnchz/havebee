@@ -52,4 +52,25 @@ final class OffscreenMouse {
         send(.leftMouseUp, last, modifiers: modifiers)
         try await Task.sleep(for: .milliseconds(120))
     }
+
+    /// Una tecla con atajo (⌘↩, Esc, una flecha), como la reparte AppKit: primero a los atajos de la ventana y, si
+    /// nadie la toma, al que tiene el teclado. Devuelve si la tomó un atajo.
+    @discardableResult
+    func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) async throws -> Bool {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, characters: characters,
+                                           charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return false }
+        let taken = window.performKeyEquivalent(with: event)
+        if !taken { window.sendEvent(event) }
+        try await Task.sleep(for: .milliseconds(120))
+        return taken
+    }
+
+    /// Guarda lo que se ve, con `HIVE_SNAPSHOTS` (ver `Snapshot`).
+    func capture(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"], let rep = Snapshot.bitmap(for: host) else { return }
+        host.layoutSubtreeIfNeeded()
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+    }
 }

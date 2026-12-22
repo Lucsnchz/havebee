@@ -20,6 +20,38 @@ enum ReplySender {
         case missing
     }
 
+    /// Por qué ahora no se le puede escribir a una sesión.
+    enum Obstacle: Equatable {
+        case missing
+        /// No está corriendo.
+        case closed
+        /// Está pidiendo permiso: el Enter elegiría la opción marcada (casi siempre «Sí»).
+        case permission
+        /// En pausa por el límite de uso: el Enter elegiría en el menú de Claude.
+        case limit
+        /// Corre, pero todavía no lee lo que se le pega.
+        case starting
+    }
+
+    static func obstacle(to sessionId: UUID, store: AppStore) -> Obstacle? {
+        guard store.sessionContext(sessionId) != nil else { return .missing }
+        guard let rt = store.runtimes[sessionId], rt.isRunning, !rt.status.isStopping, rt.terminal != nil else { return .closed }
+        return switch rt.status {
+        case .attention: .permission
+        case .paused: .limit
+        default: nil
+        }
+    }
+
+    /// Cómo terminó `deliver`.
+    enum Delivery: Equatable {
+        case sent
+        /// No se escribió nada.
+        case blocked(Obstacle)
+        /// Quedó escrito en la sesión, pero sin el Enter: en el medio pidió permiso, se pausó o se cerró.
+        case unsubmitted(Obstacle)
+    }
+
     static let pasteStart: [UInt8] = [0x1B, 0x5B, 0x32, 0x30, 0x30, 0x7E] // ESC [200~
     static let pasteEnd: [UInt8] = [0x1B, 0x5B, 0x32, 0x30, 0x31, 0x7E] // ESC [201~
 
@@ -48,22 +80,21 @@ enum ReplySender {
     static func send(_ text: String, sessionId: UUID, store: AppStore, pasteboard: NSPasteboard = .general,
                      submitDelay: TimeInterval = 0.03,
                      activateApp: (() -> Void)? = nil) -> Outcome {
-        guard store.sessionContext(sessionId) != nil else { return .missing }
-        if let rt = store.runtimes[sessionId], rt.isRunning, !rt.status.isStopping, let terminal = rt.terminal {
-            // Un aviso viejo de «Tu turno» puede llegar cuando la sesión ya pide permiso: el Enter
-            // elegiría la opción marcada (casi siempre «Sí»). Mejor que lo veas vos.
-            guard rt.status != .attention else {
-                handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                         alert: AppAlert(title: "La sesión está pidiendo permiso",
-                                         message: "No escribí tu respuesta para no contestar el pedido sin querer. Fijate qué pide; tu respuesta quedó en el portapapeles."))
-                return .heldForPermission
-            }
-            guard rt.status != .paused else {
-                handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                         alert: AppAlert(title: "Claude está en pausa por el límite de uso",
-                                         message: "No escribí tu respuesta: Claude puede estar preguntando qué hacer hasta que se libere. Quedó en el portapapeles."))
-                return .heldForLimit
-            }
+        switch obstacle(to: sessionId, store: store) {
+        case .missing: return .missing
+        case .permission:
+            // Un aviso viejo de «Tu turno» puede llegar cuando la sesión ya pide permiso. Mejor que lo veas vos.
+            handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
+                     alert: AppAlert(title: "La sesión está pidiendo permiso",
+                                     message: "No escribí tu respuesta para no contestar el pedido sin querer. Fijate qué pide; tu respuesta quedó en el portapapeles."))
+            return .heldForPermission
+        case .limit:
+            handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
+                     alert: AppAlert(title: "Claude está en pausa por el límite de uso",
+                                     message: "No escribí tu respuesta: Claude puede estar preguntando qué hacer hasta que se libere. Quedó en el portapapeles."))
+            return .heldForLimit
+        case nil:
+            guard let rt = store.runtimes[sessionId], let terminal = rt.terminal else { return .missing }
             let bracketed = terminal.terminalStateSnapshot().bracketedPasteMode
             terminal.sendInput(payload(text, bracketed: bracketed)[...])
             DispatchQueue.main.asyncAfter(deadline: .now() + submitDelay) { [weak terminal, weak rt] in
@@ -72,11 +103,28 @@ enum ReplySender {
                 terminal?.sendInput([13])
             }
             return .typed
+        case .closed, .starting:
+            // Sin proceso no hay a quién escribirle: abrimos la sesión y dejamos el texto a mano.
+            handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
+                     alert: AppAlert(title: "Copié tu respuesta", message: "Pegala cuando arranque la sesión."))
+            return .copied
         }
-        // Sin proceso no hay a quién escribirle: abrimos la sesión y dejamos el texto a mano.
-        handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                 alert: AppAlert(title: "Copié tu respuesta", message: "Pegala cuando arranque la sesión."))
-        return .copied
+    }
+
+    /// Manda un texto de varias líneas como un solo pedido, sin abrir la sesión ni tocar el portapapeles.
+    /// Si no puede ir entero, no escribe nada: sin pegado entre corchetes se perderían los saltos de línea.
+    /// El Enter espera más que en `send`, para que un agente termine de recibir un pegado largo.
+    static func deliver(_ text: String, to sessionId: UUID, store: AppStore, submitDelay: Duration = .milliseconds(400)) async -> Delivery {
+        if let obstacle = obstacle(to: sessionId, store: store) { return .blocked(obstacle) }
+        guard let terminal = store.runtimes[sessionId]?.terminal, terminal.terminalStateSnapshot().bracketedPasteMode else {
+            return .blocked(.starting)
+        }
+        terminal.sendInput(payload(text, bracketed: true)[...])
+        try? await Task.sleep(for: submitDelay)
+        if let obstacle = obstacle(to: sessionId, store: store) { return .unsubmitted(obstacle) }
+        guard store.runtimes[sessionId]?.terminal === terminal else { return .unsubmitted(.closed) }
+        terminal.sendInput([13])
+        return .sent
     }
 
     /// Abre la sesión, trae Hive al frente y deja el texto en el portapapeles con un aviso.

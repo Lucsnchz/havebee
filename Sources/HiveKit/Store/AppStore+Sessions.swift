@@ -546,6 +546,7 @@ extension AppStore {
                 }
             }
         }
+        summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { "el diff de " + ($0 as NSString).lastPathComponent }
         summary.lost += commandRuns.filter(\.running).map(\.name)
         summary.operations = runningOperations()
         return summary

@@ -60,6 +60,8 @@ public final class AppStore {
     var mergedBranches: [UUID: MergedBranches] = [:]
     /// Los proyectos donde se está leyendo eso, y si hay que volver a leer al terminar.
     @ObservationIgnored var mergedReads: [UUID: Bool] = [:]
+    /// Los comentarios sin mandar de cada carpeta (ver `diffReview`).
+    @ObservationIgnored var diffReviews: [String: DiffReview] = [:]
     /// Publicar o traer en curso, por rama (ver `runRemoteOperation`).
     public internal(set) var remoteOperations: [UUID: RemoteOperation] = [:]
     /// Sube cuando cambia el día: lo de ayer deja de contar como «usado hoy» y el orden de los

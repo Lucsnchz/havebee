@@ -383,7 +383,6 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | Preparar, quitar, descartar y commitear desde el panel de Cambios | En el día a día los commits los hacen los agentes. | M |
 | Prompts guardados con variables y envío a varias sesiones | Necesita una API para mandar texto a una sesión y UI en la sesión y en las tarjetas. | M |
 | Usar los hooks de Codex (SessionStart, PermissionRequest, Interrupt) en lugar del notify | Es grande, y hay que probar el flujo de confianza de hooks sin prompts pagos. | L |
-| Comentar líneas del diff y mandárselas al agente | Necesita la misma API para mandar texto, y conviene con el diff en su propia ventana. | M |
 | Diff en una ventana propia que se actualiza en vivo | Cambia cómo se presenta la escena y el store. Por ahora la hoja se puede agrandar. | M |
 | Puntos de control por prompt (`refs/hive`) | Toca el índice de git en cada prompt y puede perder datos si sale mal: necesita su propia ronda, con tests de git real. | M |
 | La misma tarea con Claude y Codex en paralelo, para comparar | «Pedir segunda opinión» ya abre a la otra IA en solo lectura; falta que las dos escriban, cada una en su worktree, y la vista para comparar. | L |

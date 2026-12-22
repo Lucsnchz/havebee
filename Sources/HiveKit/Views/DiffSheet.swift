@@ -17,6 +17,13 @@ struct DiffSheet: View {
     /// Lo que tocaste en la barra de conflicto y espera tu confirmación (pisar un archivo no se deshace).
     @State private var pendingChoice: ConflictChoice?
     @State private var copied = false
+    /// Las líneas que estás eligiendo con el mouse para comentar, por su `id`.
+    @State private var picking: (from: Int, to: Int)?
+    @State private var frames = DiffLineFrames()
+    /// Quisiste cerrar con comentarios sin mandar: la barra de abajo pregunta qué hacer.
+    @State private var isClosing = false
+
+    private var review: DiffReview { store.diffReview(for: target.directory) }
 
     /// `pendingChoice`: para mostrar la confirmación ya abierta (las capturas de los tests).
     init(target: DiffTarget, pendingChoice: ConflictChoice? = nil) {
@@ -27,31 +34,51 @@ struct DiffSheet: View {
 
     var body: some View {
         let file = target.files.indices.contains(selected) ? target.files[selected] : nil
-        HStack(spacing: 0) {
-            fileList
-                .frame(width: 260)
-                .background(Color.primary.opacity(0.03))
-            Divider()
-            VStack(spacing: 0) {
-                if let file { header(file) }
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                fileList
+                    .frame(width: 260)
+                    .background(Color.primary.opacity(0.03))
                 Divider()
-                content
+                VStack(spacing: 0) {
+                    if let file { header(file) }
+                    Divider()
+                    content
+                }
             }
+            Divider()
+            DiffCommentBar(directory: target.directory, review: review, isClosing: $isClosing, open: opener(for:), dismiss: { dismiss() })
         }
         .frame(minWidth: 800, idealWidth: 1060, maxWidth: .infinity, minHeight: 500, idealHeight: 680, maxHeight: .infinity)
         .task(id: selected) {
             resolveError = nil
             await load()
         }
-        .onChange(of: selected) { pendingChoice = nil }
+        .onChange(of: selected) {
+            pendingChoice = nil
+            // El que estabas escribiendo es del archivo anterior (salvo que lo hayas abierto desde la lista).
+            if let draft = review.draft, !isShown(draft.path, staged: draft.staged) { review.saveDraft() }
+        }
         .background {
             // Flechas para pasar de archivo, Esc para cerrar.
             Group {
-                Button("") { move(-1) }.keyboardShortcut(.upArrow, modifiers: [])
-                Button("") { move(1) }.keyboardShortcut(.downArrow, modifiers: [])
-                // Con una confirmación abierta en la barra del conflicto, Esc la cancela (no cierra la hoja).
+                // Mientras escribís un comentario, las flechas mueven el cursor.
+                Group {
+                    Button("") { move(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                    Button("") { move(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                }
+                .disabled(review.draft != nil)
+                // Con algo abierto adentro (una confirmación, un comentario sin empezar), Esc cierra eso y no la hoja.
                 Button("") {
-                    if pendingChoice != nil { pendingChoice = nil } else { dismiss() }
+                    if pendingChoice != nil {
+                        pendingChoice = nil
+                    } else if isClosing {
+                        isClosing = false
+                    } else if review.hasBlankDraft {
+                        review.cancelDraft()
+                    } else {
+                        close()
+                    }
                 }
                 .keyboardShortcut(.cancelAction)
             }
@@ -75,6 +102,7 @@ struct DiffSheet: View {
                                 .padding(.bottom, 4)
                         }
                         let badge = file.change.badge(staged: file.staged)
+                        let comments = review.comments.filter { $0.path == file.change.path && $0.staged == file.staged }.count
                         HStack(spacing: 6) {
                             FileIcon(path: file.change.path, size: 15)
                             VStack(alignment: .leading, spacing: 0) {
@@ -90,6 +118,13 @@ struct DiffSheet: View {
                                 }
                             }
                             Spacer(minLength: 4)
+                            if comments > 0 {
+                                Label("\(comments)", systemImage: "text.bubble.fill")
+                                    .font(HiveFont.meta.monospacedDigit())
+                                    .foregroundStyle(Theme.accent)
+                                    .help(comments == 1 ? "Un comentario sin mandar" : "\(comments) comentarios sin mandar")
+                                    .accessibilityLabel(comments == 1 ? "Un comentario sin mandar" : "\(comments) comentarios sin mandar")
+                            }
                             Text(badge)
                                 .font(.system(size: 11.5, weight: .semibold).monospaced())
                                 .foregroundStyle(ChangeColors.color(for: badge))
@@ -143,7 +178,7 @@ struct DiffSheet: View {
                     .disabled(diff?.raw.isEmpty ?? true)
                     .help("Copiar el diff de este archivo, por ejemplo para pegárselo a la IA")
                 Button("Abrir en el editor") { openInEditor(file) }
-                Button("Cerrar") { dismiss() }
+                Button("Cerrar") { close() }
             }
             .font(.system(size: 12.5))
             .padding(.horizontal, 14)
@@ -249,33 +284,119 @@ struct DiffSheet: View {
 
     @ViewBuilder private var content: some View {
         if let diff {
-            if let file = target.files.indices.contains(selected) ? target.files[selected] : nil,
-               let done = resolved[file.change.path], diff.lines.isEmpty {
-                placeholder(done)
+            let file = target.files.indices.contains(selected) ? target.files[selected] : nil
+            // Los comentarios del archivo, por la línea que tienen arriba. Con nil, los que ya no tienen dónde ir.
+            let comments = Dictionary(grouping: review.comments.filter { isShown($0.path, staged: $0.staged) && $0.id != review.draft?.id }) {
+                DiffComment.anchor(of: $0.lines, in: diff.lines)
+            }
+            let draft = review.draft.flatMap { isShown($0.path, staged: $0.staged) ? $0 : nil }
+            let draftAnchor = draft.flatMap { DiffComment.anchor(of: $0.lines, in: diff.lines) }
+            let outdated = VStack(spacing: 0) {
+                ForEach(comments[nil] ?? []) { card($0, isOutdated: true) }
+                if let draft, draftAnchor == nil { DiffCommentComposer(review: review, draft: draft) }
+            }
+            if let file, let done = resolved[file.change.path], diff.lines.isEmpty {
+                placeholder(done, below: outdated)
             } else if let message = diff.message {
-                placeholder(message)
+                placeholder(message, below: outdated)
             } else if diff.isBinary && diff.lines.isEmpty {
-                placeholder("Archivo binario: no se puede mostrar el diff.")
+                placeholder("Archivo binario: no se puede mostrar el diff.", below: outdated)
             } else if diff.lines.isEmpty {
-                placeholder("Sin diferencias para mostrar.")
+                placeholder("Sin diferencias para mostrar.", below: outdated)
             } else {
+                let picked = picked(in: diff, draft: draftAnchor == nil ? nil : draft)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(diff.lines) { DiffLineRow(line: $0) }
-                        if diff.truncated {
-                            Text("El diff es muy largo: se muestran las primeras \(GitParsing.maxDiffLines) líneas.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(12)
+                    VStack(spacing: 0) {
+                        outdated
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(diff.lines) { line in
+                                // Una sola vista por línea: si no, la lista tendría que armarlas todas para contarlas.
+                                VStack(alignment: .leading, spacing: 0) {
+                                    DiffLineRow(line: line, isPicked: picked.contains(line.id), frames: frames, pick: { pick(from: $0, y: $1, extends: $2) },
+                                                finish: finishPicking)
+                                    ForEach(comments[line.id] ?? []) { card($0) }
+                                    if let draft, draftAnchor == line.id { DiffCommentComposer(review: review, draft: draft) }
+                                }
+                            }
+                            if diff.truncated {
+                                Text("El diff es muy largo: se muestran las primeras \(GitParsing.maxDiffLines) líneas.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(12)
+                            }
                         }
+                        .textSelection(.enabled)
+                        .coordinateSpace(.named(DiffLineGutter.space))
+                        .padding(.vertical, 6)
                     }
-                    .textSelection(.enabled)
-                    .padding(.vertical, 6)
                 }
                 .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func card(_ comment: DiffComment, isOutdated: Bool = false) -> some View {
+        DiffCommentCard(comment: comment, showsCode: isOutdated, isOutdated: isOutdated, edit: { review.edit(comment.id) }) {
+            review.remove([comment.id])
+        }
+    }
+
+    // MARK: - Comentar
+
+    private func isShown(_ path: String, staged: Bool) -> Bool {
+        guard target.files.indices.contains(selected) else { return false }
+        return target.files[selected].change.path == path && target.files[selected].staged == staged
+    }
+
+    /// Las líneas marcadas: las que estás eligiendo, o las del comentario que estás escribiendo.
+    private func picked(in diff: FileDiff, draft: DiffReview.Draft?) -> Set<Int> {
+        if let picking { return Set(diff.lines(from: picking.from, to: picking.to).map(\.id)) }
+        guard let draft, let last = DiffComment.anchor(of: draft.lines, in: diff.lines) else { return [] }
+        return Set((last - draft.lines.count + 1)...last)
+    }
+
+    /// `y`: por dónde va el mouse. `extends`: con ⇧, desde donde empezaba lo que ya estaba elegido.
+    private func pick(from line: Int, y: CGFloat?, extends: Bool) {
+        let to = y.flatMap(frames.line(at:)) ?? line
+        guard extends, let diff, let draft = review.draft, isShown(draft.path, staged: draft.staged),
+              let last = DiffComment.anchor(of: draft.lines, in: diff.lines) else {
+            picking = (line, to)
+            return
+        }
+        let first = last - draft.lines.count + 1
+        picking = (to < first ? last : first, to)
+    }
+
+    private func finishPicking() {
+        guard let picking, let diff, target.files.indices.contains(selected) else { return }
+        self.picking = nil
+        let lines = diff.lines(from: picking.from, to: picking.to)
+        let file = target.files[selected]
+        // Con ⇧ seguís escribiendo el mismo; también si todavía no habías puesto nada.
+        if let draft = review.draft, isShown(draft.path, staged: draft.staged),
+           review.hasBlankDraft || draft.lines.first?.id == lines.first?.id || draft.lines.last?.id == lines.last?.id {
+            review.reselect(lines)
+        } else {
+            review.start(path: file.change.path, staged: file.staged, lines: lines)
+        }
+    }
+
+    /// Lleva al archivo de un comentario, si sigue entre los cambios.
+    private func opener(for comment: DiffComment) -> (() -> Void)? {
+        guard let index = target.files.firstIndex(where: { $0.change.path == comment.path && $0.staged == comment.staged }) else { return nil }
+        return { selected = index }
+    }
+
+    private func close() {
+        if review.all.isEmpty { dismiss() } else { isClosing = true }
+    }
+
+    private func placeholder(_ text: String, below outdated: some View) -> some View {
+        VStack(spacing: 0) {
+            outdated
+            placeholder(text)
         }
     }
 
@@ -347,6 +468,11 @@ struct DiffSheet: View {
 
 private struct DiffLineRow: View {
     let line: DiffLine
+    let isPicked: Bool
+    let frames: DiffLineFrames
+    let pick: (Int, CGFloat?, Bool) -> Void
+    let finish: () -> Void
+    @State private var isHovered = false
 
     /// Azul de los encabezados de cada parte, legible en claro y en oscuro.
     static let hunkColor = Color(nsColor: NSColor(name: nil) { appearance in
@@ -366,12 +492,11 @@ private struct DiffLineRow: View {
                 .background(Self.hunkColor.opacity(0.1))
         } else {
             HStack(alignment: .top, spacing: 0) {
-                Text(line.oldNumber.map(String.init) ?? "")
-                    .frame(width: 46, alignment: .trailing)
-                    .foregroundStyle(Theme.secondaryText)
-                Text(line.newNumber.map(String.init) ?? "")
-                    .frame(width: 46, alignment: .trailing)
-                    .foregroundStyle(Theme.secondaryText)
+                if line.isCommentable {
+                    DiffLineGutter(line: line, showsPlus: isHovered, pick: pick, finish: finish)
+                } else {
+                    Color.clear.frame(width: 104, height: 1)
+                }
                 Text(prefix)
                     .frame(width: 22)
                     .foregroundStyle(prefixColor)
@@ -383,6 +508,16 @@ private struct DiffLineRow: View {
             .font(.system(size: 12, design: .monospaced))
             .padding(.vertical, 1)
             .background(background)
+            .background(isPicked ? Theme.accentFill.opacity(0.2) : .clear)
+            .overlay(alignment: .leading) {
+                if isPicked { Theme.accent.frame(width: 3) }
+            }
+            .onHover { isHovered = $0 }
+            .onGeometryChange(for: ClosedRange<CGFloat>.self) { geometry in
+                let frame = geometry.frame(in: .named(DiffLineGutter.space))
+                return frame.minY...frame.maxY
+            } action: { frames[line.id] = $0 }
+            .onDisappear { frames[line.id] = nil }
         }
     }
 

@@ -94,7 +94,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
             let reply = Self.terminateReply(store: AppStore.shared, restart: restart) { message in
                 let alert = NSAlert()
                 alert.messageText = message
-                alert.informativeText = "Si salís se cortan. Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."
+                alert.informativeText = (AppStore.shared.unsentDiffComments > 0 ? "Si salís, lo que está corriendo se corta y los comentarios se pierden." : "Si salís se cortan.")
+                    + " Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."
                 alert.addButton(withTitle: "Salir")
                 alert.addButton(withTitle: "Cancelar")
                 return alert.runModal() == .alertFirstButtonReturn
@@ -117,7 +118,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
         } else if restart != .now,
                   let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
                                                     permission: store.permissionCount, paused: store.pausedCount,
-                                                     processes: store.busyTerminalsCount),
+                                                    processes: store.busyTerminalsCount, comments: store.unsentDiffComments),
                   !confirm(message) {
             return .terminateCancel
         }
@@ -187,7 +188,8 @@ enum QuietRelaunch {
 /// Aviso al salir si hay cosas corriendo: sesiones trabajando, esperando permiso o en pausa, procesos en
 /// terminales (un `npm run dev`) y comandos.
 enum QuitWarning {
-    static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0) -> String? {
+    static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0,
+                        comments: Int = 0) -> String? {
         var parts: [String] = []
         if working > 0 { parts.append(working == 1 ? "una sesión trabajando" : "\(working) sesiones trabajando") }
         if permission > 0 {
@@ -200,6 +202,7 @@ enum QuitWarning {
             parts.append(processes == 1 ? "un proceso corriendo en una terminal" : "\(processes) procesos corriendo en terminales")
         }
         if commands > 0 { parts.append(commands == 1 ? "un comando corriendo" : "\(commands) comandos corriendo") }
+        if comments > 0 { parts.append(comments == 1 ? "un comentario de un diff sin mandar" : "\(comments) comentarios de un diff sin mandar") }
         guard let last = parts.popLast() else { return nil }
         return "Hay " + (parts.isEmpty ? last : parts.joined(separator: ", ") + " y " + last)
     }
