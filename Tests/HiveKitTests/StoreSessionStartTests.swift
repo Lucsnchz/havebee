@@ -139,6 +139,24 @@ struct StoreSessionStartTests {
         #expect(f.world.notifier.posts.count == 1 && post.body == rt.notice && post.kind == .info)
     }
 
+    @Test("Esc para rechazar lo que pregunta al arrancar no frena el pedido: si igual lo recibe, queda pendiente y se retoma",
+          arguments: [1, 8])
+    func escapeAtStart(seconds: Int) throws {
+        let f = try StartFixture()
+        let rt = try f.runtime
+        // A los 8 s ya figura «Todavía no empezó con tu pedido».
+        for _ in 0..<seconds { f.world.advance(1); f.store.tick() }
+        f.store.userInput(f.id, [0x1B][...])
+        #expect(rt.status == .waiting && rt.notice == nil)
+        #expect(try f.session.start?.promptSent == true && f.session.pendingWork == nil)
+        try f.event("claude", "UserPromptSubmit", ["prompt": .string(StartFixture.prompt)])
+        #expect(try rt.status == .working && f.session.pendingWork != nil)
+        #expect(f.store.restartSummary() == RestartSummary(resuming: [try f.session.name]))
+        // Uno de ahora sí lo frena.
+        f.store.userInput(f.id, [0x1B][...])
+        #expect(try rt.status == .waiting && f.session.pendingWork == nil)
+    }
+
     @Test("Un Codex que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido: el aviso no dice que no empezó")
     func silentAgent() throws {
         let f = try StartFixture(.codex)

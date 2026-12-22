@@ -185,9 +185,11 @@ extension AppStore {
         guard let session = sessionContext(id)?.session, session.start?.promptSent == true else { return }
         projects.updateSession(id) { $0.promptArrived() }
         scheduleSave()
+        // Un Esc de antes no lo frenó: rechazó lo que preguntaba al arrancar.
+        rt.manuallyInterrupted = false
         // Tardó y figuraba esperándote (ver `startStalled`): ya no. Desde «Trabajando», si lo primero que se sabe es
         // que terminó, también avisa.
-        if rt.status == .waiting, !rt.manuallyInterrupted {
+        if rt.status == .waiting {
             setStatus(rt, .working, recordWork: false)
             markSeen(rt)
         }
