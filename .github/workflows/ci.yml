@@ -31,6 +31,8 @@ jobs:
           swift --version
       - name: Resolve pinned dependencies
         run: swift package --force-resolved-versions resolve
+      - name: Check that every text has a translation
+        run: scripts/textos.sh --check
       - name: Run tests
         run: scripts/test.sh
       - name: Build development app
