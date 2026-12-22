@@ -42,19 +42,35 @@ public struct UsageLimit: Equatable, Sendable {
     }
 }
 
-/// Uso de una sesión: contexto ocupado y límites de la cuenta, según lo último que informó el agente.
+/// Uso de una sesión: contexto ocupado, límites de la cuenta y, en Claude, con qué modelo va y cuántas líneas
+/// cambió, según lo último que informó el agente.
 public struct UsageSnapshot: Equatable, Sendable {
     public var agent: SessionKind
     /// Porcentaje del contexto ocupado, de 0 a 100.
     public var contextPercent: Double?
     public var limits: [UsageLimit]
     public var updatedAt: Date
+    /// Como lo llama Claude: «Sonnet 5.6».
+    public var model: String?
+    /// «low», «medium», «high»… (los modelos que no lo tienen no lo mandan).
+    public var effort: String?
+    public var linesAdded: Int?
+    public var linesRemoved: Int?
 
-    public init(agent: SessionKind, contextPercent: Double?, limits: [UsageLimit], updatedAt: Date) {
+    public init(agent: SessionKind, contextPercent: Double?, limits: [UsageLimit], updatedAt: Date,
+                model: String? = nil, effort: String? = nil, linesAdded: Int? = nil, linesRemoved: Int? = nil) {
         self.agent = agent
         self.contextPercent = contextPercent.flatMap(UsageReader.percent)
         self.limits = limits
         self.updatedAt = updatedAt
+        self.model = model
+        self.effort = effort
+        self.linesAdded = linesAdded
+        self.linesRemoved = linesRemoved
+    }
+
+    var isEmpty: Bool {
+        contextPercent == nil && limits.isEmpty && model == nil && effort == nil && linesAdded == nil && linesRemoved == nil
     }
 
     /// Los límites que todavía no se reiniciaron.
@@ -191,8 +207,14 @@ public enum UsageReader {
                   let used = (limit["used_percentage"]?.asDouble ?? limit["used_percent"]?.asDouble).flatMap(percent) else { continue }
             limits.append(UsageLimit(windowMinutes: minutes, usedPercent: used, resetsAt: date(limit["resets_at"])))
         }
-        guard context != nil || !limits.isEmpty else { return nil }
-        return UsageSnapshot(agent: .claude, contextPercent: context.flatMap(percent), limits: limits, updatedAt: updatedAt)
+        // Lo que gastó en dólares también viene acá, pero es una estimación que no vale con una suscripción.
+        let lines = ["total_lines_added", "total_lines_removed"].map { key in
+            json["cost"]?[key]?.asDouble.flatMap { $0 >= 0 && $0 < 1e9 ? Int($0) : nil }
+        }
+        let snapshot = UsageSnapshot(agent: .claude, contextPercent: context, limits: limits, updatedAt: updatedAt,
+                                     model: json["model"]?["display_name"]?.string, effort: json["effort"]?["level"]?.string,
+                                     linesAdded: lines[0], linesRemoved: lines[1])
+        return snapshot.isEmpty ? nil : snapshot
     }
 
     /// Segundos (o milisegundos) desde 1970, o una fecha ISO 8601.

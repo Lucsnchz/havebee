@@ -21,19 +21,23 @@ struct HomeSessionGroups {
         var id: String { title }
     }
 
+    /// Todas las sesiones sin archivar, primero lo más reciente.
+    static func items(_ projects: [Project]) -> [Item] {
+        projects.flatMap { project in
+            project.branches.flatMap { branch in
+                branch.activeSessions.map { Item(project: project, branch: branch, session: $0) }
+            }
+        }
+        .sorted { $0.session.recency > $1.session.recency }
+    }
+
     /// Cuántas recientes: dos filas, y seis como mínimo.
     static func recentLimit(columns: Int) -> Int { max(6, columns * 2) }
 
     /// «Necesitan permiso», «Se cortaron», «Quedaron a medias», «Tu turno», «Trabajando», «En pausa» y las
     /// más recientes del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
     static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?) -> [Group] {
-        var all: [Item] = []
-        for project in projects {
-            for branch in project.branches {
-                for session in branch.activeSessions { all.append(Item(project: project, branch: branch, session: session)) }
-            }
-        }
-        all.sort { $0.session.recency > $1.session.recency }
+        let all = items(projects)
         let attention = all.filter { status($0.id) == .attention }
         let failed = all.filter { status($0.id)?.isFailure == true }
         let interrupted = all.filter { $0.session.wasInterrupted(status: status($0.id)) }
@@ -120,6 +124,7 @@ struct HomeSessionGroups {
 /// Inicio: lo que te espera en todos tus proyectos, sin tener que recorrer el árbol.
 struct HomeView: View {
     @Environment(AppStore.self) private var store
+    var monitor: UsageMonitor = .shared
     /// El ancho del contenido, para saber cuántas tarjetas entran por fila.
     @State private var width: CGFloat = 0
 
@@ -151,6 +156,7 @@ struct HomeView: View {
         }
         .navigationTitle("Inicio")
         .onDisappear { replies.close() }
+        .task { monitor.attach(store) }
     }
 
     /// Un título de grupo o una tarjeta, en el orden en que los ubica `HomeLayout`.
@@ -182,7 +188,7 @@ struct HomeView: View {
             ForEach(cells) { cell in
                 switch cell {
                 case .title(let group): HomeGroupTitle(group: group, offersReplyToMany: group.id == host)
-                case .card(let item): HomeSessionCard(project: item.project, branch: item.branch, session: item.session)
+                case .card(let item): HomeSessionCard(project: item.project, branch: item.branch, session: item.session, monitor: monitor)
                 }
             }
         }

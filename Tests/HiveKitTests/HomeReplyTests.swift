@@ -14,11 +14,11 @@ final class HomeBench {
     private let defaults = SnapshotDefaults()
     var store: AppStore { world.store }
 
-    init(_ world: HomeWorld, size: CGSize = CGSize(width: 1848, height: 1000)) async throws {
+    init(_ world: HomeWorld, size: CGSize = CGSize(width: 1848, height: 1000), content: AnyView? = nil) async throws {
         await SharedMouse.take()
         _ = NSApplication.shared
         self.world = world
-        host = NSHostingView(rootView: EmptyDetailView().environment(world.store).environment(\.hiveNow, Snapshot.now)
+        host = NSHostingView(rootView: (content ?? AnyView(EmptyDetailView())).environment(world.store).environment(\.hiveNow, Snapshot.now)
             .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
             .defaultAppStorage(defaults.defaults))
         window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],

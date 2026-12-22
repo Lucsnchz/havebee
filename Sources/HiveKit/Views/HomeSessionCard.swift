@@ -11,6 +11,7 @@ struct HomeSessionCard: View {
     let project: Project
     let branch: Branch
     let session: Session
+    var monitor: UsageMonitor = .shared
     @State private var hovering = false
 
     var body: some View {
@@ -22,13 +23,14 @@ struct HomeSessionCard: View {
             : SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
         let expanded = store.homeReplies.openId == session.id
+        let usage = monitor.text(for: session, runtime: rt)
         let action = expanded ? nil : HomeCardAction.of(gate: store.replyGate(session.id), hasReply: session.lastMessage?.isEmpty == false,
                                                         hasDraft: store.homeReplies.hasDraft(session.id))
         // Abrir la sesión es un botón debajo de todo, no la tarjeta: dentro de un botón no puede haber otro ni
         // un campo donde escribir. Lo que solo se lee deja pasar los clics.
         let open = Button { SessionCard.open(session.id, in: store) } label: { Color.clear }
             .buttonStyle(HomeCardOpenStyle())
-            .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)")
+            .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)\(usage.map { ". " + $0.spoken } ?? "")")
             .accessibilityHint("Abre la sesión")
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
@@ -71,6 +73,7 @@ struct HomeSessionCard: View {
                     }
                     // El mismo alto con o sin botón, para que los renglones de una fila queden parejos.
                     .frame(minHeight: 18)
+                    if let usage { SessionUsageLine(usage: usage).justForReading() }
                 }
             }
             .background { if expanded { open } }
@@ -83,7 +86,7 @@ struct HomeSessionCard: View {
         .hiveCard(interactive: !expanded, tint: SessionCard.alertColor(style))
         .onHover { hovering = $0 }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
-        .help(expanded ? "" : "\(session.name) · \(style.text)\n\(session.kind.label) en \(place)")
+        .help(expanded ? "" : "\(session.name) · \(style.text)\n\(session.kind.label) en \(place)\(usage.map { "\n" + $0.spoken } ?? "")")
     }
 
     /// Los estados que te esperan llevan su marca también en la tarjeta; de los demás alcanza con el título del grupo.

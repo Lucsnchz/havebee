@@ -91,13 +91,7 @@ extension AppStore {
 
     /// Los agentes abiertos, primero los más recientes.
     var replyCandidates: [ReplyCandidate] {
-        projects.flatMap { project in
-            project.branches.flatMap { branch in
-                branch.activeSessions.map { HomeSessionGroups.Item(project: project, branch: branch, session: $0) }
-            }
-        }
-        .sorted { $0.session.recency > $1.session.recency }
-        .compactMap { item in
+        HomeSessionGroups.items(projects).compactMap { item in
             let gate = replyGate(item.id)
             return gate == .closed ? nil : ReplyCandidate(item: item, gate: gate, failed: runtimes[item.id]?.status == .failed)
         }

@@ -96,12 +96,13 @@ struct DetailView: View {
 /// Sin nada elegido: el Inicio si ya hay proyectos, la bienvenida si no.
 struct EmptyDetailView: View {
     @Environment(AppStore.self) private var store
+    var monitor: UsageMonitor = .shared
 
     var body: some View {
         if store.repoProjects.isEmpty {
             WelcomeView()
         } else {
-            HomeView()
+            HomeView(monitor: monitor)
         }
     }
 }

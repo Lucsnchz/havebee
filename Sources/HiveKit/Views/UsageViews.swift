@@ -88,6 +88,12 @@ final class UsageMonitor {
         store?.warnAboutUsage([latestClaude, latestCodex].compactMap { $0 })
     }
 
+    /// Lo que se dice de una sesión abierta. De una cerrada no se dice nada: lo último que informó puede ser de hace días.
+    func text(for session: Session, runtime: SessionRuntime?) -> SessionUsageText? {
+        guard runtime?.isRunning == true, let usage = sessions[session.id], usage.agent == session.kind else { return nil }
+        return SessionUsageText(usage)
+    }
+
     static func latest(_ kind: SessionKind, in snapshots: [UUID: UsageSnapshot]) -> UsageSnapshot? {
         snapshots.values.filter { $0.agent == kind && !$0.limits.isEmpty }.max { $0.updatedAt < $1.updatedAt }
     }
@@ -179,6 +185,31 @@ struct UsageBadge: View {
     }
 }
 
+/// «Sonnet 5.6 medio · contexto 62 % · +120 −30». El contexto se destaca desde 80 %, como en la barra de la sesión.
+/// Si no entra se va el esfuerzo, que queda en la ayuda.
+struct SessionUsageLine: View {
+    let usage: SessionUsageText
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(line(short: false)).lineLimit(1).fixedSize()
+            Text(line(short: true)).lineLimit(1)
+        }
+        .font(HiveFont.meta.monospacedDigit())
+        .foregroundStyle(Theme.secondaryText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(usage.spoken)
+    }
+
+    private func line(short: Bool) -> AttributedString {
+        let parts = usage.parts(short: short)
+        var context = parts.context.map { AttributedString($0) }
+        if let color = usage.contextPercent.flatMap(UsageMonitor.highlight) { context?.foregroundColor = color }
+        let all = [parts.agent.map { AttributedString($0) }, context, parts.lines.map { AttributedString($0) }].compactMap(\.self)
+        return all.dropFirst().reduce(all.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }
+    }
+}
+
 /// Barritas con los límites de las cuentas («Claude 5h 23% · sem 87%») y, abajo, cuándo se reinicia el
 /// más usado («El límite semanal se reinicia el jueves 14:00»).
 /// Un clic abre las IAs instaladas y el detalle de uso. Sin porcentajes queda el acceso «IAs».
@@ -233,16 +264,61 @@ struct UsageSummary: View {
     }
 }
 
-/// Todas las IAs de Hive, aunque alguna no esté instalada o todavía no informe sus límites.
+/// Todas las IAs de Hive, aunque alguna no esté instalada o todavía no informe sus límites, y al lado las
+/// sesiones abiertas: debajo, el panel no entraría en la pantalla de una notebook.
 struct AgentUsagePopover: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     var monitor: UsageMonitor = .shared
     var now: () -> Date = Date.init
 
     var body: some View {
+        let open = Self.openSessions(store, monitor: monitor)
+        HStack(alignment: .top, spacing: 0) {
+            accounts
+                .padding(16)
+                .frame(width: 370)
+            if !open.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Sesiones abiertas")
+                            .font(HiveFont.heading)
+                        Text("Primero las que tienen el contexto más lleno")
+                            .font(HiveFont.meta)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .padding(.horizontal, 8)
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            ForEach(open) { session in
+                                OpenSessionUsageRow(session: session) {
+                                    dismiss()
+                                    HiveNavigator.reveal(store, session: session.id)
+                                }
+                            }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 460)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 16)
+                .frame(width: 330)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .task {
+            AgentAvailability.shared(for: store).refreshIfStale()
+            monitor.attach(store)
+            monitor.refresh()
+        }
+    }
+
+    private var accounts: some View {
         let availability = AgentAvailability.shared(for: store)
         let date = now()
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("IAs y uso")
@@ -268,13 +344,68 @@ struct AgentUsagePopover: View {
                               snapshot: UsageMonitor.latest(kind, in: monitor.sessions), now: date)
             }
         }
-        .padding(16)
-        .frame(width: 370)
-        .task {
-            availability.refreshIfStale()
-            monitor.attach(store)
-            monitor.refresh()
+    }
+
+    struct OpenSession: Identifiable {
+        let item: HomeSessionGroups.Item
+        let usage: SessionUsageText?
+        var id: UUID { item.id }
+    }
+
+    /// Los agentes que están corriendo: primero los que tienen el contexto más lleno, después los más recientes.
+    static func openSessions(_ store: AppStore, monitor: UsageMonitor) -> [OpenSession] {
+        HomeSessionGroups.items(store.projects)
+            .filter { $0.session.kind.isAgent && store.runtimes[$0.id]?.isRunning == true }
+            .map { OpenSession(item: $0, usage: monitor.text(for: $0.session, runtime: store.runtimes[$0.id])) }
+            .sorted { a, b in
+                let (first, second) = (a.usage?.contextPercent ?? -1, b.usage?.contextPercent ?? -1)
+                return first == second ? a.item.session.recency > b.item.session.recency : first > second
+            }
+    }
+}
+
+private struct OpenSessionUsageRow: View {
+    let session: AgentUsagePopover.OpenSession
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let item = session.item
+        let place = item.project.isScratch ? item.project.name : "\(item.project.name) › \(item.branch.name)"
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 8) {
+                AgentLogo(kind: item.session.kind, size: 14)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.session.name)
+                        .font(HiveFont.body)
+                    Text(place)
+                        .font(HiveFont.meta)
+                        .foregroundStyle(Theme.secondaryText)
+                        .truncationMode(.middle)
+                    if let usage = session.usage {
+                        SessionUsageLine(usage: usage)
+                    } else {
+                        Text(missing).font(HiveFont.meta).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(Color.primary.opacity(hovering ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Abrir «\(item.session.name)»\(session.usage.map { "\n" + $0.spoken } ?? "")")
+        .accessibilityLabel("\(item.session.name), \(item.session.kind.label), \(place). \(session.usage?.spoken ?? missing)")
+        .accessibilityHint("Abre la sesión")
+    }
+
+    private var missing: String {
+        [.claude, .codex].contains(session.item.session.kind) ? "Sin datos todavía" : "Havebee todavía no lee sus datos"
     }
 }
 
