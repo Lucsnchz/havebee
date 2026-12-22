@@ -169,6 +169,13 @@ final class TerminalHostView: NSView {
         if takesFocus { focusSoon(view) }
     }
 
+    /// Al cambiar entre la vista compacta y el árbol, este contenedor recibe la terminal antes de estar en la ventana, y el
+    /// de la vista anterior alcanza a llevársela de vuelta justo antes de irse: sin esto se iba con él.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, let current, current.superview !== self { show(current, takesFocus: takesFocus) }
+    }
+
     private func focusSoon(_ view: NSView) {
         // Se mira acá, mientras se procesa el evento que cambió de sesión.
         let clicked = Self.isRecentClick(NSApplication.shared.currentEvent)

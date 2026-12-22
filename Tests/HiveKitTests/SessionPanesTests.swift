@@ -141,6 +141,24 @@ struct SessionPanesTests {
         }
     }
 
+    @Test("Al pasar de la compacta al árbol y volver, cada terminal sigue en su panel y con su teclado, y cambia de tamaño una sola vez",
+          arguments: [false, true], [false, true])
+    func switchingLayout(both: Bool, second: Bool) async throws {
+        let p = try await PanesBench(), typing = second ? p.b : p.a
+        if both { p.store.viewBeside(p.b) }
+        p.store.select(.session(typing))
+        try await p.bench.pause(300)
+        let shown = both ? [p.a, p.b] : [typing]
+        for layout in [HiveLayout.tree, .compact, .tree, .compact] {
+            let resizes = try await p.resizes {
+                p.bench.defaults.set(layout.rawValue, forKey: "layout")
+                try await p.bench.pause(400)
+            }
+            #expect(p.onScreen == shown && resizes == [p.a, p.b, p.c].map { shown.contains($0) ? 1 : 0 }, "\(layout): \(resizes)")
+            #expect(await p.types(typing), "\(layout)")
+        }
+    }
+
     @Test("Con «Historial» o «Cambios» se achican los dos; si no entran queda el del teclado, y el otro vuelve solo")
     func sidePanels() async throws {
         let p = try await PanesBench()
