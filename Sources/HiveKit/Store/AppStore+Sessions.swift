@@ -514,6 +514,7 @@ extension AppStore {
     private var hasOpenSheet: Bool {
         newBranchTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
             || handoffSheet != nil || rename != nil || pendingCheckout != nil || pendingRemoval != nil || alert != nil || showSwitcher
+            || homeReplies.showsMany
     }
 
     // MARK: - Archivar

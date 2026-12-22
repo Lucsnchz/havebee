@@ -173,11 +173,15 @@ struct HomeView: View {
                                  expanded: placement.group.items.firstIndex { $0.id == expanded })
             }
         }
+        let groups = rows.flatMap(\.placements).map(\.group)
+        // «Responder a varias» va una sola vez, en «Tu turno» o, si no hay, en «Se cortaron».
+        let several = groups.flatMap(\.items).filter { store.replyGate($0.id) == .open }.count > 1
+        let host = several ? (groups.first { $0.glyph == .pending } ?? groups.first { $0.glyph == .failed })?.id : nil
         let cells = rows.flatMap(\.placements).flatMap { [Cell.title($0.group)] + $0.group.items.map(Cell.card) }
         return HomeLayout(columns: columns, rows: blocks) {
             ForEach(cells) { cell in
                 switch cell {
-                case .title(let group): HomeGroupTitle(group: group)
+                case .title(let group): HomeGroupTitle(group: group, offersReplyToMany: group.id == host)
                 case .card(let item): HomeSessionCard(project: item.project, branch: item.branch, session: item.session)
                 }
             }
@@ -213,6 +217,7 @@ struct HomeView: View {
 private struct HomeGroupTitle: View {
     @Environment(AppStore.self) private var store
     let group: HomeSessionGroups.Group
+    var offersReplyToMany = false
 
     var body: some View {
         HStack(spacing: 7) {
@@ -235,6 +240,12 @@ private struct HomeGroupTitle: View {
                 .padding(.vertical, 1)
                 .background(.quaternary, in: Capsule())
             if group.isInterrupted { resumeControls }
+            if offersReplyToMany {
+                Button("Responder a varias") { store.homeReplies.showsMany = true }
+                    .controlSize(.small)
+                    .padding(.leading, 5)
+                    .help("Mandar la misma respuesta a varias sesiones; antes ves a cuáles va")
+            }
         }
         // El lugar lo da `HomeLayout`: el mismo alto con cualquier ícono, para que las tarjetas empiecen parejas.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

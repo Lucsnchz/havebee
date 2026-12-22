@@ -15,6 +15,18 @@ final class HomeReplies {
     /// El alto de la respuesta desplegada, una vez que se leyó: recién ahí se sabe si la tarjeta entra en la ventana.
     var answerHeight: CGFloat = 0
     private var drafts: [UUID: String] = [:]
+    /// La hoja «Responder a varias», y lo que escribiste ahí: cerrarla no lo borra.
+    var showsMany = false
+    var manyText = ""
+    /// Las guardadas, que quedan en los ajustes de la app.
+    var saved: SavedReplies { didSet { if saved != oldValue { defaults.set(saved.items, forKey: Self.savedKey) } } }
+    static let savedKey = "savedReplies"
+    @ObservationIgnored private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        saved = SavedReplies(saved: defaults.stringArray(forKey: Self.savedKey))
+    }
 
     func open(_ id: UUID, status: SessionStatus?) {
         guard openId != id else { return }
@@ -66,5 +78,39 @@ extension AppStore {
     func openHomeReply(_ id: UUID) {
         homeReplies.open(id, status: runtimes[id]?.status)
         if let rt = runtimes[id], rt.status != .attention { markSeen(rt) }
+    }
+
+    /// Un agente abierto, con si puede recibir una respuesta ahora.
+    struct ReplyCandidate: Identifiable {
+        let item: HomeSessionGroups.Item
+        let gate: ReplyGate
+        /// Se cortó por un error: contestarle lo mismo que a las demás casi nunca es lo que querés.
+        let failed: Bool
+        var id: UUID { item.id }
+    }
+
+    /// Los agentes abiertos, primero los más recientes.
+    var replyCandidates: [ReplyCandidate] {
+        projects.flatMap { project in
+            project.branches.flatMap { branch in
+                branch.activeSessions.map { HomeSessionGroups.Item(project: project, branch: branch, session: $0) }
+            }
+        }
+        .sorted { $0.session.recency > $1.session.recency }
+        .compactMap { item in
+            let gate = replyGate(item.id)
+            return gate == .closed ? nil : ReplyCandidate(item: item, gate: gate, failed: runtimes[item.id]?.status == .failed)
+        }
+    }
+
+    /// Manda lo escrito en «Responder a varias» a `ids` y cierra la hoja. Si ninguna lo pudo recibir, queda abierta.
+    func sendToMany(_ ids: [UUID]) {
+        let sent = Set(reply(homeReplies.manyText, to: ids))
+        guard !sent.isEmpty else { return }
+        homeReplies.showsMany = false
+        homeReplies.manyText = ""
+        let missed = ids.filter { !sent.contains($0) }.compactMap { sessionContext($0)?.session.name }
+        showNotice((sent.count == 1 ? "Tu respuesta fue a una sesión." : "Tu respuesta fue a \(sent.count) sesiones.")
+            + (missed.isEmpty ? "" : " No la recibió " + NameList.text(missed) + "."))
     }
 }

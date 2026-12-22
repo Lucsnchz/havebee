@@ -24,22 +24,20 @@ struct HomeReplyView: View {
             if writes {
                 ReplyField(text: $replies.text, placeholder: "Responder…", label: "Responder a \(session.name)",
                            onSend: store.sendHomeReply, onCancel: replies.close)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .replyBox()
             }
             if let reason = gate.reason { hold(reason + (replies.hasDraft(session.id) ? ". Lo que escribiste queda acá." : ".")) }
-            HStack(spacing: 8) {
-                Button("Abrir la sesión") { SessionCard.open(session.id, in: store) }
-                    .help("Ir a la terminal de esta sesión")
-                Spacer(minLength: 8)
-                Button("Cerrar") { replies.close() }
-                    .help(writes ? "Volver a plegar la tarjeta (Esc). Lo que escribiste no se pierde." : "Volver a plegar la tarjeta")
-                if writes {
-                    Button("Enviar") { store.sendHomeReply() }
-                        .buttonStyle(.hiveProminent)
-                        .disabled(gate != .open || !HomeReplies.isMeaningful(replies.text))
-                        .help("Mandar la respuesta (Enter)")
+            // En una sola columna de una ventana chica, en dos renglones: los nombres van enteros.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    leadingButtons(writes: writes)
+                    Spacer(minLength: 8)
+                    trailingButtons(writes: writes, gate: gate)
+                }
+                VStack(alignment: .trailing, spacing: 8) {
+                    HStack(spacing: 8) { leadingButtons(writes: writes) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) { trailingButtons(writes: writes, gate: gate) }
                 }
             }
             .controlSize(.small)
@@ -47,6 +45,27 @@ struct HomeReplyView: View {
         .task(id: store.historyVersions[session.id] ?? 0) { await load() }
         .onAppear { showsField = writes }
         .onChange(of: writes) { if writes { showsField = true } }
+    }
+
+    @ViewBuilder
+    private func leadingButtons(writes: Bool) -> some View {
+        @Bindable var replies = store.homeReplies
+        Button("Abrir la sesión") { SessionCard.open(session.id, in: store) }
+            .help("Ir a la terminal de esta sesión")
+        if writes { SavedRepliesButton(text: $replies.text) }
+    }
+
+    @ViewBuilder
+    private func trailingButtons(writes: Bool, gate: ReplyGate) -> some View {
+        let replies = store.homeReplies
+        Button("Cerrar") { replies.close() }
+            .help(writes ? "Volver a plegar la tarjeta (Esc). Lo que escribiste no se pierde." : "Volver a plegar la tarjeta")
+        if writes {
+            Button("Enviar") { store.sendHomeReply() }
+                .buttonStyle(.hiveProminent)
+                .disabled(gate != .open || !HomeReplies.isMeaningful(replies.text))
+                .help("Mandar la respuesta (Enter)")
+        }
     }
 
     @ViewBuilder

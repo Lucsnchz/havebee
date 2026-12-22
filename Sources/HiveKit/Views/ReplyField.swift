@@ -76,13 +76,22 @@ struct ReplyField: NSViewRepresentable {
     }
 }
 
+extension View {
+    /// El recuadro del campo.
+    func replyBox() -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
 final class ReplyTextView: NSTextView {
     var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
     var onSend: () -> Void = {}
     var onCancel: () -> Void = {}
     private var tookKeyboard = false
 
-    /// Aparece porque tocaste «Responder»: el teclado va ahí, una sola vez.
+    /// Aparece porque tocaste «Responder» o «Responder a varias»: el teclado va ahí, una sola vez.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, !tookKeyboard else { return }

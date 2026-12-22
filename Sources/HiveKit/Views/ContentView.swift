@@ -112,7 +112,9 @@ private struct StoreDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         @Bindable var store = store
+        @Bindable var replies = store.homeReplies
         content
+            .sheet(isPresented: $replies.showsMany) { ReplyToManySheet() }
             .sheet(item: $store.newBranchTarget) { target in
                 NewBranchSheet(projectId: target.id, initialBranch: target.initialBranch)
             }
