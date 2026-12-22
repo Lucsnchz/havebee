@@ -123,11 +123,13 @@ struct StoreMergedBranchesTests {
                                                defaults: defaults.defaults, settle: 0.8)
             #expect(images.count == 2)
         }
-        store.requestRemoval(.branch(try branch("fix/stock", store).id))
-        let removal = try #require(store.pendingRemoval)
-        let images = await Snapshot.render(WorktreeRemovalSheet(removal: removal).environment(store),
-                                           size: CGSize(width: 640, height: 560), name: "merged-03-cierre-squash", defaults: defaults.defaults, settle: 0.8)
-        #expect(images.count == 2)
+        for (name, snapshot) in [("fix/stock", "merged-03-cierre-squash"), ("feature/envios", "merged-04-cierre-publicada")] {
+            store.requestRemoval(.branch(try branch(name, store).id))
+            let removal = try #require(store.pendingRemoval)
+            let images = await Snapshot.render(WorktreeRemovalSheet(removal: removal).environment(store),
+                                               size: CGSize(width: 640, height: 560), name: snapshot, defaults: defaults.defaults, settle: 0.8)
+            #expect(images.count == 2)
+        }
     }
 
     @Test("Lo que dice cada marca")

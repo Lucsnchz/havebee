@@ -356,8 +356,9 @@ public struct GitCLI: GitClient {
     }
 
     public func pull(ffOnly: Bool, in dir: String) -> CommandResult {
-        // Puede correr post-merge: límite de hooks (y se puede cancelar desde la UI).
-        run(["pull", "--quiet"] + (ffOnly ? ["--ff-only"] : ["--no-rebase"]), in: dir, network: true)
+        // Puede correr post-merge: límite de hooks (y se puede cancelar desde la UI). `--prune`, como al traer
+        // cambios: así se sabe qué ramas ya no están en el remoto.
+        run(["pull", "--quiet", "--prune"] + (ffOnly ? ["--ff-only"] : ["--no-rebase"]), in: dir, network: true)
     }
 
     public func push(branch: String, setUpstream: Bool, in dir: String) -> CommandResult {

@@ -311,6 +311,37 @@ struct MergedBranchesTests {
         #expect(squashed.mergeSummary.hasPrefix("No pude comprobar si está en main: sus 2 commits no figuran"))
         #expect(squashed.needsTypedName(deleteBranch: true))
     }
+
+    @Test("Con squash y la rama todavía en el remoto, la hoja de cierre no asegura que falte integrarla")
+    func squashedKeepingRemote() throws {
+        let r = MergeRepo()
+        r.branch("pagos", files: ["a.txt", "b.txt"])
+        r.branch("envios")
+        r.branch("local", push: false)
+        r.mergeRemotely("pagos", "--squash")
+        r.sh("git fetch -q --prune")
+        func summary(_ name: String, extraCommit: Bool = false) -> String {
+            let path = r.repo.dir.url.path + "/" + name
+            r.sh("git worktree add -q \(shellQuote(path)) \(name)")
+            if extraCommit { r.sh("git commit -q --allow-empty -m más", in: path) }
+            return WorktreeRemovalReview.inspect(branch: name, path: path, repo: r.repo.path, git: r.repo.git).mergeSummary
+        }
+        #expect(summary("pagos") == "2 commits no figuran en main. Puede que el MR los haya juntado en uno (squash) o que falte integrarlos: "
+            + "fijate antes de borrar la rama.")
+        // Lo que no publicaste no puede estar en ningún MR.
+        #expect(summary("envios", extraCommit: true) == "2 commits sin integrar en main. Si borrás la rama podés perder ese trabajo.")
+        #expect(summary("local") == "1 commit sin integrar en main. Si borrás la rama podés perder ese trabajo.")
+    }
+
+    @Test("Traer cambios con «Pull» también se entera de que la rama remota ya no existe", arguments: [true, false])
+    func pullPrunes(ffOnly: Bool) throws {
+        let r = MergeRepo()
+        r.branch("pagos")
+        r.mergeRemotely("pagos", "--squash", deletes: true)
+        #expect(r.repo.git.pull(ffOnly: ffOnly, in: r.repo.path).ok)
+        r.sh("git switch -q pagos")
+        #expect(try #require(r.repo.git.status(r.repo.path)).upstreamGone)
+    }
 }
 
 @Suite("El trabajo de una rama, según su registro")

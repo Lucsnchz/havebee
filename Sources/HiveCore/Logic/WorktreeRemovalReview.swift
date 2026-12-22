@@ -9,6 +9,8 @@ public struct WorktreeRemovalReview: Equatable, Sendable {
     public var unmergedCount: Int?
     /// Su rama remota ya no existe.
     public var remoteGone: Bool
+    /// Está en el remoto con todos sus commits: puede haber un MR que ya la integró.
+    public var published: Bool
     public var changes: [GitChange]
     public var operation: GitOperation?
     public var locked: Bool
@@ -32,6 +34,7 @@ public struct WorktreeRemovalReview: Equatable, Sendable {
         return Self(branch: branch, tip: git.revision("refs/heads/" + branch, in: repo), base: base?.ref,
                     baseTip: base.flatMap { git.revision($0.ref, in: repo) }, unmergedCount: base?.unmerged,
                     remoteGone: status?.upstreamGone == true,
+                    published: status.map { RemoteHost.isPublished(branch: branch, upstream: $0.upstream, gone: $0.upstreamGone, ahead: $0.ahead) } ?? false,
                     changes: status?.changes ?? [], operation: status?.operation, locked: entry?.isLocked == true,
                     valid: !samePath(path, repo) && (entry?.branch == branch || (entry == nil && isMissing))
                         && (isMissing || (status != nil && status?.branch == branch)),
@@ -45,6 +48,10 @@ public struct WorktreeRemovalReview: Equatable, Sendable {
             if unmergedCount > 0, remoteGone {
                 return "No pude comprobar si está en \(baseLabel): \(unmergedCount == 1 ? "su commit no figura" : "sus \(unmergedCount) commits no figuran"), "
                     + "pero la rama remota ya no existe. Pasa cuando el MR junta los commits en uno (squash). Fijate antes de borrar la rama."
+            }
+            if unmergedCount > 0, published {
+                return "\(unmergedCount == 1 ? "1 commit no figura" : "\(unmergedCount) commits no figuran") en \(baseLabel). "
+                    + "Puede que el MR los haya juntado en uno (squash) o que falte integrarlos: fijate antes de borrar la rama."
             }
             return unmergedCount == 0 ? "Todos los commits están integrados en \(baseLabel)."
                 : "\(unmergedCount) \(unmergedCount == 1 ? "commit sin integrar" : "commits sin integrar") en \(baseLabel). Si borrás la rama podés perder ese trabajo."
