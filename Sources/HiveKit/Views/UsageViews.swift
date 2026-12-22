@@ -116,7 +116,7 @@ final class UsageMonitor {
     }
 
     /// «84 %», con un espacio duro para que no se corte entre el número y el signo.
-    static func percentText(_ percent: Double) -> String { "\(Int(percent.rounded()))\u{A0}%" }
+    static func percentText(_ percent: Double) -> String { String(localized: "\(Int(percent.rounded()))\u{A0}%", comment: "84 % en español, 84% en inglés") }
 
     /// Color del número: gris hasta 80 %, después el de la barra.
     static func textStyle(_ percent: Double) -> AnyShapeStyle {

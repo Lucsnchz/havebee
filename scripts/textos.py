@@ -161,8 +161,8 @@ def main():
         subprocess.run(["xcrun", "xcstringstool", "sync", copy] + [part for file in files for part in ("--stringsdata", file)], check=True)
         catalog = json.load(open(copy))
         for key, entry in catalog["strings"].items():
-            # Sin palabras («·», «%lld»): no hay nada que traducir. Las comillas sí cambian con el idioma.
-            if not re.search("[A-Za-zÁ-ú«]", PLACE.sub("", key)):
+            # Sin palabras («·», «%lld»): no hay nada que traducir. Las comillas y el «84 %» sí cambian con el idioma.
+            if not re.search("[A-Za-zÁ-ú«%]", PLACE.sub("", key)):
                 entry["shouldTranslate"] = False
         if not check:
             json.dump(catalog, open(CATALOG, "w"), ensure_ascii=False, indent=2, sort_keys=True)

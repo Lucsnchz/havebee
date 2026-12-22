@@ -1215,6 +1215,17 @@
         }
       }
     },
+    "%lld %%": {
+      "comment": "84 % en español, 84% en inglés",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%%"
+          }
+        }
+      }
+    },
     "+%lld": {
       "shouldTranslate": false
     },
