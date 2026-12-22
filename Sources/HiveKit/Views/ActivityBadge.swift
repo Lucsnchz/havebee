@@ -80,7 +80,8 @@ struct ActivityBadge: View {
         return activity.working == 1 ? "una sesión trabajando" : "\(activity.working) sesiones trabajando"
     }
 
-    /// Lo que está pasando, en una línea: «1 necesita permiso · 2 trabajando».
+    /// Lo que está pasando, en una línea: «1 necesita permiso · 2 trabajando». Cuenta lo que no viste, así que sin nada
+    /// dice «Sin novedades»: en el Inicio puede quedar una en «Tu turno» que ya leíste y no contestaste.
     static func statusLine(_ activity: Activity, isActive: Bool = true) -> String {
         func part(_ count: Int, _ one: String, _ many: String) -> String? {
             count > 0 ? "\(count) \(count == 1 ? one : many)" : nil
@@ -89,7 +90,7 @@ struct ActivityBadge: View {
                      part(activity.failed, "se cortó", "se cortaron"),
                      part(activity.pending, "te espera", "te esperan"),
                      part(activity.working, "trabajando", "trabajando")].compactMap { $0 }
-        return parts.isEmpty ? (isActive ? "Nada te espera" : "Sin actividad hoy") : parts.joined(separator: " · ")
+        return parts.isEmpty ? (isActive ? "Sin novedades" : "Sin actividad hoy") : parts.joined(separator: " · ")
     }
 
     var body: some View {

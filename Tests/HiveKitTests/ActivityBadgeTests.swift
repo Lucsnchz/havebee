@@ -85,7 +85,7 @@ struct ActivityBadgeTests {
         #expect(ActivityBadge.statusLine(Activity(working: 1, pending: 2, attention: 2, failed: 1))
             == "2 necesitan permiso · 1 se cortó · 2 te esperan · 1 trabajando")
         #expect(ActivityBadge.statusLine(Activity(pending: 1, failed: 3)) == "3 se cortaron · 1 te espera")
-        #expect(ActivityBadge.statusLine(Activity()) == "Nada te espera")
+        #expect(ActivityBadge.statusLine(Activity()) == "Sin novedades")
         #expect(ActivityBadge.statusLine(Activity(), isActive: false) == "Sin actividad hoy")
     }
 }
