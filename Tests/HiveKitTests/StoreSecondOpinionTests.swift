@@ -103,9 +103,22 @@ struct StoreSecondOpinionTests {
         s.store.cancelCheckout(try #require(s.store.pendingCheckout))
         #expect(s.store.pendingCheckout == nil)
         #expect(s.store.undoAction?.message == "Guardé tu pedido: vuelve cuando pidas otra vez la segunda opinión")
+        #expect(s.store.restartSummary().unsent == ["el pedido para la rama main"])
         s.store.openNewSession(branchId: main.id, kind: .codex)
         #expect(s.store.newSessionTarget?.start == SessionStart())
         s.store.openSecondOpinion(on: id, from: .codex)
         #expect(s.store.newSessionTarget?.start == start)
+        // El que viene escrito no es tuyo: no hay nada que perder.
+        start.prompt = AgentHandoff.secondOpinionPrompt
+        s.store.requestNewSession(branchId: main.id, kind: .codex, start: start)
+        s.store.cancelCheckout(try #require(s.store.pendingCheckout))
+        #expect(s.store.restartSummary().unsent.isEmpty)
+        // Y a la de una charla archivada no se puede volver.
+        start.prompt = "Mirá solo los tests"
+        s.store.requestNewSession(branchId: main.id, kind: .codex, start: start)
+        s.store.cancelCheckout(try #require(s.store.pendingCheckout))
+        #expect(!s.store.restartSummary().unsent.isEmpty)
+        s.store.archive(id)
+        #expect(s.store.restartSummary().unsent.isEmpty)
     }
 }

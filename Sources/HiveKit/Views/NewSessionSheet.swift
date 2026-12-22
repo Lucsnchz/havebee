@@ -58,8 +58,11 @@ struct NewSessionSheet: View {
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer(minLength: 8)
-                Button("Cancelar", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancelar", role: .cancel) {
+                    store.cancelSession(from: target, start: start)
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 Button(isSecondOpinion ? "Pedir opinión" : "Crear sesión") { submit() }
                     .buttonStyle(.hiveProminent)
                     // Enter baja de renglón en el pedido: un pedido a medio escribir no se manda solo.

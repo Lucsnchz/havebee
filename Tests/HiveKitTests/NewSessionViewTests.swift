@@ -185,6 +185,25 @@ struct NewSessionViewTests {
         #expect(store.scratchProject?.allSessions.isEmpty == true)
     }
 
+    @Test("Esc en la hoja guarda el pedido que esperaba un checkout; si le borraste el texto, lo olvida")
+    func escapeWithHeldPrompt() async throws {
+        let store = world.makeStore()
+        let branch = try #require(store.scratchProject?.branches.first)
+        let target = NewSessionTarget(branchId: branch.id, kind: .claude, start: SessionStart(prompt: "No"))
+        store.heldSessions = [target]
+        for (erase, unsent) in [(false, 1), (true, 0)] {
+            let sheet = SheetWindow(NewSessionSheet(target: target).environment(store), defaults: SnapshotDefaults().defaults)
+            #expect(await waitUntil { sheet.editor?.string == "No" })
+            let editor = try #require(sheet.editor)
+            if erase { editor.insertText("", replacementRange: NSRange(location: 0, length: 2)) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            #expect(sheet.window.performKeyEquivalent(with: try sheet.key("\u{1b}", code: 0x35)))
+            #expect(store.restartSummary().unsent.count == unsent)
+            sheet.close()
+        }
+        #expect(store.scratchProject?.allSessions.isEmpty == true)
+    }
+
     @Test("En «Nueva rama», Enter en el pedido tampoco crea la rama")
     func newBranchReturn() async throws {
         let store = world.makeStore()

@@ -237,6 +237,42 @@ struct StoreSessionStartTests {
         #expect(store.newSessionTarget?.start == start)
     }
 
+    @Test("Un pedido que espera un checkout cuenta como texto sin mandar, hasta que lo usás, lo borrás o quitás la rama")
+    func heldPromptIsUnsent() async throws {
+        let world = TestWorld(), repo = GitRepo()
+        let store = world.makeStore()
+        await store.addProject(at: repo.path)
+        let project = try #require(store.repoProjects.first)
+        for name in ["fix", "envios"] {
+            #expect(await store.createBranch(NewBranchRequest(projectId: project.id, name: name, isNew: true, mode: .main, firstSession: .claude,
+                                                              firstStart: SessionStart(prompt: "Un pedido largo"))) == nil)
+            store.cancelCheckout(try #require(store.pendingCheckout))
+        }
+        func branch(_ name: String) throws -> UUID { try #require(store.project(project.id)?.branches.first { $0.name == name }?.id) }
+        // Sin pedido no hay nada que perder.
+        store.requestNewSession(branchId: try branch("fix"), kind: .claude, start: SessionStart(model: "opus"))
+        store.cancelCheckout(try #require(store.pendingCheckout))
+        #expect(store.restartSummary() == RestartSummary(unsent: ["el pedido para la rama envios"]))
+        #expect(store.isBusyForRestart)
+        #expect(HiveAppDelegate.terminateReply(store: store, restart: .whenCalm) { _ in true } == .terminateCancel)
+
+        // Cancelar la hoja no lo pierde. Si le borraste el texto, ya no lo querés.
+        store.openNewSession(branchId: try branch("envios"), kind: .claude)
+        let target = try #require(store.newSessionTarget)
+        store.newSessionTarget = nil
+        store.cancelSession(from: target, start: target.start)
+        #expect(store.restartSummary().unsent == ["el pedido para la rama envios"])
+        store.cancelSession(from: target, start: SessionStart(prompt: "  \n"))
+        #expect(store.restartSummary() == RestartSummary() && !store.isBusyForRestart)
+
+        store.requestNewSession(branchId: try branch("envios"), kind: .claude, start: SessionStart(prompt: "Otro"))
+        store.cancelCheckout(try #require(store.pendingCheckout))
+        #expect(store.isBusyForRestart)
+        // A una rama que ya no está en la barra no se puede volver.
+        #expect(await store.performRemove(.branch(try branch("envios"))))
+        #expect(store.restartSummary() == RestartSummary() && !store.isBusyForRestart)
+    }
+
     @Test("Si git no puede hacer el checkout, el aviso dice dónde quedó el pedido")
     func failedCheckout() async throws {
         let world = TestWorld(), repo = GitRepo()

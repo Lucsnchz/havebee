@@ -33,6 +33,11 @@ extension AppStore {
         requestNewSession(branchId: target.branchId, kind: kind, start: start)
     }
 
+    /// Cancelaste la hoja. Un pedido guardado sigue ahí, salvo que le hayas borrado el texto: ya no lo querés.
+    func cancelSession(from target: NewSessionTarget, start: SessionStart) {
+        if start.cleaned?.prompt == nil { heldSessions.removeAll { $0.id == target.id } }
+    }
+
     /// Abre la hoja, con el pedido ya escrito, para que `kind` opine sobre la sesión `id` en otra aparte y en
     /// solo lectura. La original no se corta ni cambia.
     public func openSecondOpinion(on id: UUID, from kind: SessionKind) {
@@ -560,10 +565,23 @@ extension AppStore {
             }
         }
         if homeReplies.hasManyText { summary.unsent.append("Responder a varias") }
+        summary.unsent += unsentPrompts
         summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { "el diff de " + ($0 as NSString).lastPathComponent }
         summary.lost += commandRuns.filter(\.running).map(\.name)
         summary.operations = runningOperations()
         return summary
+    }
+
+    /// Los pedidos que esperan un checkout que no se hizo. No cuentan el de una segunda opinión sin cambiar, que ya
+    /// viene escrito, ni uno al que no se puede volver: se quitó la rama, o la charla sobre la que se pedía opinar.
+    private var unsentPrompts: [String] {
+        heldSessions.compactMap { held in
+            guard held.start.prompt != nil, let branch = branchContext(held.branchId)?.branch else { return nil }
+            if let other = held.start.secondOpinionOf {
+                guard held.start.prompt != AgentHandoff.secondOpinionPrompt, sessionContext(other)?.session.isArchived == false else { return nil }
+            }
+            return "el pedido para la rama \(branch.name)"
+        }
     }
 
     /// Lo que está haciendo Havebee por su cuenta: git (un push, un checkout, un worktree que se crea o se
