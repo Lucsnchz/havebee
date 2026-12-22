@@ -67,6 +67,10 @@ struct AppLifecycleTests {
         #expect(f.store.restartSummary().isEmpty && !f.store.isBusyForRestart)
         f.store.userInput(f.id, [13])
         #expect(f.store.restartSummary() == RestartSummary(resuming: [name]))
+        // En pausa por el límite, Claude está esperando: reiniciar solo lo cortaría.
+        f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "StopFailure", payload: ["error": "rate_limit"])])
+        #expect(f.store.restartSummary() == RestartSummary(resuming: [name]) && f.store.isBusyForRestart)
+        f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "UserPromptSubmit", payload: [:])])
         #expect(f.store.isBusyForRestart)
         // Lo que interrumpiste no se retoma solo.
         f.store.runtimes[f.id]?.manuallyInterrupted = true

@@ -462,8 +462,9 @@ extension AppStore {
                 if let job = rt.terminal?.foregroundJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention {
                 summary.cut.append(session.name)
-            } else if rt.status == .working || rt.backgroundCommands > 0 {
-                // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman.
+            } else if rt.status == .working || rt.status == .paused || rt.backgroundCommands > 0 {
+                // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman. En
+                // pausa por el límite, el pedido quedó pendiente y reiniciar perdería la espera de Claude.
                 if rt.kind == .gemini || rt.manuallyInterrupted {
                     summary.cut.append(session.name)
                 } else {
