@@ -137,5 +137,8 @@ struct StoreMergedBranchesTests {
         #expect(MergedMark(.merged, main: "develop").text == "Ya está en develop")
         #expect(MergedMark(.mergedLocally, main: "main").text == "Ya está en tu main, sin publicar")
         #expect(MergedMark(.unverified, main: "main").text == "No pude comprobar si está en main")
+        // El menú se llama como la hoja que abre; sin worktree no hay hoja: solo la saca de Havebee.
+        #expect(BranchMenu.removalTitle(Branch(name: "pagos", mode: .worktree)) == "Terminar rama…" && WorktreeRemovalSheet.title == "Terminar rama")
+        #expect(BranchMenu.removalTitle(Branch(name: "main", mode: .main)) == "Quitar rama…")
     }
 }

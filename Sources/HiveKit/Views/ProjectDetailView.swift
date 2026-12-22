@@ -261,7 +261,7 @@ struct BranchCard: View {
                         .help(mark.help)
                         .accessibilityHidden(true)
                     if branch.mode == .worktree {
-                        Button("Terminar rama…") { store.requestRemoval(.branch(branch.id)) }
+                        Button(BranchMenu.removalTitle(branch)) { store.requestRemoval(.branch(branch.id)) }
                             .controlSize(.small)
                             .fixedSize()
                             .help("Cerrar el worktree y, si querés, borrar la rama local. Primero te muestra qué se pierde.")

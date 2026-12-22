@@ -5,6 +5,8 @@ struct WorktreeRemovalSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let removal: PendingRemoval
+    /// Cómo se llama esto en todos lados: el título, el botón de la tarjeta y el menú.
+    static let title = "Terminar rama"
     @State private var review: WorktreeRemovalReview?
     @State private var deleteBranch = false
     @State private var confirmation = ""
@@ -22,7 +24,7 @@ struct WorktreeRemovalSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Cerrar worktree", systemImage: "externaldrive.badge.minus")
+            Label(Self.title, systemImage: "externaldrive.badge.minus")
                 .font(.title2.weight(.semibold))
             if let id = branchId, let ctx = store.branchContext(id) {
                 Text(ctx.branch.name).font(.headline).textSelection(.enabled)

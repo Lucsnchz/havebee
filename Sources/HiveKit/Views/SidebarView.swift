@@ -488,7 +488,12 @@ struct BranchMenu: View {
         Divider()
         OpenInItems(path: project.directory(for: branch))
         Divider()
-        Button("Quitar rama…") { store.requestRemoval(.branch(branch.id)) }
+        Button(Self.removalTitle(branch)) { store.requestRemoval(.branch(branch.id)) }
+    }
+
+    /// Con un worktree abre la hoja, que además puede borrar la carpeta y la rama; sin él, solo la saca de Havebee.
+    static func removalTitle(_ branch: Branch) -> String {
+        branch.mode == .worktree ? WorktreeRemovalSheet.title + "…" : "Quitar rama…"
     }
 }
 
