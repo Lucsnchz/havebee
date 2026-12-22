@@ -62,9 +62,13 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
 
     /// El de esta cuenta, o uno vacío si no hay, no se puede leer o es de otra cuenta.
     public static func load(_ file: URL, accountId: UUID) -> ProjectSyncState {
-        guard let data = try? Data(contentsOf: file), let state = try? JSONDecoder().decode(ProjectSyncState.self, from: data),
-              state.accountId == accountId else { return ProjectSyncState(accountId: accountId) }
+        guard let state = load(file), state.accountId == accountId else { return ProjectSyncState(accountId: accountId) }
         return state
+    }
+
+    /// El que esté guardado, sea de la cuenta que sea.
+    public static func load(_ file: URL) -> ProjectSyncState? {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(ProjectSyncState.self, from: $0) }
     }
 
     public func save(_ file: URL) throws {

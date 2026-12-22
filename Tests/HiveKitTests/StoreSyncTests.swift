@@ -746,7 +746,7 @@ struct StoreFollowTests {
         #expect(c.officeStore.sessionContext(id)?.session.recoveredDraft == draft)
     }
 
-    @Test("Una computadora que se actualiza después de que llegó una segunda opinión también la abre en solo lectura")
+    @Test("Una computadora que se actualiza después de que llegó una segunda opinión la abre en solo lectura desde la primera vez")
     func secondOpinionAfterUpdate() async throws {
         let c = try await TwoComputers()
         let w = try await c.working()
@@ -754,10 +754,29 @@ struct StoreFollowTests {
         let start = SessionStart(permissions: .readOnly, secondOpinionOf: UUID())
         c.officeStore.projects.updateSession(id) { $0.start = start }
         await c.sync()
-        // La versión anterior guardó el campo en su documento, pero no lo aplicó.
-        c.houseStore.projects.updateSession(id) { $0.start = nil }
+        c.houseStore.followHere(id)
+        await c.sync()
         await c.houseStore.syncNow()
-        #expect(c.houseStore.sessionContext(id)?.session.start == start)
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == nil)
+        // La versión anterior guardó el campo en su documento, pero no lo aplicó. En un worktree no se espera a git
+        // para abrirla.
+        c.houseStore.projects.updateSession(id) { $0.start = nil }
+        c.houseStore.projects.updateBranch(w.project.branches[0].id) {
+            $0.mode = .worktree
+            $0.worktreePath = c.houseRepo
+        }
+        c.houseStore.saveNow()
+
+        // Actualizada, la abrís antes de que mire la cuenta.
+        let updated = c.house.makeStore()
+        #expect(updated.accountSync == nil && updated.sessionContext(id)?.session.start == start)
+        updated.activate(id)
+        let args = try #require(c.house.processes.launches.last).args
+        #expect(args.contains("plan") && args.contains { $0.contains("-read-only") })
+        // Y queda guardado.
+        updated.saveNow()
+        try FileManager.default.removeItem(at: c.house.paths.syncDir)
+        #expect(c.house.makeStore().sessionContext(id)?.session.start == start)
     }
 
     @Test("Una sesión que nadie pidió no se instala aunque la cuenta diga que es de acá; si la pedís, sí")

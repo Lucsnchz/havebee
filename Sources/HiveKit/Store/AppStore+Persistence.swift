@@ -39,6 +39,7 @@ extension AppStore {
             projects[i] = project
         }
         projects.ensureScratch(home: environment.home.path)
+        readSecondOpinions()
         mainHeads = mainHeads.filter { id, _ in projects.contains { $0.id == id && !$0.isScratch } }
         for p in projects {
             for s in p.allSessions { runtimes[s.id] = SessionRuntime(sessionId: s.id, kind: s.kind) }

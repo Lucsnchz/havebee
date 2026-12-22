@@ -181,7 +181,7 @@ Los objetos `project` y `settings` llevan un documento JSON, siempre entero (se 
 - **Segunda opinión** (`session/<id>/opinionOf`): el UUID, en minúsculas, de la sesión sobre la que opina. Está solo en las que lo son, y nunca se borra. Quiere decir que el agente va en solo lectura en cualquier computadora:
   - si está, aunque no se entienda (o sea `null`), la sesión va en solo lectura;
   - si falta, no se le saca la restricción a una sesión que acá ya la tiene;
-  - una versión que no lo conoce lo deja como está y abre la sesión con sus permisos de siempre. Al actualizarla, lo lee de lo que ya tenía guardado.
+  - una versión que no lo conoce lo deja como está y abre la sesión con sus permisos de siempre. Al actualizarla, lo lee de lo que ya tenía guardado apenas se abre, antes de lanzar ningún agente.
 - **Rutas.** `folder` y `worktree` van relativas a la carpeta personal (`~/Herd/tienda`) cuando están adentro de ella.
 - **Campos de una sola vez.** `folder`, `scratch`, `…/worktree`, `…/created`, `…/kind`, `…/mode` y `…/opinionOf` no se cambian una vez escritos, y `remotes` solo mientras esté vacío. Así dos computadoras con carpetas o remotos escritos distinto no se pisan.
 - **Dos proyectos del mismo repo.** Queda el de UUID menor (comparado en minúsculas). El otro queda con `removed` = `true` y `merged` = el que quedó. Las pestañas quedan en el orden del que queda, y las que se suman van al final.
