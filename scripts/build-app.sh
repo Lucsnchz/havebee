@@ -48,11 +48,7 @@ BUILD=${HAVEBEE_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 [ -n "${HAVEBEE_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HAVEBEE_VERSION" "$APP/Contents/Info.plist"
 [ -n "${HAVEBEE_BUNDLE_ID:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $HAVEBEE_BUNDLE_ID" "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# Los dos idiomas. El español está en el código: su carpeta va igual, para que macOS sepa que existe.
-mkdir -p "$APP/Contents/Resources/es.lproj" "$APP/Contents/Resources/en.lproj"
-for catalog in Localizable InfoPlist; do
-  xcrun xcstringstool compile "Resources/$catalog.xcstrings" --output-directory "$APP/Contents/Resources"
-done
+scripts/compilar-textos.sh "$APP/Contents/Resources"
 cp Resources/Credits.rtf "$APP/Contents/Resources/Credits.rtf"
 cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 cp -R LICENSES "$APP/Contents/Resources/LICENSES"
