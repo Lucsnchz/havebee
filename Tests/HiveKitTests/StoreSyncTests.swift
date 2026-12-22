@@ -201,6 +201,68 @@ struct StoreSyncTests {
         }
     }
 
+    /// Las pestañas de un proyecto, en el orden en que se ven.
+    private func tabs(_ store: AppStore, _ projectId: UUID) -> [UUID] {
+        store.project(projectId).map { ProjectTabs.make($0).tabs.map(\.id) } ?? []
+    }
+
+    /// «tienda» en las dos, con tres sesiones de la oficina.
+    private func threeTabs(_ c: TwoComputers) async throws -> (projectId: UUID, tabs: [UUID]) {
+        let (project, _) = try await c.officeProject()
+        for _ in 1...2 { c.officeStore.requestNewSession(branchId: try #require(project.branches.first).id, kind: .shell) }
+        await c.sync()
+        await c.houseStore.cloneAwayProject(project.id)
+        await c.sync()
+        return (project.id, tabs(c.officeStore, project.id))
+    }
+
+    @Test("Ordenar las pestañas en una las ordena en la otra, sin pelearse; volver al orden por rama también")
+    func tabOrder() async throws {
+        let c = try await TwoComputers()
+        let (id, t) = try await threeTabs(c)
+        #expect(t.count == 3 && tabs(c.houseStore, id) == t)
+
+        c.officeStore.moveTab(t[2], to: 0)
+        await c.sync()
+        #expect(tabs(c.officeStore, id) == [t[2], t[0], t[1]] && tabs(c.houseStore, id) == [t[2], t[0], t[1]])
+        // Casa mueve otra y la oficina, a la vez, le cambia el nombre a una: quedan las dos cosas.
+        c.houseStore.moveTab(t[0], to: 2)
+        c.officeStore.projects.updateSession(t[1]) { $0.name = "Servidor" }
+        await c.sync()
+        for store in [c.officeStore, c.houseStore] {
+            #expect(tabs(store, id) == [t[2], t[1], t[0]] && store.sessionContext(t[1])?.session.name == "Servidor")
+        }
+        // Ordenar en las dos a la vez: gana una y las dos quedan iguales, y así siguen.
+        c.officeStore.moveTab(t[2], to: 1)
+        c.houseStore.moveTab(t[2], to: 2)
+        await c.sync()
+        await c.sync()
+        let agreed = tabs(c.officeStore, id)
+        #expect(tabs(c.houseStore, id) == agreed)
+        await c.sync()
+        #expect(tabs(c.officeStore, id) == agreed && tabs(c.houseStore, id) == agreed)
+
+        c.houseStore.resetTabOrder(id)
+        await c.sync()
+        #expect(try !ProjectTabs.hasManualOrder(#require(c.officeStore.project(id))) && tabs(c.officeStore, id) == tabs(c.houseStore, id))
+    }
+
+    @Test("Al actualizar una computadora que no conocía el orden, toma el de las otras en vez de borrarlo")
+    func tabOrderAfterUpdate() async throws {
+        let c = try await TwoComputers()
+        let (id, t) = try await threeTabs(c)
+        c.officeStore.moveTab(t[2], to: 0)
+        await c.sync()
+        // La versión anterior: guardó el campo en su documento, pero nunca lo aplicó ni dejó la marca.
+        c.houseStore.projects.updateProject(id) { project in
+            for index in project.branches[0].sessions.indices { project.branches[0].sessions[index].tabOrder = nil }
+        }
+        c.houseStore.accountSync?.state.tabsRead = nil
+        await c.houseStore.syncNow()
+        await c.officeStore.syncNow()
+        #expect(tabs(c.houseStore, id) == [t[2], t[0], t[1]] && tabs(c.officeStore, id) == [t[2], t[0], t[1]])
+    }
+
     @Test("Lo que se quita en una se quita en la otra, y no vuelve")
     func removals() async throws {
         let c = try await TwoComputers()

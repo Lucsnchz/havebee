@@ -172,6 +172,7 @@ extension AppStore {
         sync.localSessions = Set(projects.flatMap(\.allSessions).filter { $0.elsewhere == nil }.map(\.id))
         let saveProjects = saves(AppSettings.saveProjectsKey)
         do {
+            if sync.state.tabsRead != true { readTabOrders(sync) }
             if sync.state.reapply == true { reapplyDocuments(sync) }
             await loadRemotes(sync)
             for attempt in 1...3 {
@@ -358,6 +359,19 @@ extension AppStore {
         refreshAwayProjects()
     }
 
+    /// La primera pasada de una versión que conoce el orden de las pestañas: toma el que las otras
+    /// computadoras ya habían mandado. Si no, parecería que acá volviste al orden por rama y se borraría.
+    func readTabOrders(_ sync: AccountSync) {
+        for (ref, document) in sync.state.documents {
+            guard let id = UUID(uuidString: ref), let local = project(id), !ProjectTabs.hasManualOrder(local) else { continue }
+            let updated = ProjectSync.applyTabs(document.values, to: local)
+            guard updated != local else { continue }
+            projects.updateProject(id) { $0 = updated }
+            scheduleSave()
+        }
+        sync.state.tabsRead = true
+    }
+
     // MARK: - Bajar y aplicar
 
     func pullProjects(_ sync: AccountSync) async throws {
@@ -444,7 +458,7 @@ extension AppStore {
         let now = environment.now()
         let existed = sync.state.documents[localRef] != nil
         var mine = sync.state.documents[localRef] ?? SyncDocument()
-        mine.set(localValues(local, sync), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
+        mine.set(changes(of: local, for: mine, sync), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
         if ProjectSync.keeps(remote, over: local.id) {
             theirs.set(ProjectSync.fold(mine.values, into: theirs.values), clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
             sync.state.documents[remoteRef] = theirs
@@ -570,7 +584,7 @@ extension AppStore {
     func captureProject(_ project: Project, _ sync: AccountSync, now: Date) {
         let ref = Self.ref(project.id)
         var document = sync.state.documents[ref] ?? SyncDocument()
-        let values = localValues(project, sync)
+        let values = changes(of: project, for: document, sync)
         let live = ProjectSync.entities(in: values)
         let gone = (sync.state.known[ref] ?? []).subtracting(live)
         if document.set(values.merging(ProjectSync.removals(gone)) { $1 }, clock: &sync.clock, now: now, once: ProjectSync.isSetOnce)
@@ -980,6 +994,11 @@ extension AppStore {
 
     func localValues(_ project: Project, _ sync: AccountSync) -> [String: JSONValue] {
         ProjectSync.values(of: project, remotes: sync.remotes[project.path] ?? [], home: environment.home.path, device: sync.device)
+    }
+
+    /// Lo que hay que anotar en su documento: lo de acá, y las pestañas que volvieron al orden por rama.
+    func changes(of project: Project, for document: SyncDocument, _ sync: AccountSync) -> [String: JSONValue] {
+        localValues(project, sync).merging(ProjectSync.clearedTabs(of: project, in: document.values)) { $1 }
     }
 
     /// Lee de git los remotos de los proyectos que todavía no tienen.

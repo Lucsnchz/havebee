@@ -40,6 +40,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     /// Al salir de la cuenta se quitaron las sesiones de otras computadoras: al volver a entrar, los
     /// proyectos se vuelven a aplicar para que reaparezcan.
     public var reapply: Bool?
+    /// Ya se tomó de los documentos el orden de las pestañas. Una versión anterior guarda ese campo sin usarlo
+    /// (y no guarda esta marca): al actualizarla hay que leerlo antes de anotar lo de acá.
+    public var tabsRead: Bool?
 
     public init(accountId: UUID) {
         self.accountId = accountId

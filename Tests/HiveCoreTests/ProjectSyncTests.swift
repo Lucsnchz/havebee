@@ -170,6 +170,35 @@ struct ProjectSyncTests {
                            once: ProjectSync.isSetOnce))
     }
 
+    @Test("El orden de las pestañas viaja; una versión anterior no lo borra y volver al orden por rama sí")
+    func tabs() throws {
+        var project = sample()
+        let shell = project.branches[0].sessions[0].id, claude = project.branches[1].sessions[0].id
+        project.branches[0].sessions[0].archivedAt = nil
+        #expect(!values(project).keys.contains { $0.hasSuffix("/tab") }) // sin un orden a mano no se manda nada
+        project = ProjectTabs.moving(project, tab: claude, to: 0)
+        var clock = SyncClock(device: office)
+        var document = SyncDocument()
+        document.set(values(project), clock: &clock, now: t0)
+
+        var there = try #require(ProjectSync.apply(document.values, to: nil, id: project.id, path: "/Users/beto/Herd/tienda",
+                                                   home: "/Users/beto", device: house))
+        #expect(ProjectTabs.make(there).tabs.map(\.id) == [claude, shell])
+
+        // Una versión anterior no conoce el campo: escribe lo suyo y el orden sigue en la cuenta.
+        let old = values(there, home: "/Users/beto", device: house).filter { !$0.key.hasSuffix("/tab") }
+        document.set(old.merging(["name": "Tienda"]) { $1 }, clock: &clock, now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce)
+        #expect(ProjectSync.applyTabs(document.values, to: ProjectTabs.byBranch(there)) == there)
+
+        // Volver al orden por rama se escribe, y llega.
+        there = ProjectTabs.byBranch(there)
+        let cleared = ProjectSync.clearedTabs(of: there, in: document.values)
+        #expect(cleared.count == 2 && cleared.values.allSatisfy { $0 == .null })
+        document.set(cleared, clock: &clock, now: t0.addingTimeInterval(2))
+        let back = try #require(ProjectSync.apply(document.values, to: project, id: project.id, path: project.path, home: "/Users/ana", device: office))
+        #expect(!ProjectTabs.hasManualOrder(back) && ProjectSync.clearedTabs(of: back, in: document.values).isEmpty)
+    }
+
     @Test("Lo que se borra en una se borra en la otra, y lo que esta no conoce no se marca como borrado")
     func removes() throws {
         let original = sample()
@@ -301,6 +330,31 @@ struct ProjectFoldTests {
         #expect(pending.isEmpty)
         #expect(!document.set(ProjectSync.values(of: here, remotes: remotes, home: "/Users/beto", device: house), clock: &clock,
                               now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce))
+    }
+
+    @Test("Juntar: queda el orden de pestañas del que queda y las que se suman van al final, en el orden que tenían",
+          arguments: [true, false], [true, false])
+    func foldsTabs(targetSorted: Bool, sourceSorted: Bool) throws {
+        func project(_ names: String, sorted: Bool) -> Project {
+            let sessions = names.map { Session(name: String($0), kind: .claude, createdAt: t0) }
+            var project = Project(name: "tienda", path: "/Users/ana/Herd/tienda", branches: [Branch(name: "main", mode: .main, sessions: sessions)])
+            if sorted { project = ProjectTabs.moving(project, tab: sessions.last!.id, to: 0) }
+            return project
+        }
+        let kept = project("ABC", sorted: targetSorted), other = project("XYZ", sorted: sourceSorted)
+        let target = ProjectSync.values(of: kept, remotes: [], home: "/Users/ana", device: office)
+        let source = ProjectSync.values(of: other, remotes: [], home: "/Users/ana", device: house)
+        var clock = SyncClock(device: house)
+        var document = SyncDocument()
+        document.set(target, clock: &clock, now: t0)
+        document.set(ProjectSync.fold(source, into: target), clock: &clock, now: t0, once: ProjectSync.isSetOnce)
+
+        let expected = (targetSorted ? "CAB" : "ABC") + (targetSorted && sourceSorted ? "ZXY" : "XYZ")
+        for local in [kept, ProjectSync.adopt(other, into: kept.id, target: document.values, home: "/Users/ana", device: house)] {
+            let merged = try #require(ProjectSync.apply(document.values, to: local, id: kept.id, path: kept.path, home: "/Users/ana", device: office))
+            #expect(ProjectTabs.make(merged).tabs.map(\.session.name).joined() == expected)
+            #expect(ProjectTabs.hasManualOrder(merged) == targetSorted)
+        }
     }
 
     @Test("Siempre queda el mismo de los dos, se mire desde donde se mire")

@@ -10,7 +10,7 @@ import Foundation
 /// - `command/<id>/`: `name`, `command`, `order`, `removed`;
 /// - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
 /// - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`,
-///   `autoNamed`, `handoffFrom`, `home`, `order`, `removed`.
+///   `autoNamed`, `handoffFrom`, `home`, `order`, `tab` (el lugar de su pestaña, si las ordenaste a mano), `removed`.
 public enum ProjectSync {
     /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
     /// computadoras con la misma rama en carpetas distintas (o el remoto por ssh y por https) se
@@ -60,9 +60,33 @@ public enum ProjectSync {
                 values[prefix + "handoffFrom"] = session.handoffFrom.map { .string($0.rawValue) } ?? .null
                 values[prefix + "home"] = .string(session.elsewhere ?? device)
                 values[prefix + "order"] = .number(Double(index))
+                if let tab = session.tabOrder { values[prefix + "tab"] = .number(tab) }
             }
         }
         return values
+    }
+
+    /// Las pestañas que en el documento tienen un lugar y acá ya no: volviste al orden por rama. Va aparte de
+    /// `values` porque hay que mirar el documento: una computadora que nunca las ordenó no borra nada.
+    public static func clearedTabs(of project: Project, in document: [String: JSONValue]) -> [String: JSONValue] {
+        var cleared: [String: JSONValue] = [:]
+        for session in project.allSessions where session.tabOrder == nil {
+            let key = "session/\(name(session.id))/tab"
+            if number(document[key]) != nil { cleared[key] = .null }
+        }
+        return cleared
+    }
+
+    /// El proyecto con los lugares de las pestañas que dicen los campos, y nada más.
+    public static func applyTabs(_ values: [String: JSONValue], to project: Project) -> Project {
+        var project = project
+        for b in project.branches.indices {
+            for s in project.branches[b].sessions.indices {
+                guard let tab = number(values["session/\(name(project.branches[b].sessions[s].id))/tab"]) else { continue }
+                project.branches[b].sessions[s].tabOrder = tab
+            }
+        }
+        return project
     }
 
     /// Las cosas (comandos, ramas y sesiones) que hay en unos campos, sin las borradas: `session/<id>/`.
@@ -209,6 +233,22 @@ public enum ProjectSync {
                 result[key] = value
             }
         }
+        // Las pestañas: si las del que queda están ordenadas a mano, las que se suman van al final, en el orden
+        // que tenían. Si no, van por rama, como las suyas.
+        let last = targetLive.compactMap { number(target[$0 + "tab"]) }.max()
+        func place(_ prefix: String) -> (Double, Double, Double, String) {
+            let branch = "branch/\(source[prefix + "branch"]?.string ?? "")/"
+            return (number(source[prefix + "tab"]) ?? .infinity, number(source[branch + "order"]) ?? .infinity,
+                    number(source[prefix + "order"]) ?? .infinity, prefix)
+        }
+        let loose = live.filter { $0.hasPrefix("session/") && number(target[$0 + "tab"]) == nil }.sorted { place($0) < place($1) }
+        for (index, prefix) in loose.enumerated() {
+            if let last {
+                result[prefix + "tab"] = .number(last + 1 + Double(index))
+            } else if number(source[prefix + "tab"]) != nil {
+                result[prefix + "tab"] = .null
+            }
+        }
         return result
     }
 
@@ -281,6 +321,7 @@ public enum ProjectSync {
         if let value = values[prefix + "autoNamed"] { session.autoNamed = if case .bool(let named) = value { named } else { nil } }
         if let value = values[prefix + "handoffFrom"] { session.handoffFrom = value.string.flatMap(SessionKind.init(rawValue:)) }
         if let home = values[prefix + "home"]?.string { session.elsewhere = home == device ? nil : home }
+        if let value = values[prefix + "tab"] { session.tabOrder = number(value) }
         return session
     }
 
