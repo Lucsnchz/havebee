@@ -1,4 +1,5 @@
 import AppKit
+import HiveCore
 import SwiftUI
 import Testing
 @testable import HiveKit
@@ -8,6 +9,21 @@ import Testing
 struct TypographyTests {
     private static func size(_ text: String, _ font: Font) -> CGSize {
         NSHostingView(rootView: Text(text).font(font).fixedSize()).fittingSize
+    }
+
+    /// Dónde hay letras en una zona de una imagen, en puntos: lo que no es del color del fondo.
+    private static func ink(_ rep: NSBitmapImageRep, in area: CGRect, background: (CGPoint) -> NSColor) -> CGRect {
+        let scale = CGFloat(rep.pixelsWide) / rep.size.width
+        var found = CGRect.null
+        for x in stride(from: area.minX, to: area.maxX, by: 1 / scale) {
+            for y in stride(from: area.minY, to: area.maxY, by: 1 / scale) {
+                let color = WindowBench.color(rep, x, y), empty = background(CGPoint(x: x, y: y))
+                let distance = max(abs(color.redComponent - empty.redComponent), abs(color.greenComponent - empty.greenComponent),
+                                   abs(color.blueComponent - empty.blueComponent))
+                if distance > 0.25 { found = found.union(CGRect(x: x, y: y, width: 1 / scale, height: 1 / scale)) }
+            }
+        }
+        return found
     }
 
     @Test("Las iniciales entran en los íconos chicos sin bajar de 11 puntos", arguments: [CGFloat(16), 18, 20, 22])
@@ -24,6 +40,37 @@ struct TypographyTests {
     func initialsGrow() {
         let rail = Self.size("EC", HiveFont.glyph("EC", in: 40)), header = Self.size("EC", HiveFont.glyph("EC", in: 56))
         #expect(rail.height > Self.size("EC", HiveFont.body).height && header.height > rail.height)
+    }
+
+    @Test("Las iniciales se leen en el ícono dibujado, y si las dos no entran va la primera")
+    func initialsAreDrawn() async throws {
+        // La primera fila no tiene letras: es el fondo contra el que se comparan las demás.
+        let names = [" ", "WWW Mercado", "ñandú", "ecommerce", "tienda", "日本", "🚀🚀"], sizes: [CGFloat] = [16, 18, 20, 22, 30, 40]
+        let cell: CGFloat = 44
+        let icons = VStack(spacing: 0) {
+            ForEach(names, id: \.self) { name in
+                HStack(spacing: 0) {
+                    ForEach(sizes, id: \.self) { size in
+                        ProjectTile(project: Project(name: name, path: "/", color: .purple, icon: .initials), size: size)
+                            .frame(width: cell, height: cell)
+                    }
+                }
+            }
+        }
+        let rep = try #require(await Snapshot.render(icons, size: CGSize(width: cell * CGFloat(sizes.count), height: cell * CGFloat(names.count)),
+                                                     name: "letra-01-iniciales", defaults: SnapshotDefaults().defaults).first)
+        // El alto de una mayúscula de 11 puntos: con «…», o con una letra más chica, no se llega.
+        let smallest = NSFont.systemFont(ofSize: HiveFont.Size.smallest).capHeight - 0.5
+        for (row, name) in names.enumerated().dropFirst() {
+            for (column, size) in sizes.enumerated() {
+                let area = CGRect(x: cell * CGFloat(column), y: cell * CGFloat(row), width: cell, height: cell)
+                let letters = Self.ink(rep, in: area) { WindowBench.color(rep, $0.x, $0.y - area.minY) }
+                #expect(letters.height >= smallest, "\(name) en \(size): \(letters)")
+                #expect(letters.width <= size, "\(name) en \(size): \(letters)")
+            }
+        }
+        #expect([16, 18, 20].allSatisfy { HiveFont.initials("日本", in: $0) == "日" } && HiveFont.initials("日本", in: 30) == "日本")
+        #expect(sizes.allSatisfy { HiveFont.initials("WM", in: $0) == "WM" && HiveFont.initials("🚀🚀", in: $0) == "🚀" })
     }
 
     // MARK: - Que no vuelvan los tamaños sueltos

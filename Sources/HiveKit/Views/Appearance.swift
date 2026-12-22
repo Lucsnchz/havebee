@@ -72,9 +72,7 @@ struct ProjectTile: View {
             switch project.icon ?? .initials {
             case .initials:
                 shape.fill(tint.gradient)
-                Text(project.initials)
-                    .font(HiveFont.glyph(project.initials, in: size))
-                    .foregroundStyle(.white)
+                initials
             case .symbol(let name):
                 shape.fill(tint.gradient)
                 Image(systemName: name)
@@ -97,14 +95,20 @@ struct ProjectTile: View {
                         .padding(size * 0.1)
                 } else {
                     shape.fill(tint.gradient)
-                    Text(project.initials)
-                        .font(HiveFont.glyph(project.initials, in: size))
-                        .foregroundStyle(.white)
+                    initials
                 }
             }
         }
         .frame(width: size, height: size)
         .clipShape(shape)
+    }
+
+    private var initials: some View {
+        let text = HiveFont.initials(project.initials, in: size)
+        return Text(text)
+            .font(HiveFont.glyph(text, in: size))
+            .foregroundStyle(.white)
+            .fixedSize()
     }
 }
 

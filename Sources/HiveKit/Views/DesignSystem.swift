@@ -167,6 +167,14 @@ enum HiveFont {
         let fits = (text as NSString).size(withAttributes: [.font: condensed]).width <= size - 2
         return .system(size: Size.smallest, weight: .bold).width(fits ? .condensed : .compressed)
     }
+
+    /// Las iniciales que van en un ícono de `size` puntos: las dos, o solo la primera si ni angostas entran (dos letras
+    /// chinas en un ícono chico, dos emojis).
+    static func initials(_ text: String, in size: CGFloat) -> String {
+        let font = size * 0.42 < Size.smallest ? NSFont.systemFont(ofSize: Size.smallest, weight: .bold, width: .compressed)
+            : .systemFont(ofSize: size * 0.42, weight: .heavy)
+        return (text as NSString).size(withAttributes: [.font: font]).width <= size ? text : String(text.prefix(1))
+    }
 }
 
 /// Los tamaños de los íconos que van solos. Uno al lado de un texto lleva la letra de ese texto.
