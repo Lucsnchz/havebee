@@ -20,8 +20,8 @@ struct ObjectSyncTests {
     func twoComputers() async throws -> (office: Computer, house: Computer, key: AccountKey, accountId: UUID) {
         let base = AccountAPI(server: URL(string: "https://api.test")!, transport: server)
         func login() async throws -> (AccountAPI, AccountLogin) {
-            try await base.requestCode(email: email)
-            let login = try await base.verify(email: email, code: try #require(server.code(for: email)))
+            let request = try await base.requestCode(email: email)
+            let login = try await base.verify(email: email, code: try #require(server.code(for: email)), request: request)
             return (AccountAPI(server: base.server, token: login.token, transport: server), login)
         }
         let (officeAPI, officeLogin) = try await login()
@@ -270,5 +270,49 @@ struct ObjectSyncTests {
             try await office.sync.replace(.conversation, "c1", content: Self.noise(2 << 20), bulk: true)
         }
         #expect(await office.sync.entry(.conversation, "c1") == nil)
+    }
+
+    @Test("Algo mucho más grande que lo de su tipo no se sube, y si otra lo subió no se empieza a bajar")
+    func tooBig() async throws {
+        let (office, house, key, _) = try await twoComputers()
+        await #expect(throws: SyncError.tooBig) { try await office.sync.replace(.lease, "x", content: Self.noise(65 << 10)) }
+
+        // Como lo haría una computadora que no respeta el tope.
+        let id = ObjectID.derive(.lease, "x", key: key)
+        let write = try ObjectVault.replace(Self.noise(65 << 10), object: id, after: nil, meta: ["kind": "lease", "ref": "x"], key: key)
+        let upload = try await office.api.createUpload(bulk: false)
+        for (index, part) in write.parts.enumerated() { try await office.api.putPart(upload: upload, index: index, data: part) }
+        _ = try await office.api.commit(id, append: false, expectedVersion: 0, head: write.head, upload: upload)
+        #expect(try await house.sync.pull().changes.count == 1)
+        let reads = server.partReads
+        await #expect(throws: SyncError.tampered(id)) { try await house.sync.fetch(.lease, "x") { _ in } }
+        #expect(server.partReads == reads)
+        #expect(await house.sync.rejectedCount == 1)
+    }
+
+    @Test("Lo que llega cambiado o viejo queda contado, también al volver a abrir, hasta que llegue algo que sí pasa")
+    func countsRejected() async throws {
+        let (office, house, key, accountId) = try await twoComputers()
+        try await office.sync.replace(.settings, "settings", content: Data("uno".utf8))
+        let id = await office.sync.id(.settings, "settings")
+        let old = try #require(server.stored(id))
+        _ = try await house.sync.pull()
+        #expect(try await fetched(house.sync, .settings, "settings") == .whole(Data("uno".utf8)))
+        try await office.sync.replace(.settings, "settings", content: Data("dos".utf8))
+        let new = try #require(server.stored(id))
+        _ = try await house.sync.pull()
+        #expect(await house.sync.rejectedCount == 0)
+
+        // El servidor devuelve la versión de antes.
+        server.tamper(id) { $0.head = old.head; $0.parts = old.parts }
+        #expect(try await house.sync.pull().problems.map(\.error) == [.rollback])
+        #expect(await house.sync.rejectedCount == 1)
+        let reopened = ObjectSync(api: house.api, key: key, accountId: accountId, file: house.ledger)
+        #expect(await reopened.rejectedCount == 1)
+
+        server.tamper(id) { $0.head = new.head; $0.parts = new.parts }
+        _ = try await reopened.pull()
+        #expect(try await fetched(reopened, .settings, "settings") == .whole(Data("dos".utf8)))
+        #expect(await reopened.rejectedCount == 0)
     }
 }

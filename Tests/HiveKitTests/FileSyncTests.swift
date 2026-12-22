@@ -18,8 +18,8 @@ struct FileSyncTests {
     func twoComputers() async throws -> (office: Computer, house: Computer) {
         let base = AccountAPI(server: URL(string: "https://api.test")!, transport: server)
         func login() async throws -> (AccountAPI, AccountLogin) {
-            try await base.requestCode(email: email)
-            let login = try await base.verify(email: email, code: try #require(server.code(for: email)))
+            let request = try await base.requestCode(email: email)
+            let login = try await base.verify(email: email, code: try #require(server.code(for: email)), request: request)
             return (AccountAPI(server: base.server, token: login.token, transport: server), login)
         }
         let (officeAPI, officeLogin) = try await login()

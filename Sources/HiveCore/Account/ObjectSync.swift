@@ -5,6 +5,19 @@ import Foundation
 /// head cifrado: el servidor no lo ve.
 public enum SyncKind: String, Codable, Sendable, CaseIterable {
     case settings, project, history, conversation, lease, transfer
+
+    /// Lo más grande que se baja de cada uno: se junta en memoria antes de comprobarlo entero, así que uno mucho más
+    /// grande que lo que Havebee escribe no se empieza a bajar.
+    var maxBytes: Int {
+        switch self {
+        case .lease: 64 << 10
+        case .settings: 1 << 20
+        case .project: 32 << 20
+        case .history: 512 << 20
+        case .conversation: 1 << 30
+        case .transfer: 2 << 30
+        }
+    }
 }
 
 /// El id de cada objeto sale de la clave de la cuenta y de qué es: todas las computadoras calculan el
@@ -44,6 +57,8 @@ public struct SyncLedger: Codable, Equatable, Sendable {
     /// Hasta dónde se leyó la lista de cambios del servidor.
     public var cursor: Int
     public var entries: [String: Entry]
+    /// Los objetos cuya última versión no pasó la verificación, hasta que llegue una que sí.
+    public var rejected: Set<String>?
 
     public init(accountId: UUID, cursor: Int = 0, entries: [String: Entry] = [:]) {
         self.accountId = accountId
@@ -77,6 +92,17 @@ public enum SyncError: Error, Equatable, Sendable {
     case unknown(UUID)
     /// Cambió en el servidor desde la última lectura: hay que leer los cambios y volver a pedirlo.
     case stale(UUID)
+    /// Pasa del tope de su tipo (ver `SyncKind.maxBytes`).
+    case tooBig
+}
+
+extension SyncError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .tooBig: String(localized: "Es demasiado grande para guardarlo en la cuenta.")
+        case .tampered, .unknown, .stale: String(localized: "Lo que llegó de la cuenta no pasó la verificación de seguridad. No se usó.")
+        }
+    }
 }
 
 /// Sube y baja objetos cifrados de la cuenta (`docs/specs/sincronizacion.md`, S1). Solo trabaja con
@@ -113,12 +139,23 @@ public actor ObjectSync {
         ledger.entries[Self.name(id(kind, ref))]
     }
 
+    /// Cuántas cosas de la cuenta no se usan porque llegaron cambiadas, viejas o de otro lado.
+    public var rejectedCount: Int { ledger.rejected?.count ?? 0 }
+
+    private func note(_ id: UUID, rejected: Bool) {
+        var all = ledger.rejected ?? []
+        if rejected { all.insert(Self.name(id)) } else { all.remove(Self.name(id)) }
+        ledger.rejected = all.isEmpty ? nil : all
+    }
+
     // MARK: - Escribir
 
     /// Reemplaza el contenido entero. Falla con `AccountAPIError.conflict` si otra computadora escribió
     /// algo que esta todavía no leyó: hay que leer los cambios, juntar y volver a intentar.
     @discardableResult
     public func replace(_ kind: SyncKind, _ ref: String, content: Data, meta: [String: String] = [:], bulk: Bool = false) async throws -> ObjectHead {
+        // Ninguna otra computadora lo bajaría: mejor avisar acá que ocupar el lugar.
+        guard content.count <= kind.maxBytes else { throw SyncError.tooBig }
         let id = id(kind, ref)
         let current = ledger.entries[Self.name(id)]
         let write = try ObjectVault.replace(content, object: id, after: current?.seen, meta: fullMeta(meta, kind, ref), key: key)
@@ -135,7 +172,8 @@ public actor ObjectSync {
         let id = id(kind, ref)
         guard let current = ledger.entries[Self.name(id)], let seen = current.seen, current.have == seen,
               seen.meta[Self.deletedKey] != "1", !current.destroyed,
-              seen.parts + (data.count + ObjectVault.partSize - 1) / ObjectVault.partSize <= Self.maxParts else {
+              seen.parts + (data.count + ObjectVault.partSize - 1) / ObjectVault.partSize <= Self.maxParts,
+              seen.size + data.count <= kind.maxBytes else {
             let previous = ledger.entries[Self.name(id)]?.seen?.meta
             return try await replace(kind, ref, content: try whole(), meta: Self.appMeta(meta ?? previous ?? [:]), bulk: bulk)
         }
@@ -197,7 +235,10 @@ public actor ObjectSync {
                     ledger.entries[name] = SyncLedger.Entry(kind: kind, ref: ref, version: change.version, seen: head,
                                                             have: current?.have, destroyed: false)
                     changes.append(SyncChange(kind: kind, ref: ref, id: change.id, head: head))
+                    note(change.id, rejected: false)
                 } catch let error as VaultError {
+                    // Uno de una versión más nueva de Havebee no es trampa.
+                    if error != .unsupportedVersion { note(change.id, rejected: true) }
                     problems.append(SyncProblem(id: change.id, error: error))
                 }
             }
@@ -230,6 +271,13 @@ public actor ObjectSync {
             try apply(.unchanged)
             return
         }
+        // Los tamaños, antes de pedir nada. Muchas partes casi vacías también cuestan: `append` no pasa de `maxParts`.
+        let fullParts = (seen.size + ObjectVault.partSize - 1) / ObjectVault.partSize
+        guard seen.size <= kind.maxBytes, seen.parts <= max(Self.maxParts, fullParts) else {
+            note(id, rejected: true)
+            save()
+            throw SyncError.tampered(id)
+        }
         let known = current.have.flatMap { $0.generation == seen.generation && $0.parts <= seen.parts ? $0 : nil }
         let data: Data
         do {
@@ -244,9 +292,13 @@ public actor ObjectSync {
             // Si otra computadora lo cambió mientras tanto, no es trampa: hay que volver a leer. Si el
             // servidor sigue en la misma versión, lo que mandó no es lo que dice el head.
             let now = try? await api.object(id).version
-            throw now == current.version ? SyncError.tampered(id) : SyncError.stale(id)
+            guard now == current.version else { throw SyncError.stale(id) }
+            note(id, rejected: true)
+            save()
+            throw SyncError.tampered(id)
         }
         try apply(known == nil ? .whole(data) : .appended(data))
+        note(id, rejected: false)
         current.have = seen
         ledger.entries[Self.name(id)] = current
         save()
@@ -303,6 +355,7 @@ public actor ObjectSync {
 
     private func record(_ id: UUID, _ kind: SyncKind, _ ref: String, version: Int, head: ObjectHead) {
         ledger.entries[Self.name(id)] = SyncLedger.Entry(kind: kind, ref: ref, version: version, seen: head, have: head, destroyed: false)
+        note(id, rejected: false)
         save()
     }
 
