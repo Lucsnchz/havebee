@@ -111,6 +111,7 @@ extension AppStore {
                 }
             }
             if outcome.reply != nil || outcome.history.contains(where: { $0.role == .user }) { promptArrived(event.sessionId) }
+            if event.source == "claude" { keepPermissions(event) }
             keepTranscript(event, outcome: outcome, session: ctx.session)
             if outcome.agentSessionId != nil || outcome.reply != nil || outcome.touchesActivity {
                 let now = environment.now()
@@ -164,6 +165,15 @@ extension AppStore {
     private func promptArrived(_ id: UUID) {
         guard sessionContext(id)?.session.start?.promptSent == true else { return }
         projects.updateSession(id) { $0.promptArrived() }
+        scheduleSave()
+    }
+
+    /// Cambiaste los permisos adentro de la sesión (⇧Tab en Claude): al retomarla valen esos y no los que elegiste
+    /// al crearla. Una segunda opinión sigue en solo lectura.
+    private func keepPermissions(_ event: HiveEvent) {
+        guard let start = sessionContext(event.sessionId)?.session.start, let chosen = start.permissions, start.secondOpinionOf == nil,
+              let current = AgentPermissions(claudePayload: event.payload), current != chosen else { return }
+        projects.updateSession(event.sessionId) { $0.start?.permissions = current }
         scheduleSave()
     }
 

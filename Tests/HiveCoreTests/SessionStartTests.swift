@@ -96,6 +96,29 @@ struct SessionStartTests {
         }
     }
 
+    @Test("«Preguntar antes de cada cambio» se repite al retomar en Claude: si no, vuelve con el defaultMode de sus ajustes")
+    func asksAfterResuming() throws {
+        let args = plan(.claude, SessionStart(effort: "high", permissions: .ask), agentId: "a", exists: true).args
+        let index = try #require(args.firstIndex(of: "--permission-mode"))
+        #expect(args.prefix(2) == ["--resume", "a"] && args[index + 1] == "manual" && args.contains("--effort"))
+        // También cuando retoma solo un trabajo cortado.
+        let continued = plan(.claude, SessionStart(permissions: .ask), agentId: "a", exists: true) { $0.resumeInterruptedWork = true }
+        #expect(continued.continuesInterruptedWork && continued.args.contains("manual"))
+        for permissions in [AgentPermissions.edits, .auto, .readOnly] {
+            #expect(SessionStart(permissions: permissions).resumeOptions(for: .claude).isEmpty)
+        }
+        #expect(SessionStart(permissions: .ask).resumeOptions(for: .grok).isEmpty)
+    }
+
+    @Test("El modo de permisos que informa Claude en sus hooks; el de un subagente no dice nada de la sesión")
+    func reportedPermissions() {
+        for (mode, expected) in [("default", AgentPermissions.ask), ("acceptEdits", .edits), ("auto", .auto), ("plan", .readOnly)] {
+            #expect(AgentPermissions(claudePayload: ["permission_mode": .string(mode)]) == expected)
+        }
+        #expect(AgentPermissions(claudePayload: ["permission_mode": "acceptEdits", "agent_id": "a1"]) == nil)
+        #expect(AgentPermissions(claudePayload: ["permission_mode": "bypassPermissions"]) == nil && AgentPermissions(claudePayload: [:]) == nil)
+    }
+
     @Test("Lo escrito en la hoja se limpia: sin caracteres de control, sin guiones en el modelo y nil si no quedó nada")
     func cleaning() throws {
         let start = SessionStart(prompt: "  \r\nHola\u{0}\u{1B}[31m\r\n\tchau \n", model: " --gpt-6 ", effort: "\n", permissions: .auto)

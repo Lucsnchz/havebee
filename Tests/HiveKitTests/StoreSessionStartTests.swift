@@ -58,6 +58,27 @@ struct StoreSessionStartTests {
         #expect(try f.session.recoveredDraft == nil)
     }
 
+    @Test("Al retomar valen los permisos que dejaste adentro de la sesión, no los que elegiste al crearla")
+    func changedPermissions() throws {
+        let f = try StartFixture(start: SessionStart(prompt: StartFixture.prompt, permissions: .ask))
+        try f.event("claude", "UserPromptSubmit", ["prompt": .string(StartFixture.prompt), "permission_mode": "default"])
+        #expect(try f.session.start == SessionStart(permissions: .ask))
+        try f.event("claude", "PreToolUse", ["tool_name": "Bash", "permission_mode": "plan", "agent_id": "a1"])
+        #expect(try f.session.start?.permissions == .ask)
+        // ⇧Tab: ya no hay que forzar que pregunte.
+        try f.event("claude", "PreToolUse", ["tool_name": "Edit", "permission_mode": "acceptEdits"])
+        #expect(try f.session.start?.permissions == .edits)
+        try f.event("claude", "PostToolUse", ["tool_name": "Edit", "permission_mode": "default"])
+        #expect(try f.session.start?.permissions == .ask)
+        // Una sesión «Como siempre» no guarda nada, y una segunda opinión sigue en solo lectura.
+        let usual = try StartFixture()
+        try usual.event("claude", "UserPromptSubmit", ["prompt": .string(StartFixture.prompt), "permission_mode": "acceptEdits"])
+        #expect(try usual.session.start == nil)
+        let opinion = try StartFixture(start: SessionStart(prompt: StartFixture.prompt, permissions: .readOnly, secondOpinionOf: UUID()))
+        try opinion.event("claude", "PreToolUse", ["tool_name": "Bash", "permission_mode": "acceptEdits"])
+        #expect(try opinion.session.start?.permissions == .readOnly)
+    }
+
     @Test("Codex: lo confirma su señal de trabajo, no la de que abrió ni lo que pregunta al arrancar")
     func codex() throws {
         let f = try StartFixture(.codex)

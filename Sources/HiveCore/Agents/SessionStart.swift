@@ -77,10 +77,11 @@ public struct SessionStart: Codable, Hashable, Sendable {
         return args
     }
 
-    /// Lo que hay que repetir al retomar: Claude vuelve con su modelo y sus permisos, pero no con el esfuerzo.
+    /// Lo que hay que repetir al retomar: Claude vuelve con su modelo, pero no con el esfuerzo. Con los permisos
+    /// vuelve salvo que preguntara antes de cada cambio: ahí les gana el `defaultMode` de sus ajustes, si hay uno.
     public func resumeOptions(for kind: SessionKind) -> [String] {
-        guard kind == .claude, let effort else { return [] }
-        return ["--effort", effort]
+        guard kind == .claude else { return [] }
+        return (effort.map { ["--effort", $0] } ?? []) + (permissions == .ask ? AgentPermissions.ask.arguments(for: kind) : [])
     }
 
     /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion
@@ -145,6 +146,19 @@ extension Session {
 /// Cuánto puede hacer un agente sin preguntarte. No está la opción de saltear todos los permisos.
 public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
     case ask, edits, auto, readOnly
+
+    /// Los que tiene Claude ahora, según el `permission_mode` de sus hooks. Nil si no lo dice, si es otro modo o
+    /// si habla un subagente, que puede tener los suyos.
+    public init?(claudePayload payload: JSONValue) {
+        guard (payload["agent_id"]?.string ?? "").isEmpty else { return nil }
+        switch payload["permission_mode"]?.string {
+        case "default": self = .ask
+        case "acceptEdits": self = .edits
+        case "auto": self = .auto
+        case "plan": self = .readOnly
+        default: return nil
+        }
+    }
 
     /// Codex no tiene un modo que pregunte antes de cada cambio aparte de «Solo lectura».
     public static func offered(by kind: SessionKind) -> [AgentPermissions] {
