@@ -23,7 +23,8 @@ corta y qué vuelve, y se elige «Reiniciar ahora», «Cuando nadie esté trabaj
 segunda espera diez segundos sin agentes trabajando o pidiendo permiso, comandos, clones ni envíos en
 curso, y sin un pedido a medio escribir. Con Havebee al frente espera dos minutos sin que toques nada.
 Se puede cancelar.
-Mientras espera, el menú dice «Instalar y reiniciar» en lugar de «Buscar actualizaciones…». Cada descarga se verifica con la clave pública EdDSA de `Resources/Info.plist`; la
+Con una versión lista, el menú dice «Instalar y reiniciar» en lugar de «Buscar actualizaciones…», y
+pregunta antes si eso corta algo. Cada descarga se verifica con la clave pública EdDSA de `Resources/Info.plist`; la
 clave privada está en el llavero de la Mac que publica (cuenta `havebee`). Desde el menú Havebee →
 «Buscar actualizaciones…» se busca a mano, y en Ajustes → General se apagan las búsquedas o la
 instalación automática.

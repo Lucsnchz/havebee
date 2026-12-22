@@ -70,19 +70,37 @@ struct AppUpdatesTests {
         let fake = FakeUpdater(), updates = AppUpdates()
         updates.connect(fake)
         #expect(updates.readyVersion == nil)
-        updates.installAndRelaunch()
+        updates.installAndRelaunch(RestartSummary()) { _, _ in true }
         updates.restartNow()
         #expect(fake.installs == 0, "sin nada bajado no hay nada que instalar")
 
         fake.onReady?("0.2.0")
         #expect(updates.readyVersion == "0.2.0")
-        // Desde el menú: instala, y la salida pregunta como siempre.
-        updates.installAndRelaunch()
-        #expect(fake.installs == 1 && updates.pendingRestart() == nil)
-
         updates.restartWhenCalm { false }
         fake.onReady?(nil)
         #expect(updates.readyVersion == nil && !updates.waitsForCalm)
+    }
+
+    @Test("«Instalar y reiniciar» del menú pregunta antes de avisarle al instalador: cancelar no deja nada pedido")
+    func fromMenu() {
+        let (fake, updates) = ready()
+        var asked: [String] = []
+        let working = RestartSummary(resuming: ["Stock"], lost: ["npm"])
+        updates.installAndRelaunch(working) { version, cost in
+            asked.append("\(version): \(cost)")
+            return false
+        }
+        #expect(asked == ["0.2.0: Se corta y no vuelve solo: «npm».\nSe corta y se retoma al abrirla: «Stock»."])
+        // El instalador no se enteró: el próximo ⌘Q cierra la app y no la reabre.
+        #expect(fake.installs == 0 && updates.pendingRestart() == nil)
+        updates.installAndRelaunch(working) { _, _ in true }
+        // Y la salida ya no pregunta de nuevo.
+        #expect(fake.installs == 1 && updates.pendingRestart() == .now)
+
+        // Sin nada que cortar no pregunta.
+        updates.restartCancelled()
+        updates.installAndRelaunch(RestartSummary()) { _, _ in asked.append("de más"); return false }
+        #expect(fake.installs == 2 && asked.count == 1)
     }
 
     @Test("«Reiniciar ahora» no vuelve a preguntar al salir, pero solo por un minuto")

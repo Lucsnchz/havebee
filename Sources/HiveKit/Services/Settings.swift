@@ -135,7 +135,7 @@ struct SettingsGeneralPane: View {
                 Section {
                     if let version = updates.readyVersion {
                         LabeledContent {
-                            Button("Instalar y reiniciar") { updates.installAndRelaunch() }
+                            Button("Instalar y reiniciar") { updates.installAndRelaunch(AppStore.shared.restartSummary()) }
                                 .help("Cierra Havebee, instala la versión nueva y la vuelve a abrir")
                         } label: {
                             Text("Versión \(version) lista")

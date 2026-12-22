@@ -17,7 +17,8 @@ public protocol AppUpdating: AnyObject {
     /// Avisa cuando una versión ya está bajada y solo falta cerrar la app (nil si esa instalación se cayó).
     /// Mientras espera, no se puede buscar otra.
     func observeReady(_ change: @escaping @MainActor (_ version: String?) -> Void)
-    /// Cierra la app, instala la versión lista y la vuelve a abrir. La salida se puede cancelar: queda lista igual.
+    /// Cierra la app, instala la versión lista y la vuelve a abrir. Si la salida se cancela queda lista igual,
+    /// pero ya con la orden de reabrir la app: mejor preguntar antes de llamarlo.
     func installAndRelaunch()
 }
 
@@ -78,10 +79,23 @@ public final class AppUpdates {
 
     // MARK: - Versión lista
 
-    /// Desde el menú o los ajustes: la salida pregunta como siempre si hay algo corriendo.
-    public func installAndRelaunch() {
-        guard readyVersion != nil else { return }
-        updater?.installAndRelaunch()
+    /// Desde el menú o los ajustes, donde no se ve qué se corta: si hay algo, pregunta. Va antes de avisarle
+    /// al instalador porque una salida cancelada después dejaría al próximo ⌘Q reabriendo la app.
+    func installAndRelaunch(_ summary: RestartSummary,
+                            confirm: @MainActor (_ version: String, _ cost: String) -> Bool = AppUpdates.confirmRestart) {
+        guard let readyVersion else { return }
+        let lines = summary.lines.map(\.text)
+        guard lines.isEmpty || confirm(readyVersion, lines.joined(separator: "\n")) else { return }
+        restartNow()
+    }
+
+    private static func confirmRestart(version: String, cost: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "¿Instalar Havebee \(version) y reiniciar?"
+        alert.informativeText = cost
+        alert.addButton(withTitle: "Instalar y reiniciar")
+        alert.addButton(withTitle: "Cancelar")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// «Reiniciar ahora».

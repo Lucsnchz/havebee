@@ -17,7 +17,7 @@ struct HiveCommands: Commands {
             if AppUpdates.shared.isAvailable {
                 if AppUpdates.shared.readyVersion != nil {
                     // Con una versión esperando, Sparkle no busca otra.
-                    Button("Instalar y reiniciar") { AppUpdates.shared.installAndRelaunch() }
+                    Button("Instalar y reiniciar") { AppUpdates.shared.installAndRelaunch(store.restartSummary()) }
                 } else {
                     Button("Buscar actualizaciones…") { AppUpdates.shared.checkForUpdates() }
                         .disabled(!AppUpdates.shared.canCheck)
