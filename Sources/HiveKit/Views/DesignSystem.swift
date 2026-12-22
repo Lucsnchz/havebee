@@ -145,14 +145,19 @@ enum HiveFont {
 struct HiveCard: ViewModifier {
     static let cardRadius: CGFloat = 12
     static let rowRadius: CGFloat = 10
+    /// Cuánto se tiñe el fondo. Con más, el texto del mismo color no se lee (ver ContrastTests): con el
+    /// mouse encima se marca el borde.
+    static let tintFill = 0.12
     /// Grilla común de tarjetas: columnas de 260 pt como mínimo, alineadas arriba.
     static let gridColumns = [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)]
 
     var interactive = false
     var dashed = false
     var radius: CGFloat = HiveCard.cardRadius
-    /// Borde de estado (ej. naranja si pide permiso); reemplaza al borde neutro.
+    /// Borde de estado (ej. verde si te espera); reemplaza al borde neutro.
     var border: Color?
+    /// Tiñe el fondo y el borde (ej. naranja si pide permiso).
+    var tint: Color?
     @State private var hovering = false
 
     func body(content: Content) -> some View {
@@ -161,9 +166,9 @@ struct HiveCard: ViewModifier {
         let fill: Double = dashed ? (hover ? 0.045 : 0) : (hover ? 0.075 : 0.045)
         let stroke: Double = dashed ? (hover ? 0.26 : 0.18) : (hover ? 0.16 : 0.08)
         content
-            .background(Color.primary.opacity(fill), in: shape)
+            .background(tint?.opacity(Self.tintFill) ?? Color.primary.opacity(fill), in: shape)
             .overlay {
-                shape.strokeBorder(border ?? Color.primary.opacity(stroke),
+                shape.strokeBorder(border ?? tint?.opacity(hover ? 1 : 0.7) ?? Color.primary.opacity(stroke),
                                    style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 4] : []))
             }
             .contentShape(shape)
@@ -175,8 +180,9 @@ struct HiveCard: ViewModifier {
 }
 
 extension View {
-    func hiveCard(interactive: Bool = false, dashed: Bool = false, radius: CGFloat = HiveCard.cardRadius, border: Color? = nil) -> some View {
-        modifier(HiveCard(interactive: interactive, dashed: dashed, radius: radius, border: border))
+    func hiveCard(interactive: Bool = false, dashed: Bool = false, radius: CGFloat = HiveCard.cardRadius, border: Color? = nil,
+                  tint: Color? = nil) -> some View {
+        modifier(HiveCard(interactive: interactive, dashed: dashed, radius: radius, border: border, tint: tint))
     }
 
     /// Tarjeta neutra (se mantiene por compatibilidad: es `.hiveCard()`).
@@ -496,11 +502,11 @@ extension EnvironmentValues {
 }
 
 enum RelativeTime {
-    /// «hace 5 minutos», «ayer»… relativo a `now`.
-    static func string(_ date: Date, relativeTo now: Date) -> String {
+    /// «hace 5 minutos», «ayer»… relativo a `now`. `short`: «hace 5 min».
+    static func string(_ date: Date, relativeTo now: Date, short: Bool = false) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.dateTimeStyle = .named
-        formatter.unitsStyle = .full
+        formatter.unitsStyle = short ? .short : .full
         return formatter.localizedString(for: date, relativeTo: now)
     }
 

@@ -304,13 +304,16 @@ struct HomeAndWelcomeTests {
         store.archive(newest.id)
         let regrouped = HomeSessionGroups.build(projects: store.projects, status: { store.runtimes[$0]?.status })
         let recent = try #require(regrouped.last)
-        #expect(recent.items.count == HomeSessionGroups.recentLimit)
+        #expect(recent.items.count == 6)
         #expect(!recent.items.contains { $0.id == newest.id })
         #expect(recent.items.map(\.session.recency) == recent.items.map(\.session.recency).sorted(by: >))
         #expect(HomeSessionGroups.build(projects: [], status: { _ in nil }).isEmpty)
+        // Con más columnas entran más: dos filas enteras, sin dejar una suelta en la segunda.
+        #expect((1...5).map(HomeSessionGroups.recentLimit) == [6, 6, 6, 8, 10])
+        #expect(HomeSessionGroups.build(projects: store.projects, columns: 5, status: { store.runtimes[$0]?.status }).last?.items.count == 8)
     }
 
-    @Test("El Inicio pone los grupos uno al lado del otro: cada uno ocupa una columna por tarjeta, hasta tres")
+    @Test("El Inicio pone los grupos uno al lado del otro: cada uno ocupa una columna por tarjeta, hasta cinco")
     func groupRows() async throws {
         let demo = try await Demo()
         let store = demo.store
@@ -327,12 +330,17 @@ struct HomeAndWelcomeTests {
         #expect(layout([groups[0], busy], columns: 3) == [["Necesitan permiso 1"], ["Trabajando 3"]])
         #expect(layout([groups[0], groups[1], busy, groups[3]], columns: 3)
                 == [["Necesitan permiso 1", "Tu turno 1"], ["Trabajando 3"], ["Recientes 3"]])
-        // Cuántas entran según el ancho: tarjetas de 270 como mínimo, tres como mucho.
+        #expect(layout([groups[0], groups[1], groups[2], groups[3]], columns: 5)
+                == [["Necesitan permiso 1", "Tu turno 1", "Trabajando 1"], ["Recientes 5"]])
+        // Cuántas entran según el ancho: tarjetas de 300 como mínimo, cinco como mucho.
         #expect(HomeSessionGroups.columns(for: 0) == 1)
-        #expect(HomeSessionGroups.columns(for: 555) == 1)
-        #expect(HomeSessionGroups.columns(for: 556) == 2)
-        #expect(HomeSessionGroups.columns(for: 842) == 3)
-        #expect(HomeSessionGroups.columns(for: 3000) == 3)
+        #expect(HomeSessionGroups.columns(for: 615) == 1)
+        #expect(HomeSessionGroups.columns(for: 616) == 2)
+        #expect(HomeSessionGroups.columns(for: 932) == 3)
+        // La ventana entera en un monitor de 1920, en la vista compacta y con el árbol.
+        #expect(HomeSessionGroups.columns(for: 1920 - 72 - 64) == 5)
+        #expect(HomeSessionGroups.columns(for: 1920 - 260 - 64) == 5)
+        #expect(HomeSessionGroups.columns(for: 3000) == 5)
     }
 
     @Test("La línea de resumen del Inicio arranca en mayúscula y concuerda", arguments: [

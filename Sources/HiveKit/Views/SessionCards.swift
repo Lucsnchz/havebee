@@ -38,7 +38,7 @@ struct SessionCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .hiveCard(interactive: true, border: Self.borderColor(style))
+            .hiveCard(interactive: true, border: Self.borderColor(style), tint: Self.alertColor(style))
         }
         .buttonStyle(.plain)
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
@@ -97,15 +97,15 @@ struct SessionCard: View {
         }
     }
 
-    /// El borde destaca lo que te espera: naranja si pide permiso, rojo si se cortó, verde si no la
-    /// viste; si no, el borde neutro.
+    /// El color de lo que está frenado hasta que hagas algo: pide permiso o se cortó. Tiñe la tarjeta
+    /// entera, para que salte antes que las que solo terminaron.
+    static func alertColor(_ style: StatusStyle) -> Color? {
+        [.attention, .failed].contains(style.glyph) ? style.color : nil
+    }
+
+    /// El borde verde, si te espera y no la viste.
     static func borderColor(_ style: StatusStyle) -> Color? {
-        switch style.glyph {
-        case .attention: Theme.attention.opacity(0.75)
-        case .failed: Theme.danger.opacity(0.75)
-        case .pending: Theme.pending.opacity(0.6)
-        default: nil
-        }
+        style.glyph == .pending ? Theme.pending.opacity(0.6) : nil
     }
 
     /// Debajo del nombre: lo que pide el agente o por qué se cortó (en el color de ese estado: el

@@ -105,6 +105,21 @@ struct ContrastTests {
         #expect(contrastRatio(.tertiaryLabelColor, .aqua) < 4.5)
     }
 
+    @Test("La tarjeta teñida (pide permiso, se cortó): sus textos se leen, ≥ 4,5")
+    func tintedCards() {
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            for tint in [Theme.attentionNSColor, Theme.dangerNSColor] {
+                let color = HiveContrast.resolve(tint, in: appearance)
+                let card = HiveContrast.composite(color.withAlphaComponent(HiveCard.tintFill), over: contrastBackground(appearance))
+                // El color del estado (el aviso en la vista de la rama) y el gris de la rama y la hora.
+                for text in [tint, Theme.secondaryTextNSColor] {
+                    let ratio = HiveContrast.ratio(HiveContrast.resolve(text, in: appearance), on: card)
+                    #expect(ratio >= 4.5, "\(text) en \(appearance.rawValue): \(ratio)")
+                }
+            }
+        }
+    }
+
     @Test("Un proyecto apagado se sigue leyendo: las iniciales blancas sobre el ícono sin color, ≥ 2:1")
     func dimmedProjectInitials() {
         /// `.saturation(s)`: mezcla cada canal con la luma (Rec. 709) del color.

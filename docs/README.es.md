@@ -103,7 +103,7 @@ Al cerrar un worktree elegís conservar su carpeta o borrarla y, por separado, e
 
 Los worktrees que ya existían (creados por Warp, Claude, a mano…) se detectan solos. Si quitás uno de Hive sin borrarlo, no vuelve a aparecer. Si borrás uno por fuera, desaparece solo de Hive, salvo que tenga algo corriendo: ahí avisa y se va cuando termina.
 
-Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron o se cerraron solas, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
+Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron o se cerraron solas, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Usa todo el ancho de la ventana, con hasta cinco tarjetas por fila; las que piden permiso o se cortaron van con el fondo de color y dicen qué pasa en hasta tres renglones. Sin proyectos, una bienvenida donde podés soltar carpetas.
 
 ## Dos vistas
 

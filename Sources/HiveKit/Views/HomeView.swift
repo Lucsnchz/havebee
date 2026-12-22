@@ -19,11 +19,12 @@ struct HomeSessionGroups {
         var id: String { title }
     }
 
-    static let recentLimit = 6
+    /// Cuántas recientes: dos filas, y seis como mínimo.
+    static func recentLimit(columns: Int) -> Int { max(6, columns * 2) }
 
-    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando», «En pausa» y las 6 más recientes
+    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando», «En pausa» y las más recientes
     /// del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
-    static func build(projects: [Project], status: (UUID) -> SessionStatus?) -> [Group] {
+    static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?) -> [Group] {
         var all: [Item] = []
         for project in projects {
             for branch in project.branches {
@@ -37,7 +38,7 @@ struct HomeSessionGroups {
         let working = all.filter { status($0.id) == .working }
         let paused = all.filter { status($0.id) == .paused }
         let shown = Set((attention + failed + waiting + working + paused).map(\.id))
-        let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit))
+        let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit(columns: columns)))
         return [
             Group(title: "Necesitan permiso", glyph: .attention, items: attention),
             Group(title: "Se cortaron", glyph: .failed, items: failed),
@@ -48,10 +49,10 @@ struct HomeSessionGroups {
         ].filter { !$0.items.isEmpty }
     }
 
-    /// Ancho mínimo de una tarjeta y espacio entre ellas: como mucho tres por fila.
-    static let cardMinWidth: CGFloat = 270
+    /// Ancho mínimo de una tarjeta y espacio entre ellas. Cinco por fila en un monitor de 1920.
+    static let cardMinWidth: CGFloat = 300
     static let spacing: CGFloat = 16
-    static let maxColumns = 3
+    static let maxColumns = 5
 
     /// Cuántas tarjetas entran por fila en `width`.
     static func columns(for width: CGFloat) -> Int {
@@ -109,14 +110,14 @@ struct HomeView: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let groups = HomeSessionGroups.build(projects: store.projects, status: { store.runtimes[$0]?.status })
+        let columns = HomeSessionGroups.columns(for: width)
+        let groups = HomeSessionGroups.build(projects: store.projects, columns: columns, status: { store.runtimes[$0]?.status })
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header(groups)
                 if groups.isEmpty {
                     emptyState
                 } else {
-                    let columns = HomeSessionGroups.columns(for: width)
                     ForEach(HomeSessionGroups.rows(groups, columns: columns)) { row in
                         HStack(alignment: .top, spacing: HomeSessionGroups.spacing) {
                             ForEach(row.placements) { placement in
@@ -132,8 +133,6 @@ struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.horizontal, 32)
             .padding(.vertical, 28)
-            .frame(maxWidth: 1180, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Inicio")
     }
@@ -202,23 +201,25 @@ private struct HomeGroupSection: View {
             // La misma altura con cualquier ícono: los grupos van uno al lado del otro y las tarjetas
             // tienen que empezar a la misma altura.
             .frame(height: 22)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: HomeSessionGroups.spacing, alignment: .top), count: columns),
-                      alignment: .leading, spacing: HomeSessionGroups.spacing) {
-                ForEach(group.items) { item in
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 6) {
-                            ProjectTile(project: item.project, size: 16)
-                            Text(item.project.isScratch ? item.project.name : "\(item.project.name) › \(item.branch.name)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .padding(.leading, 2)
-                        SessionCard(project: item.project, branch: item.branch, session: item.session)
+            VStack(spacing: HomeSessionGroups.spacing) {
+                ForEach(lines) { line in
+                    HStack(alignment: .top, spacing: HomeSessionGroups.spacing) {
+                        ForEach(line.items) { HomeSessionCard(project: $0.project, branch: $0.branch, session: $0.session) }
+                        // La última fila deja libres los lugares que le sobran.
+                        ForEach(line.items.count..<columns, id: \.self) { _ in Color.clear }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+
+    private struct Line: Identifiable {
+        let items: [HomeSessionGroups.Item]
+        var id: UUID { items[0].id }
+    }
+
+    private var lines: [Line] {
+        stride(from: 0, to: group.items.count, by: columns).map { Line(items: Array(group.items[$0..<min($0 + columns, group.items.count)])) }
     }
 }
