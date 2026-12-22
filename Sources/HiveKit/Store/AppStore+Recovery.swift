@@ -95,13 +95,18 @@ extension AppStore {
         return gitProblems[project.id] != nil && !headConfirmed(branch, in: project) ? "git no responde en este proyecto" : nil
     }
 
-    /// «Retomar las 3»: las abre de fondo, sin sacarte del Inicio. Las que no se pueden, quedan como están; de
-    /// las que resultan no tener cómo seguir, lo dice al final.
-    func resumeInterrupted(_ ids: [UUID]) {
-        let ready = ids.filter { id in
+    /// Las que se pueden retomar ahora: ni las que ya volvieron a arrancar, ni las que tienen algo que lo impide.
+    func resumable(_ ids: [UUID]) -> [UUID] {
+        ids.filter { id in
             guard let ctx = sessionContext(id), ctx.session.wasInterrupted(status: runtimes[id]?.status) else { return false }
             return interruptedState(ctx.session, branch: ctx.branch, project: ctx.project) == .ready
         }
+    }
+
+    /// «Retomar las 3»: las abre de fondo, sin sacarte del Inicio. Las que no se pueden, quedan como están; de
+    /// las que resultan no tener cómo seguir, lo dice al final.
+    func resumeInterrupted(_ ids: [UUID]) {
+        let ready = resumable(ids)
         guard !ready.isEmpty else { return }
         resuming += ready
         showNotice(ready.count == 1 ? "Retomando la tarea interrumpida" : "Retomando \(ready.count) tareas")

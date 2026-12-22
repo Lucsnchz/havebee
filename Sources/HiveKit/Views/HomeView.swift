@@ -315,7 +315,7 @@ private struct HomeGroupTitle: View {
     /// «Retomar las 3» y lo que cuesta. Cuenta solo las que se pueden retomar; las otras dicen por qué no.
     @ViewBuilder
     private var resumeControls: some View {
-        let ready = group.items.filter { store.interruptedState($0.session, branch: $0.branch, project: $0.project) == .ready }.map(\.id)
+        let ready = store.resumable(group.items.map(\.id))
         if !ready.isEmpty {
             Button(ready.count == 1 ? "Retomar" : "Retomar las \(ready.count)") { store.resumeInterrupted(ready) }
                 .buttonStyle(.hiveProminent)

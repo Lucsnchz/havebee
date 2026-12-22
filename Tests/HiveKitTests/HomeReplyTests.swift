@@ -309,6 +309,33 @@ struct HomeReplyTests {
         #expect(bench.field.minY != field.minY)
     }
 
+    @Test("Retomar la que estás leyendo: sigue en su lugar, pero el título ya no ofrece retomarla")
+    func resumeWhileReading() async throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "api", session: api, reply: "La v1 queda como estaba.", pending: true)])
+        let bench = try await HomeBench(w, size: CGSize(width: 1028, height: 500))
+        /// Los puntos con el color del botón principal en el renglón del título.
+        func resumeButton() throws -> Int {
+            let rep = try #require(Snapshot.bitmap(for: bench.host))
+            bench.host.cacheDisplay(in: bench.host.bounds, to: rep)
+            let scale = rep.pixelsWide / Int(bench.host.bounds.width)
+            return (180 * scale..<600 * scale).filter {
+                guard let color = rep.colorAt(x: $0, y: 113 * scale)?.usingColorSpace(.sRGB) else { return false }
+                return color.redComponent > 0.8 && color.blueComponent < 0.5
+            }.count
+        }
+        w.store.openHomeReply(w.id(api))
+        try await bench.pause(250)
+        #expect(try resumeButton() > 20)
+        #expect(w.store.resumable([w.id(api)]) == [w.id(api)])
+        try await bench.click(245, 120)
+        #expect(await waitUntil { w.runtime(api).status == .working })
+        try await bench.pause(250)
+        #expect(try resumeButton() == 0)
+        #expect(w.store.resumable([w.id(api)]).isEmpty && w.store.homePlaces.count(.interrupted) == 0)
+        #expect(w.store.homeReplies.openId == w.id(api))
+        try await bench.picture("inicio-retomada-leyendo")
+    }
+
     @Test("Con una tarjeta desplegada nadie cambia de grupo ni de orden; las sesiones nuevas van al final")
     func holdsPlaces() throws {
         let w = try HomeWorld.busy()
