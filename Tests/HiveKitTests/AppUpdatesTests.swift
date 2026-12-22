@@ -32,8 +32,13 @@ private final class HoldingUpdater: AppUpdating {
 
     func checkForUpdates() {}
     func observeCanCheck(_ change: @escaping @MainActor (Bool) -> Void) {}
-    func observeReady(_ change: @escaping @MainActor (String?) -> Void) { ready.observe(change) }
+    func observeReady(_ change: @escaping @MainActor @Sendable (String?) -> Void) { ready.observe(change) }
     func installAndRelaunch() { ready.install() }
+}
+
+@MainActor
+private final class Work {
+    var isRunning = true
 }
 
 @MainActor
@@ -164,13 +169,13 @@ struct AppUpdatesTests {
         let (fake, updates) = ready()
         let start = Date()
         func after(_ seconds: TimeInterval) { updates.checkCalm(now: start.addingTimeInterval(seconds), inFront: false, idle: 0) }
-        var busy = true
-        updates.restartWhenCalm { busy }
+        let work = Work()
+        updates.restartWhenCalm { work.isRunning }
         #expect(updates.waitsForCalm)
         after(0)
         after(30)
         #expect(fake.installs == 0)
-        busy = false
+        work.isRunning = false
         after(31)
         after(40)
         #expect(fake.installs == 0)
