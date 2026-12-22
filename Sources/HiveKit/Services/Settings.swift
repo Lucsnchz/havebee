@@ -409,7 +409,7 @@ struct SettingsFooter: View {
 
     var body: some View {
         Text(text)
-            .font(.caption)
+            .font(HiveFont.meta)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

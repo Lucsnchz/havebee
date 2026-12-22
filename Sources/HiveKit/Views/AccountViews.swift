@@ -58,7 +58,7 @@ private struct AccountSignInSection: View {
         Section {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "lock.icloud")
-                    .font(.system(size: 26))
+                    .font(HiveIcon.hero)
                     .foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -143,7 +143,7 @@ private struct AccountApprovalSections: View {
             Text("En una computadora donde ya usás la cuenta, abrí **Ajustes › Cuenta** y escribí este código:")
                 .fixedSize(horizontal: false, vertical: true)
             Text(code)
-                .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                .font(HiveFont.code)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -375,7 +375,7 @@ private struct DeviceRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "laptopcomputer")
-                .font(.system(size: 16))
+                .font(HiveIcon.button)
                 .foregroundStyle(.secondary)
                 .frame(width: 22)
                 .accessibilityHidden(true)
@@ -466,7 +466,7 @@ struct RecoveryKitSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(Self.lines(kit.code))
-                .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                .font(HiveFont.code)
                 .lineSpacing(6)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
@@ -536,14 +536,14 @@ enum RecoveryKitOutput {
     @MainActor
     static func print(_ code: String, email: String?) {
         let text = NSMutableAttributedString()
-        let title = NSFont.systemFont(ofSize: 20, weight: .bold)
-        let body = NSFont.systemFont(ofSize: 12)
+        let title = NSFont.systemFont(ofSize: HiveFont.Size.title, weight: .bold)
+        let body = NSFont.systemFont(ofSize: HiveFont.Size.secondary)
         text.append(NSAttributedString(string: "Kit de recuperación de Havebee\n\n", attributes: [.font: title]))
         if let email {
             text.append(NSAttributedString(string: "Cuenta: \(email)\n\n", attributes: [.font: body]))
         }
         text.append(NSAttributedString(string: RecoveryKitSheet.lines(code) + "\n\n",
-                                       attributes: [.font: NSFont.monospacedSystemFont(ofSize: 22, weight: .semibold)]))
+                                       attributes: [.font: NSFont.monospacedSystemFont(ofSize: HiveFont.Size.title, weight: .semibold)]))
         text.append(NSAttributedString(string: "Con este código recuperás tu cuenta si perdés todas tus computadoras. Guardalo en un lugar seguro y no se lo muestres a nadie: con él y tu mail se pueden leer tus datos.",
                                        attributes: [.font: body]))
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 468, height: 640))

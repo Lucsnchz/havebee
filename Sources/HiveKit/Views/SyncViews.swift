@@ -12,7 +12,7 @@ struct ElsewherePlaceholder: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 18))
+                    .font(HiveIcon.header)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
@@ -69,7 +69,7 @@ struct FollowControls: View {
                     }
                     if quiet {
                         Text("Con «Seguir igual» sigue acá con la última conversación que se guardó. Lo que tenga sin commitear queda allá.")
-                            .font(.callout)
+                            .font(HiveFont.secondary)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -137,7 +137,7 @@ struct AwayProjectRow: View {
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text("No está en esta computadora")
-                        .font(.system(size: 10.5))
+                        .font(HiveFont.meta)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -169,7 +169,7 @@ struct AwayProjectActions: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(project.name)
-                    .font(.headline)
+                    .font(HiveFont.heading)
                 Text(summary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

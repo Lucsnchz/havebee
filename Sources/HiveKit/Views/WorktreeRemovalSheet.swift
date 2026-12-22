@@ -25,13 +25,13 @@ struct WorktreeRemovalSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Label(Self.title, systemImage: "externaldrive.badge.minus")
-                .font(.title2.weight(.semibold))
+                .font(HiveFont.title)
             if let id = branchId, let ctx = store.branchContext(id) {
-                Text(ctx.branch.name).font(.headline).textSelection(.enabled)
-                Text(ctx.branch.worktreePath ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
+                Text(ctx.branch.name).font(HiveFont.heading).textSelection(.enabled)
+                Text(ctx.branch.worktreePath ?? "").font(HiveFont.monoMeta).foregroundStyle(.secondary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
-            Text(removal.message).font(.callout).foregroundStyle(.secondary)
+            Text(removal.message).font(HiveFont.secondary).foregroundStyle(.secondary)
             Divider()
             if loading { ProgressView("Revisando cambios y commits…") }
             else if let review {
@@ -42,10 +42,10 @@ struct WorktreeRemovalSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(review.changes.count) \(review.changes.count == 1 ? "archivo" : "archivos") con cambios sin guardar en un commit.").fontWeight(.semibold)
                         ForEach(review.changes.prefix(5)) { change in
-                            Text("\(change.code)  \(change.path)").font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                            Text("\(change.code)  \(change.path)").font(HiveFont.monoMeta).lineLimit(1).truncationMode(.middle)
                         }
-                        if review.changes.count > 5 { Text("Y \(review.changes.count - 5) más…").font(.caption) }
-                        Text("Al borrar el worktree se pierden estos cambios.").font(.callout)
+                        if review.changes.count > 5 { Text("Y \(review.changes.count - 5) más…").font(HiveFont.meta) }
+                        Text("Al borrar el worktree se pierden estos cambios.").font(HiveFont.secondary)
                     }
                     .foregroundStyle(Theme.danger)
                 }
@@ -58,17 +58,17 @@ struct WorktreeRemovalSheet: View {
                     .disabled(!review.canDeleteBranch)
                 Text(review.protectedBranch ? "La rama principal está protegida: se conserva."
                      : "Si dejás esta opción apagada, la rama queda disponible para crear otro worktree. La rama remota se conserva.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(HiveFont.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if review.needsTypedName(deleteBranch: deleteBranch) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Para confirmar, escribí exactamente: \(review.branch)").font(.callout.weight(.semibold))
+                        Text("Para confirmar, escribí exactamente: \(review.branch)").font(HiveFont.secondary.weight(.semibold))
                         TextField("Nombre de la rama", text: $confirmation).textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
                 }
             }
             Text("Borrar el worktree elimina su carpeta completa, incluidos .env y archivos ignorados\(databaseNote). No se puede deshacer desde Havebee.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(HiveFont.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             HStack {
                 Button("Solo quitar de Havebee") {

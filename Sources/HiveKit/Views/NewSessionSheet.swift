@@ -122,7 +122,7 @@ struct SessionPromptField: View {
         VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topLeading) {
                 MCPPlainTextEditor(text: Binding(get: { prompt ?? "" }, set: { prompt = $0.isEmpty ? nil : $0 }),
-                                   font: .systemFont(ofSize: 13), label: "Pedido", takesFocus: takesFocus)
+                                   font: .systemFont(ofSize: HiveFont.Size.body), label: "Pedido", takesFocus: takesFocus)
                 if prompt == nil {
                     Text("Qué querés que haga. Si lo dejás vacío, te espera.")
                         .font(HiveFont.body)

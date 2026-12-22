@@ -79,7 +79,7 @@ struct DiffCommentComposer: View {
                 .font(HiveFont.meta.weight(.semibold))
                 .foregroundStyle(Theme.secondaryText)
             ZStack(alignment: .topLeading) {
-                MCPPlainTextEditor(text: $review.note, font: .systemFont(ofSize: 13), label: "Comentario, " + DiffComment.place(draft.lines),
+                MCPPlainTextEditor(text: $review.note, font: .systemFont(ofSize: HiveFont.Size.body), label: "Comentario, " + DiffComment.place(draft.lines),
                                    takesFocus: true)
                 if review.note.isEmpty {
                     Text("Qué hay que cambiar o explicar")

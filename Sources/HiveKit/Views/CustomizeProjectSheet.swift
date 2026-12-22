@@ -44,7 +44,7 @@ struct CustomizeProjectSheet: View {
                                     if option == color {
                                         Circle().strokeBorder(.white, lineWidth: 2).padding(2)
                                         Image(systemName: "checkmark")
-                                            .font(.system(size: 9, weight: .heavy))
+                                            .font(HiveIcon.mark)
                                             .foregroundStyle(.white)
                                     }
                                 }
@@ -125,7 +125,7 @@ struct CustomizeProjectSheet: View {
                                         }
                                 }
                                 Text((path as NSString).lastPathComponent)
-                                    .font(.caption2)
+                                    .font(HiveFont.meta)
                                     .foregroundStyle(path == form.imagePath ? .primary : .secondary)
                                     .lineLimit(1)
                                     .frame(width: 64)
@@ -148,7 +148,7 @@ struct CustomizeProjectSheet: View {
                         form.symbol = name
                     } label: {
                         Image(systemName: name)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(HiveIcon.button.weight(.semibold))
                             .frame(width: 30, height: 30)
                             .foregroundStyle(name == form.symbol ? .white : .primary)
                             .background(name == form.symbol ? color.color : Color.primary.opacity(0.06),
@@ -169,7 +169,7 @@ struct CustomizeProjectSheet: View {
                         form.emoji = option
                     } label: {
                         Text(option)
-                            .font(.system(size: 18))
+                            .font(HiveIcon.header)
                             .frame(width: 30, height: 30)
                             .background(option == form.emoji ? color.color.opacity(0.35) : Color.primary.opacity(0.06),
                                         in: RoundedRectangle(cornerRadius: 7))
@@ -193,7 +193,7 @@ struct CustomizeProjectSheet: View {
                     }
                     .onSubmit { form.finishEmoji() }
                 Text("⌃⌘Espacio abre el selector de emojis")
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
             }
         }

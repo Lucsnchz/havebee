@@ -257,9 +257,9 @@ private struct HandoffHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: icon)
-                .font(.title2.weight(.semibold))
+                .font(HiveFont.title)
             Text(subtitle)
-                .font(.callout)
+                .font(HiveFont.secondary)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -460,14 +460,14 @@ struct IncomingHandoffBanner: View {
                         store.dismissIncoming(package.id)
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(HiveIcon.mark)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                     .help("Ahora no")
                     .accessibilityLabel("Ahora no")
                 }
-                .font(.system(size: 12.5))
+                .font(HiveFont.body)
                 .padding(.leading, 14)
                 .padding(.trailing, 12)
                 .padding(.vertical, 9)

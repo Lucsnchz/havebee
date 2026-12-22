@@ -92,7 +92,7 @@ struct NewBranchSheet: View {
                 if let error {
                     Text(error)
                         .foregroundStyle(Theme.danger)
-                        .font(.callout)
+                        .font(HiveFont.secondary)
                         .textSelection(.enabled)
                 }
             }
@@ -146,7 +146,7 @@ struct NewBranchSheet: View {
                 .focused($nameFocused)
             if let nameError {
                 Text(nameError)
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -191,9 +191,9 @@ struct NewBranchSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Este repo todavía no tiene commits", systemImage: "info.circle.fill")
                 .foregroundStyle(Theme.info)
-                .font(.callout.weight(.semibold))
+                .font(HiveFont.secondary.weight(.semibold))
             Text("Git necesita un primer commit para crear ramas. Podés crear uno vacío y seguir.")
-                .font(.callout)
+                .font(HiveFont.secondary)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Crear primer commit") { createFirstCommit() }
@@ -218,7 +218,7 @@ struct NewBranchSheet: View {
                 }
                 .pickerStyle(.segmented)
                 Text(Self.modeExplanation(mode))
-                    .font(.caption)
+                    .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -234,7 +234,7 @@ struct NewBranchSheet: View {
                            isOn: Binding(get: { copyIgnored && !Self.nothingToCopy(includeFiles) }, set: { copyIgnored = $0 }))
                         .disabled(Self.nothingToCopy(includeFiles))
                     Text(includesCaption)
-                        .font(.caption)
+                        .font(HiveFont.meta)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 VStack(alignment: .leading, spacing: 5) {
@@ -242,12 +242,12 @@ struct NewBranchSheet: View {
                     if isLaravel && setupOrigin == .suggested && !setupEdited {
                         Text(herd == nil ? "Composer, clave si falta, storage y assets. MCP heredados para esta rama."
                              : "Sitio propio en Herd, mismo PHP, Composer, storage y assets. MCP para esta rama.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(HiveFont.meta).foregroundStyle(.secondary)
                         Text(databaseInUse ? "No ejecuta migraciones; la IA espera a que termine."
                              : "Conserva la conexión del .env. No ejecuta migraciones; la IA espera a que termine.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(HiveFont.meta).foregroundStyle(.secondary)
                         if runSetup, let setupURL {
-                            Label(setupURL, systemImage: "globe").font(.caption).foregroundStyle(Theme.info)
+                            Label(setupURL, systemImage: "globe").font(HiveFont.meta).foregroundStyle(Theme.info)
                         }
                         if let databasePreview, copyIgnored {
                             Toggle("Base de datos propia", isOn: $ownDatabase)
@@ -255,7 +255,7 @@ struct NewBranchSheet: View {
                                 .padding(.top, 4)
                             Text(ownDatabase ? Self.databaseCaption(databasePreview, worktreePath: location == .sibling ? siblingPath : nestedPath)
                                  : "Usa la misma base que el proyecto principal: lo que migre esta rama lo ven todas.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(HiveFont.meta).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -265,12 +265,12 @@ struct NewBranchSheet: View {
                         .labelsHidden()
                         .lineLimit(1...6)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(.callout, design: .monospaced))
+                        .font(HiveFont.mono)
                         .disabled(!runSetup)
                     }
                     if let setupOrigin, !setupEdited {
                         Text(setupOrigin.label)
-                            .font(.caption)
+                            .font(HiveFont.meta)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
@@ -315,7 +315,7 @@ struct NewBranchSheet: View {
                 return path.isEmpty ? "" : " · " + (path as NSString).abbreviatingWithTildeInPath
             }()
             Text("\(branchName)\(place)")
-                .font(.caption.monospaced())
+                .font(HiveFont.monoMeta)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -632,12 +632,12 @@ struct SessionChoiceChip: View {
                     AgentLogo(kind: kind, size: 14)
                 } else {
                     Image(systemName: "nosign")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(HiveFont.meta.weight(.medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 14, height: 14)
                 }
                 Text(kind?.defaultName ?? "Ninguna")
-                    .font(.callout.weight(selected ? .semibold : .regular))
+                    .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
             }
             .padding(.horizontal, 9)
