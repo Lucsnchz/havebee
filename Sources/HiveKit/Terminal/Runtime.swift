@@ -39,6 +39,8 @@ public final class SessionRuntime {
     @ObservationIgnored var manuallyInterrupted = false
     /// Lo último que dijo Codex de su turno con la señal de la terminal (ver `AgentSignal`).
     @ObservationIgnored var turnSignal: AgentSignal.State?
+    /// Cuándo le contestaste a Codex frenado, hasta que diga que siguió (ver `tickAnswered`).
+    @ObservationIgnored var answeredAt: Date?
     /// Si le pediste que se cierre desde la terminal (/exit, Ctrl+C): ese cierre no es una caída.
     @ObservationIgnored var closeRequest = AgentCloseRequest()
 

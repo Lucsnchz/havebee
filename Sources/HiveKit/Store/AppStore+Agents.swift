@@ -10,6 +10,10 @@ extension AppStore {
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else { return }
         rt.closeRequest.typed(data, at: environment.now())
+        // Un pedido de Codex se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
+        if rt.turnSignal == .blocked, data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
+            rt.answeredAt = environment.now()
+        }
         // Con un turno de Codex en curso, la tecla no dice qué pasó: Ctrl+C pudo borrar solo el texto y Esc,
         // rechazar un pedido y seguir. Lo cuenta su señal, que llega enseguida si el turno se frenó.
         if rt.turnSignal == .working || rt.turnSignal == .blocked,
@@ -125,6 +129,7 @@ extension AppStore {
               !rt.isStopping, !rt.status.isStopping, signal.counts(for: rt.kind) else { return }
         let outcome = AgentEventInterpreter.interpret(signal, agent: rt.kind, status: rt.status, after: rt.turnSignal)
         rt.turnSignal = signal.state
+        if signal.state != .blocked { rt.answeredAt = nil }
         // El turno sigue vivo: la tecla con la que quisiste cortarlo no lo frenó.
         if signal.state == .working || signal.state == .blocked { rt.manuallyInterrupted = false }
         // Lo que pregunta al arrancar no toca lo pendiente: si estaba retomando una tarea, sigue a medias.
@@ -195,14 +200,33 @@ extension AppStore {
         if status == .working {
             rt.workingSince = environment.now()
         } else if status.needsYou && !quiet {
-            if !isFocused(rt.sessionId) {
-                // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
-                rt.unseenByPermission = status == .attention && (!rt.unseen || rt.unseenByPermission)
-                rt.unseen = true
-                if let body { postNotification(rt.sessionId, body: body, status: status) }
-            }
-            updateBadge()
+            markUnseen(rt, notify: body)
         }
+    }
+
+    /// Te espera: si no la estás mirando, queda sin ver y avisa con `body`.
+    private func markUnseen(_ rt: SessionRuntime, notify body: String?) {
+        if !isFocused(rt.sessionId) {
+            // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
+            rt.unseenByPermission = rt.status == .attention && (!rt.unseen || rt.unseenByPermission)
+            rt.unseen = true
+            if let body { postNotification(rt.sessionId, body: body, status: rt.status) }
+        }
+        updateBadge()
+    }
+
+    /// Cuánto puede tardar Codex en decir que siguió después de que le contestaste.
+    static let answerGrace: TimeInterval = 3
+
+    /// Le contestaste a Codex y te fuiste, pero sigue frenado: había otro pedido detrás, y ese no lo avisa.
+    private func tickAnswered(_ rt: SessionRuntime, now: Date) {
+        guard let answeredAt = rt.answeredAt, now.timeIntervalSince(answeredAt) >= Self.answerGrace else { return }
+        rt.answeredAt = nil
+        // Si la estás mirando, ya lo ves.
+        guard !isFocused(rt.sessionId) else { return }
+        let text = "Sigue esperando que le respondas"
+        rt.statusNotice = text
+        markUnseen(rt, notify: text)
     }
 
     /// Cada segundo, la regla del silencio para los agentes que figuran trabajando. Con subagentes o un
@@ -211,6 +235,7 @@ extension AppStore {
         guard !isShuttingDown else { return }
         let now = environment.now()
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
+        for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {
             if rt.backgroundAgents > 0 {
                 guard BackgroundRule.expired(now: now, lastEvent: rt.lastEventAt) else { continue }

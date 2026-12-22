@@ -126,6 +126,7 @@ extension AppStore {
         rt.isStopping = false
         rt.manuallyInterrupted = false
         rt.turnSignal = nil
+        rt.answeredAt = nil
         rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
         var plan = plan

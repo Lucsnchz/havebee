@@ -96,14 +96,42 @@ struct StoreCodexSignalTests {
         w.store.select(nil)
         blink(w, terminal, seconds: 600)
         #expect(await waitUntil { rt.title == "codex" })
-        #expect(rt.status == .attention && rt.notice == AgentEventInterpreter.permissionNotification)
-        #expect(w.store.permissionCount == 1)
+        #expect(rt.status == .attention && w.store.permissionCount == 1)
         #expect(try w.activity == Activity(attention: 1))
+        // Te fuiste sin verlo: avisa, una sola vez.
+        #expect(rt.notice == "Sigue esperando que le respondas" && w.world.badge == "1")
+        #expect(w.world.notifier.posts.map(\.body) == ["Sigue esperando que le respondas"])
 
         w.store.userInput(session.id, [13][...])
         terminal.receiveSignal("state=working:app=codex")
         #expect(await waitUntil { rt.status == .working })
-        #expect(w.store.permissionCount == 0 && w.world.notifier.posts.isEmpty)
+        w.wait(seconds: 5)
+        #expect(w.store.permissionCount == 0 && w.world.badge == nil && w.world.notifier.posts.count == 1)
+    }
+
+    @Test("Si viste el pedido y te fuiste sin contestarlo, o contestaste y seguís ahí, no avisa de nuevo")
+    func alreadySeen() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá los archivos\r".utf8)[...])
+        w.store.handle(AgentSignal(app: "codex", state: .blocked, need: .permission), from: terminal, session: session.id)
+        #expect(w.world.notifier.posts.count == 1)
+        w.world.appActive = true
+        w.store.select(.session(session.id))
+        w.store.activate(session.id)
+        w.store.userInput(session.id, Array("\u{1B}[B".utf8)[...]) // solo eligió otra opción
+        w.store.select(nil)
+        w.wait(seconds: 10)
+        #expect(rt.status == .attention && !rt.unseen)
+
+        w.store.select(.session(session.id))
+        w.store.userInput(session.id, Array("y".utf8)[...])
+        w.wait(seconds: 10) // el segundo pedido quedó a la vista
+        w.store.select(nil)
+        w.wait(seconds: 10)
+        #expect(rt.status == .attention && !rt.unseen && w.world.badge == nil)
+        #expect(w.world.notifier.posts.count == 1)
     }
 
     @Test("Esc rechaza el pedido y frena el turno: te toca, sin aviso ni nada pendiente")
