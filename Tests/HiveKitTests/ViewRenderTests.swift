@@ -107,6 +107,7 @@ final class SnapshotDefaults {
     let defaults: UserDefaults
 
     init() {
+        _ = HiddenWindows.installed
         suiteName = dir.url.appendingPathComponent("preferencias").path
         defaults = UserDefaults(suiteName: suiteName)!
     }

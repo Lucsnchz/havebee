@@ -126,6 +126,7 @@ final class TestWorld {
     let defaults = UserDefaults(suiteName: "hive-world-\(UUID().uuidString)")!
 
     init() {
+        _ = HiddenWindows.installed
         var paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
         // La dirección de un socket tiene que ser corta.
         paths.permissionsDir = TestTemp.root.appendingPathComponent("p" + UUID().uuidString.prefix(8))
