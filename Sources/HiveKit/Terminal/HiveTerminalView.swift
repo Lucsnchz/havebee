@@ -71,6 +71,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     private var startupQuestion: AgentSignal?
     /// Una tecla o la rueda está moviendo el scroll (ver `TerminalScrollBar.scrolled`).
     private var isScrollingByHand = false
+    /// Si estás leyendo más arriba y qué llegó mientras tanto (ver `TerminalEndButton`).
+    let reading = TerminalReading()
+    /// Con el scroll en otro lado que el final. La pantalla alternativa no tiene scroll.
+    var isScrolledUp: Bool { canScroll && scrollPosition < 1 }
 
     /// Cómo se llama en SwiftTerm la vista que dibuja su barra de desplazamiento.
     static let builtInScrollIndicator = NSUserInterfaceItemIdentifier("SwiftTermOverlayScrollerIndicator")
@@ -403,7 +407,12 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     func receive(_ slice: ArraySlice<UInt8>) {
         if capturesStartupOutput { startupOutput.append(slice) }
         onOutput?()
-        defer { scrollBar?.contentChanged() }
+        // Mientras leés más arriba, un renglón nuevo cambia el lugar que ocupa lo que ves en el total.
+        let place = reading.isAway ? [scrollPosition, scrollThumbsize] : nil
+        defer {
+            scrollBar?.contentChanged()
+            reading.update(isAway: isScrolledUp, newLines: place.map { $0 != [scrollPosition, scrollThumbsize] } ?? false)
+        }
         guard preservesScrollbackOnClear else {
             feed(byteArray: slice)
             return
@@ -464,6 +473,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     public func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         var size = getWindowSize()
         _ = process.updateWindowSize(&size)
+        reading.update(isAway: isScrolledUp)
     }
 
     public func setTerminalTitle(source: TerminalView, title: String) {
@@ -509,7 +519,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// La barra de desplazamiento de quien la muestra.
     private var scrollBar: TerminalScrollBar? { (superview as? TerminalHostView)?.scrollBar }
 
-    public func scrolled(source: TerminalView, position: Double) { scrollBar?.scrolled(byHand: isScrollingByHand) }
+    public func scrolled(source: TerminalView, position: Double) {
+        scrollBar?.scrolled(byHand: isScrollingByHand)
+        reading.update(isAway: isScrolledUp)
+    }
     public func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 
     /// OSC 52: los programas pueden copiar al portapapeles. Leerlo no: queda el nil por defecto

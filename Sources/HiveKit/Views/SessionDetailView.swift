@@ -43,6 +43,12 @@ struct SessionDetailView: View {
                         }
                         TerminalContainer(terminal: rt.terminal)
                             .background(terminalBackground)
+                            .overlay(alignment: .bottomTrailing) {
+                                if let terminal = rt.terminal {
+                                    TerminalEndButton(terminal: terminal)
+                                        .environment(\.colorScheme, terminalIsLight ? .light : .dark)
+                                }
+                            }
                             .disabled(rt.isSwitchingAgent)
                             .overlay {
                                 if rt.isSwitchingAgent {

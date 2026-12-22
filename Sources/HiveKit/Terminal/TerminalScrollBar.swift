@@ -65,7 +65,7 @@ final class TerminalScrollBar: NSView {
     }
 
     private var canScroll: Bool { terminal?.canScroll == true }
-    private var isAtEnd: Bool { !canScroll || (terminal?.scrollPosition ?? 1) >= 1 }
+    private var isAtEnd: Bool { terminal?.isScrolledUp != true }
 
     /// Se deja ver un momento.
     func reveal() {
