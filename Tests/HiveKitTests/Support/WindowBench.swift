@@ -82,7 +82,7 @@ final class WindowBench: MouseBench {
 
     init(_ daily: DailyWorld, layout: HiveLayout = .compact, appearance: NSAppearance.Name = .darkAqua,
          size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "", theme: TerminalPreferences.Theme = .system,
-         material: FloatingMaterial = .translucent) async throws {
+         material: FloatingMaterial = .translucent, active: Bool = false) async throws {
         _ = NSApplication.shared
         self.daily = daily
         preferences.defaults.set(layout.rawValue, forKey: "layout")
@@ -95,8 +95,10 @@ final class WindowBench: MouseBench {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Como la que arma SwiftUI, el contenido sigue debajo de la barra (con el árbol, así no se dibuja la lista).
         let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .miniaturizable]
-        window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size),
-                          styleMask: layout == .compact ? style.union(.fullSizeContentView) : style, backing: .buffered, defer: false)
+        // `active`: como la que estás usando. En las demás, macOS se guarda el primer clic.
+        window = (active ? ActiveWindow.self : NSWindow.self).init(
+            contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size),
+            styleMask: layout == .compact ? style.union(.fullSizeContentView) : style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = NSHostingView(rootView: view)

@@ -108,18 +108,21 @@ struct Chip: View {
 /// sigue corriendo aunque cambies de sesión).
 struct TerminalContainer: NSViewRepresentable {
     let terminal: NSView?
+    /// Si toma el teclado al mostrarse. Con dos paneles, solo el elegido.
+    var takesFocus = true
 
     func makeNSView(context: Context) -> TerminalHostView {
         TerminalHostView()
     }
 
     func updateNSView(_ host: TerminalHostView, context: Context) {
-        host.show(terminal)
+        host.show(terminal, takesFocus: takesFocus)
     }
 }
 
 final class TerminalHostView: NSView {
     private weak var current: NSView?
+    private var takesFocus = false
     let scrollBar = TerminalScrollBar(frame: .zero)
 
     override init(frame: NSRect) {
@@ -144,10 +147,16 @@ final class TerminalHostView: NSView {
         }
     }
 
-    func show(_ view: NSView?) {
+    func show(_ view: NSView?, takesFocus: Bool = true) {
+        let chosen = takesFocus && !self.takesFocus
+        self.takesFocus = takesFocus
         // Si es la misma terminal pero otro contenedor se la llevó (el popover de un comando y la
         // esquinita muestran la misma), hay que volver a ponerla acá.
-        guard view !== current || (view != nil && view?.superview !== self) else { return }
+        guard view !== current || (view != nil && view?.superview !== self) else {
+            // Es la misma, pero ahora es la elegida de las dos que están a la vista.
+            if chosen, let view { focusSoon(view) }
+            return
+        }
         if current?.superview === self { current?.removeFromSuperview() }
         current = view
         scrollBar.terminal = view as? HiveTerminalView
@@ -157,11 +166,17 @@ final class TerminalHostView: NSView {
         view.frame = terminalFrame
         addSubview(view, positioned: .below, relativeTo: scrollBar)
         needsLayout = true
+        if takesFocus { focusSoon(view) }
+    }
+
+    private func focusSoon(_ view: NSView) {
         // Se mira acá, mientras se procesa el evento que cambió de sesión.
         let clicked = Self.isRecentClick(NSApplication.shared.currentEvent)
-        DispatchQueue.main.async { [weak view] in
-            guard let view, let window = view.window,
-                  Self.shouldTakeFocus(from: window.firstResponder, in: window, afterClick: clicked) else { return }
+        DispatchQueue.main.async { [weak self, weak view] in
+            guard let self, self.takesFocus, let view, let window = view.window else { return }
+            // Lo tenía otra terminal, o su barra de búsqueda. Si es la de esta, ya está donde tiene que estar.
+            let holder = HiveNavigator.terminal(containing: window.firstResponder)
+            guard holder !== view, holder != nil || Self.shouldTakeFocus(from: window.firstResponder, in: window, afterClick: clicked) else { return }
             window.makeFirstResponder(view)
         }
     }

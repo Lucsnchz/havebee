@@ -352,7 +352,10 @@ struct SessionRow: View {
     var body: some View {
         let rt = store.runtimes[session.id]
         let drift = store.agentDrift(session.id)
+        let selected = store.selection == .session(session.id)
+        let side = store.openPair?.side(of: session.id)
         HStack(spacing: 7) {
+            if let side { PaneSideIcon(side: side) }
             AgentLogo(kind: session.kind, size: 15)
             Text(SessionTitle.shown(session, running: rt?.runningCommand))
                 .lineLimit(1)
@@ -376,15 +379,22 @@ struct SessionRow: View {
                 StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
             }
         }
-        .openRow(store.selection == .session(session.id))
+        .openRow(selected, beside: side != nil && !selected)
+        .background {
+            // Toda la fila, también la sangría.
+            OptionClick { store.viewBeside(session.id) }
+                .padding(.vertical, -8)
+                .padding(.horizontal, -60)
+        }
         // Al pasar el mouse, lo que pide el agente si espera tu permiso o por qué se cortó (o dónde trabaja).
         .help(rt?.status.explained(by: rt?.notice) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText(rt, drift: drift))
+        .accessibilityLabel(accessibilityText(rt, drift: drift, side: side))
     }
 
-    private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?) -> String {
+    private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
         var text = "\(session.name), \(session.kind.label)"
+        if let side { text += ", " + side.paneName.lowercased() }
         if let command = rt?.runningCommand { text += ", corriendo \(command)" }
         if let drift { text += ", el agente trabaja en \(drift.branchName)" }
         if session.sentAway != nil { text += ", en tu otro dispositivo" }
@@ -399,10 +409,11 @@ struct SessionRow: View {
 
 private extension View {
     /// La rama o la sesión que tenés abierta: la misma placa que su proyecto, y termina donde la de él.
-    func openRow(_ open: Bool, leading: CGFloat = 6) -> some View {
+    /// `beside`: la sesión que se ve al lado de la que tiene el teclado, solo con el contorno, como en las pestañas.
+    func openRow(_ open: Bool, beside: Bool = false, leading: CGFloat = 6) -> some View {
         padding(.trailing, 4)
             .background {
-                NavigationSelectionBackground(selected: open, cornerRadius: 6)
+                NavigationSelectionBackground(selected: open, beside: beside, cornerRadius: 6)
                     .padding(.leading, -leading)
                     .padding(.vertical, -4)
             }
@@ -482,6 +493,13 @@ struct SessionMenu: View {
 
     var body: some View {
         let rt = store.runtimes[session.id]
+        if store.openPair?.contains(session.id) == true {
+            Button("Cerrar el panel de al lado") { store.toggleBeside() }
+            Divider()
+        } else if store.canViewBeside(session.id) {
+            Button("Ver al lado") { store.viewBeside(session.id) }
+            Divider()
+        }
         Button("Renombrar…") { store.beginRename(.session(session.id)) }
         if rt?.isRunning == true {
             Button("Reiniciar") { store.requestRestart(session.id) }

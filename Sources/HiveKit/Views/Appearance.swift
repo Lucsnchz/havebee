@@ -26,6 +26,8 @@ extension TintColor {
 struct NavigationSelectionBackground: View {
     let selected: Bool
     var hovering = false
+    /// Abierta al lado de la que tiene el teclado: solo un contorno fino.
+    var beside = false
     var cornerRadius: CGFloat = 14
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -35,6 +37,7 @@ struct NavigationSelectionBackground: View {
             .fill(selected ? Theme.selectionFill : Color.primary.opacity(hovering ? 0.06 : 0))
             .overlay {
                 shape.strokeBorder(selected ? Theme.selection : .clear, lineWidth: contrast == .increased ? 3 : 2)
+                if beside { shape.strokeBorder(Theme.selection.opacity(0.45)) }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

@@ -603,7 +603,7 @@ struct AllTabsMenu: View {
 
     private func items(_ tabs: [ProjectTabs.Tab]) -> some View {
         ForEach(tabs) { tab in
-            Toggle(isOn: Binding(get: { store.selection == .session(tab.id) }, set: { _ in store.select(.session(tab.id)) })) {
+            Toggle(isOn: Binding(get: { store.selection == .session(tab.id) || store.openPair?.contains(tab.id) == true }, set: { _ in store.select(.session(tab.id)) })) {
                 Label { Text(Self.title(tab.session, store.runtimes[tab.id])) } icon: { Image(nsImage: AgentLogo.menuImage(tab.session.kind)) }
             }
         }
@@ -716,15 +716,31 @@ private struct SessionTabsLayout: Layout {
     }
 }
 
-/// El fondo de una pestaña: la abierta es una pastilla del mismo gris que marca el proyecto abierto en el riel.
+/// El fondo de una pestaña: la abierta es una pastilla del mismo gris que marca el proyecto abierto en el riel. La que
+/// está al lado también está abierta, pero el teclado lo tiene la otra: solo el contorno.
 private struct TabPill: View {
     static let radius: CGFloat = 8
     let selected: Bool
     let hovering: Bool
+    var beside = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        shape
             .fill(selected ? Theme.selectionFill : Color.primary.opacity(hovering ? 0.06 : 0))
+            .overlay { if beside { shape.strokeBorder(Theme.selection.opacity(0.45)) } }
+    }
+}
+
+/// De qué lado está una sesión abierta con otra, en su pestaña o su fila.
+struct PaneSideIcon: View {
+    let side: SessionPair.Side
+
+    var body: some View {
+        Image(systemName: side.symbol)
+            .font(HiveFont.meta)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 }
 
@@ -781,6 +797,7 @@ struct SessionTab: View {
 
     var body: some View {
         let selected = store.selection == .session(session.id)
+        let side = store.openPair?.side(of: session.id)
         let rt = store.runtimes[session.id]
         let drift = store.agentDrift(session.id)
         let hasStatus = rt.map { $0.status != .dormant } ?? false
@@ -788,6 +805,7 @@ struct SessionTab: View {
             withAnimation(.snappy) { store.select(.session(session.id)) }
         } label: {
             HStack(spacing: 6) {
+                if let side { PaneSideIcon(side: side) }
                 AgentLogo(kind: session.kind, size: 14)
                 Text(SessionTitle.shown(session, running: rt?.runningCommand))
                     .lineLimit(1)
@@ -802,7 +820,7 @@ struct SessionTab: View {
                 }
             }
             .font(.system(size: 12, weight: selected ? .semibold : .regular))
-            .foregroundStyle(selected ? .primary : .secondary)
+            .foregroundStyle(selected || side != nil ? .primary : .secondary)
             .padding(.leading, 12)
             // Sin estado, todo el lugar es del título, y la ✕ aparece encima.
             .padding(.trailing, hasStatus ? 30 : 12)
@@ -814,23 +832,27 @@ struct SessionTab: View {
                     .frame(width: 16)
                     .padding(.trailing, 8)
             }
-            .background { TabPill(selected: selected, hovering: hovering) }
+            .background { TabPill(selected: selected, hovering: hovering, beside: side != nil && !selected) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background { OptionClick { store.viewBeside(session.id) } }
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.beginRename(.session(session.id)) })
         .onHover {
             hovering = $0
             doing = $0 ? rt?.doing : nil
         }
         .onChange(of: rt?.status) { if hovering { doing = rt?.doing } }
-        .help(helpText(rt: rt, drift: drift))
-        .accessibilityLabel(accessibilityText(rt: rt, drift: drift))
+        .help(helpText(rt: rt, drift: drift, side: side))
+        .accessibilityLabel(accessibilityText(rt: rt, drift: drift, side: side))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Archivar") { store.requestArchive(session.id) }
         .accessibilityAction(named: "Renombrar") { store.beginRename(.session(session.id)) }
         // Lo que se hace arrastrando, sin el mouse.
         .accessibilityActions {
+            if side == nil, store.canViewBeside(session.id) {
+                Button("Ver al lado") { store.viewBeside(session.id) }
+            }
             if index > 0 {
                 Button("Mover a la izquierda") { store.moveTab(session.id, by: -1) }
                 Button("Poner primera") { store.moveTab(session.id, to: 0) }
@@ -873,21 +895,23 @@ struct SessionTab: View {
     }
 
     /// El nombre entero, qué pasa y cómo llegar con el teclado, un renglón cada cosa.
-    private func helpText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
-        let rename = "Doble clic para renombrar"
+    private func helpText(rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
+        let rename = "Doble clic para renombrar" + (side == nil && store.canViewBeside(session.id) ? " · ⌥ clic para verla al lado" : "")
         return [
             (project.isScratch ? names(rt) : names(rt) + [branch.name]).joined(separator: " · "),
             SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.notice, doing: doing,
                              home: session.elsewhere.map(store.account.deviceName)),
             drift.map { DriftedBranch.description($0, from: branch) },
+            side.map { "\($0.paneName) (\($0.shortcut))" },
             // ⌘N, en las nueve primeras.
             HiveCommands.Shortcut.tab(index).map { "\($0) · \(rename)" } ?? rename,
         ].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// «Claude 1, rama main, Necesita permiso: Pide permiso para editar app.php».
-    private func accessibilityText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
+    private func accessibilityText(rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
         var parts = names(rt)
+        if let side { parts.append(side.paneName.lowercased()) }
         if !project.isScratch { parts.append("rama \(branch.name)") }
         if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
         if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.notice) ?? rt.status.label(for: session.kind)) }

@@ -26,55 +26,7 @@ struct SessionDetailView: View {
             // herramientas y deja un hueco vacío arriba.
             HSplitView {
                 VStack(spacing: 0) {
-                    if rt.status == .dormant, let home = ctx.session.elsewhere {
-                        ElsewherePlaceholder(session: ctx.session, home: home)
-                    } else if rt.status == .dormant, let sent = ctx.session.sentAway {
-                        SentAwayPlaceholder(sessionId: sessionId, sent: sent)
-                    } else if rt.status == .dormant && !active {
-                        InactiveBranchPlaceholder(project: ctx.project, branch: ctx.branch) {
-                            store.openInactiveSession(sessionId)
-                        }
-                    } else {
-                        if let head = store.movedHead(for: sessionId) {
-                            MovedHeadBanner(project: ctx.project, branch: ctx.branch, head: head)
-                        }
-                        if let draft = ctx.session.recoveredDraft {
-                            RecoveredDraftBanner(sessionId: sessionId, agent: ctx.session.kind, draft: draft)
-                        }
-                        TerminalContainer(terminal: rt.terminal)
-                            .background(terminalBackground)
-                            .overlay(alignment: .bottomTrailing) {
-                                if let terminal = rt.terminal {
-                                    TerminalEndButton(terminal: terminal)
-                                        .environment(\.colorScheme, terminalIsLight ? .light : .dark)
-                                }
-                            }
-                            .disabled(rt.isSwitchingAgent)
-                            .overlay {
-                                if rt.isSwitchingAgent {
-                                    ProgressView {
-                                        Text("Guardando contexto y cambiando de IA…").foregroundStyle(.primary)
-                                    }
-                                    .padding(20)
-                                    .hiveFloating(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                // Mientras se arma el lanzamiento (búsquedas en disco), algo que diga que viene.
-                                if rt.isLaunching && rt.terminal == nil {
-                                    LaunchingIndicator(kind: ctx.session.kind)
-                                        .environment(\.colorScheme, terminalIsLight ? .light : .dark)
-                                }
-                            }
-                        // El permiso se ve en la terminal misma; lo demás se explica acá.
-                        if rt.isRunning, rt.status != .attention, let notice = rt.notice {
-                            SessionNoticeBar(status: rt.status, notice: notice)
-                        }
-                        if rt.status.isExited {
-                            ExitedBar(status: rt.status, notice: rt.notice, kind: ctx.session.kind, processStarted: rt.terminal?.hasStartedProcess ?? false,
-                                      startupFailure: rt.startupFailure) {
-                                store.relaunch(sessionId)
-                            }
-                        }
-                    }
+                    SessionPanes(sessionId: sessionId)
                     SessionStatusBar(project: ctx.project, branch: ctx.branch, drift: drift)
                 }
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
@@ -150,10 +102,7 @@ struct SessionDetailView: View {
                         .labelStyle(.titleAndIcon)
                 }
             }
-            .task(id: sessionId) {
-                store.activate(sessionId)
-                usage.attach(store)
-            }
+            .task(id: sessionId) { usage.attach(store) }
             .onChange(of: ctx.session.kind) { usage.refresh() }
             .task(id: ctx.project.isScratch ? "" : ctx.project.directory(for: ctx.branch)) {
                 guard !ctx.project.isScratch else { return }
@@ -177,6 +126,8 @@ struct SessionDetailView: View {
     /// lanzando) o la hoja de ⌘K puede estar cerrándose: se reintenta un ratito.
     private func focusTerminal() async {
         for _ in 0..<40 {
+            // Si ya elegiste otra, esta puede aparecer al lado: no le saca el teclado.
+            guard store.selection == .session(sessionId) else { break }
             if let terminal = store.runtimes[sessionId]?.terminal, let window = terminal.window, window.attachedSheet == nil {
                 window.makeFirstResponder(terminal)
                 break
@@ -187,18 +138,8 @@ struct SessionDetailView: View {
         store.consumeTerminalFocus(sessionId)
     }
 
-    /// Si la terminal usa la paleta clara (según el ajuste y el sistema).
-    private var terminalIsLight: Bool {
-        switch TerminalPreferences.Theme(rawValue: terminalTheme) ?? .system {
-        case .light: true
-        case .dark: false
-        case .system: colorScheme == .light
-        }
-    }
-
-    /// El mismo fondo que la terminal (oscuro o claro según el ajuste y el sistema).
     private var terminalBackground: Color {
-        Color(nsColor: terminalIsLight ? TerminalPalette.light.background : TerminalPalette.dark.background)
+        (TerminalPreferences.Theme(rawValue: terminalTheme) ?? .system).background(in: colorScheme)
     }
 }
 
@@ -442,7 +383,7 @@ struct SessionNoticeBar: View {
 }
 
 /// La sesión terminó. Si es un agente que no está instalado, explica cómo instalarlo.
-private struct ExitedBar: View {
+struct ExitedBar: View {
     @Environment(AppStore.self) private var store
     let status: SessionStatus
     /// Por qué se cerró, si se cerró sola.
@@ -451,6 +392,8 @@ private struct ExitedBar: View {
     /// Si la terminal llegó a lanzar el proceso (entonces el programa existía).
     let processStarted: Bool
     let startupFailure: CodexStartupFailure?
+    /// Si ⏎ la retoma. Con otra sesión al lado, solo en el panel que tiene el teclado.
+    let takesReturn: Bool
     let onResume: () -> Void
     @State private var missing = false
     @State private var copied = false
@@ -470,7 +413,7 @@ private struct ExitedBar: View {
                 Spacer()
                 Button("Reintentar", action: onResume)
                     .buttonStyle(.hiveProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(takesReturn ? .defaultAction : nil)
             } else if missing {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.danger)
@@ -488,7 +431,7 @@ private struct ExitedBar: View {
                 }
                 Button("Reintentar", action: onResume)
                     .buttonStyle(.hiveProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(takesReturn ? .defaultAction : nil)
             } else {
                 if let notice {
                     StatusGlyphView(glyph: .failed, size: 12)
@@ -502,7 +445,7 @@ private struct ExitedBar: View {
                 Spacer()
                 Button(kind.isAgent ? "Reanudar conversación" : "Abrir de nuevo", action: onResume)
                     .buttonStyle(.hiveProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(takesReturn ? .defaultAction : nil)
             }
         }
         .padding(.horizontal, 14)
@@ -605,7 +548,7 @@ struct MovedHeadBanner: View {
     }
 }
 
-private struct InactiveBranchPlaceholder: View {
+struct InactiveBranchPlaceholder: View {
     @Environment(AppStore.self) private var store
     let project: Project
     let branch: Branch

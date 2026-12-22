@@ -136,6 +136,9 @@ struct HiveCommands: Commands {
         }
         .disabled(layout != .compact || project.map(store.canResetTabOrder) != true)
         Divider()
+        Button(store.openPair == nil ? "Ver otra al lado" : "Cerrar el panel de al lado") { store.toggleBeside() }
+            .hiveShortcut(.beside)
+            .disabled(selected == nil)
         Toggle("Historial", isOn: panel("history"))
             .hiveShortcut(.history)
             .disabled(!panels.history)
@@ -177,6 +180,13 @@ struct HiveCommands: Commands {
             }
             .hiveShortcut(Shortcut.tabs[index])
         }
+        Divider()
+        Button("Panel izquierdo") { store.focusPane(.left) }
+            .hiveShortcut(.leftPane)
+            .disabled(store.openPair == nil)
+        Button("Panel derecho") { store.focusPane(.right) }
+            .hiveShortcut(.rightPane)
+            .disabled(store.openPair == nil)
         Divider()
         Button("Proyecto siguiente") { HiveNavigator.goToAdjacentProject(store, delta: 1) }
             .hiveShortcut(.nextProject)
@@ -263,6 +273,9 @@ extension HiveCommands {
         static let archive = Shortcut("Archivar", "w")
         static let history = Shortcut("Historial", "1", [.command, .option])
         static let changes = Shortcut("Cambios", "2", [.command, .option])
+        static let beside = Shortcut("Ver otra al lado", "d")
+        static let leftPane = Shortcut("Pasar al panel izquierdo", .leftArrow, [.command, .option])
+        static let rightPane = Shortcut("Pasar al panel derecho", .rightArrow, [.command, .option])
         static let home = Shortcut("Inicio", "h", [.command, .shift])
         static let search = Shortcut("Buscar", "k")
         static let nextWaiting = Shortcut("Siguiente que te espera", "j")
@@ -297,6 +310,7 @@ extension HiveCommands {
         /// Todos los atajos de Hive.
         static let all: [Shortcut] = [
             addProject, closeWindow, newSession, newSessionWithPrompt, newBranch, restart, stop, archive, history, changes,
+            beside, leftPane, rightPane,
             home, search, nextWaiting, nextSession, previousSession, moveTabLeft, moveTabRight, nextProject, previousProject,
             find, findNext, findPrevious, useSelection, clearTerminal, zoomIn, zoomInAlternate, zoomOut, actualSize,
         ] + tabs + projects
