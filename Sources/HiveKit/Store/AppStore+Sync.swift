@@ -944,7 +944,7 @@ extension AppStore {
         guard let away = awayProjects.first(where: { $0.id == id }), let remote = away.remote, !cloningAway.contains(id) else { return }
         let folder = away.folder
         // El remoto y la carpeta vienen de otra computadora: nada que git lea como opción, y adentro de tu carpeta.
-        guard Handoff.isSafeRemote(remote), Handoff.isInside(folder, home: environment.home.path) else {
+        guard Handoff.isSafeRemote(remote), Handoff.isProjectFolder(folder, home: environment.home.path) else {
             alert = AppAlert(title: "No pude clonar «\(away.name)»",
                              message: "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta.")
             return

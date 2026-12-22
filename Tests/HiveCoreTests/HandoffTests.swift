@@ -268,6 +268,20 @@ struct HandoffTests {
         #expect(readText(office.worktree + "/README.md") == "# Tienda\nPago\nsin commitear\n")
     }
 
+    @Test("Un worktree que iría a una carpeta oculta va donde Havebee pone los suyos", arguments: ["/.ssh/x", "/tienda/../../.config/git"])
+    func worktreeInHiddenFolder(folder: String) throws {
+        let world = HandoffWorld()
+        let office = officeSession(world)
+        let package = try send(office, from: world.office, to: world.root)
+        var item = try #require(package.manifest.items.first)
+        item.branch.worktreePath = (item.project.path as NSString).deletingLastPathComponent + folder
+        let house = world.house
+        let imported = try house.importer.importItem(item, from: package.url,
+                                                     placement: .init(repository: .clone(url: world.remote, path: house.path("Herd/tienda"))))
+        #expect(imported.directory.hasPrefix(house.path("Herd/tienda.worktrees/")), "\(imported.directory)")
+        #expect(!FileManager.default.fileExists(atPath: house.path(".config/git")) && !FileManager.default.fileExists(atPath: house.path("Herd/.ssh")))
+    }
+
     @Test("Una rama con commits de esta Mac que la otra no tiene no se pisa")
     func divergedBranch() throws {
         let world = HandoffWorld()
