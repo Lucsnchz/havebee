@@ -58,6 +58,7 @@ struct PermissionDetailsTests {
     @Test("Un texto que se vería distinto de lo que corre queda a la vista", arguments: [
         ("ls \u{202E}txt.exe", "ls \\u{202E}txt.exe"), ("a\u{200B}b", "a\\u{200B}b"), ("a\u{00A0}b", "a\\u{A0}b"), ("a\rb", "a\\u{D}b"),
         ("\u{1B}[2Kls", "\\u{1B}[2Kls"), ("a\u{2028}b", "a\\u{2028}b"), ("a\u{3164}b", "a\\u{3164}b"), ("a\u{2800}b", "a\\u{2800}b"),
+        ("rm -rf build\u{FFFC}cache", "rm -rf build\\u{FFFC}cache"),
         ("rm א", "rm \\u{5D0}"), ("a\tb", "a    b"), ("ñandú ✅ ⚠️ 日本", "ñandú ✅ ⚠️ 日本"), ("a\u{0301}\u{0301}\u{0301}", "a\u{0301}\u{0301}\\u{301}"),
     ])
     func hidden(_ raw: String, _ shown: String) throws {

@@ -120,7 +120,8 @@ public struct PermissionDetails: Equatable, Sendable {
         // El que le da color a un emoji: suelto no cambia nada.
         if scalar.value == 0xFE0F || scalar == " " { return false }
         let properties = scalar.properties
+        // El braille vacío y el lugar de un objeto son símbolos para Unicode, pero se dibujan como un espacio.
         return hidden.contains(properties.generalCategory) || properties.generalCategory == .spaceSeparator
-            || properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800 || rightToLeft.contains { $0.contains(scalar.value) }
+            || properties.isDefaultIgnorableCodePoint || [0x2800, 0xFFFC].contains(scalar.value) || rightToLeft.contains { $0.contains(scalar.value) }
     }
 }
