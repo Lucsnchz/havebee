@@ -18,7 +18,19 @@ let package = Package(
         // Dominio, lógica pura e infraestructura sin UI. Concurrencia estricta de Swift 6.
         .target(
             name: "HiveCore",
+            dependencies: ["CGuardian"],
             path: "Sources/HiveCore"
+        ),
+        // Lo del guardián que no se puede escribir en Swift: fork, y pasar una terminal abierta por un socket.
+        .target(
+            name: "CGuardian",
+            path: "Sources/CGuardian"
+        ),
+        // El guardián: el dueño de las terminales, que sigue cuando Havebee se cierra.
+        .executableTarget(
+            name: "hive-host",
+            dependencies: ["HiveCore"],
+            path: "Sources/HiveHost"
         ),
         // Estado de la app, terminal, servicios del sistema y vistas (SwiftUI/AppKit). También Swift 6 estricto.
         .target(
@@ -43,7 +55,7 @@ let package = Package(
         ),
         .testTarget(
             name: "HiveCoreTests",
-            dependencies: ["HiveCore"],
+            dependencies: ["HiveCore", "CGuardian"],
             path: "Tests/HiveCoreTests"
         ),
         .testTarget(
