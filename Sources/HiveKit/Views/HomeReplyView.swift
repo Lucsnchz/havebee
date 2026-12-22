@@ -51,7 +51,7 @@ struct HomeReplyView: View {
     @ViewBuilder
     private func leadingButtons(writes: Bool) -> some View {
         @Bindable var replies = store.homeReplies
-        Button("Abrir la sesión") { SessionCard.open(session.id, in: store) }
+        Button("Abrir la sesión") { replies.click { SessionCard.open(session.id, in: store) } }
             .help("Ir a la terminal de esta sesión")
         if writes { SavedRepliesButton(text: $replies.text) }
     }
@@ -59,10 +59,10 @@ struct HomeReplyView: View {
     @ViewBuilder
     private func trailingButtons(writes: Bool, gate: ReplyGate) -> some View {
         let replies = store.homeReplies
-        Button("Cerrar") { replies.close() }
+        Button("Cerrar") { replies.click(replies.close) }
             .help(writes ? "Volver a plegar la tarjeta (Esc). Lo que escribiste no se pierde." : "Volver a plegar la tarjeta")
         if writes {
-            Button("Enviar") { store.sendHomeReply() }
+            Button("Enviar") { replies.click(store.sendHomeReply) }
                 .buttonStyle(.hiveProminent)
                 .disabled(gate != .open || !HomeReplies.isMeaningful(replies.text))
                 .help("Mandar la respuesta (Enter)")

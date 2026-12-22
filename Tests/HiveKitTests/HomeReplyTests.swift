@@ -38,13 +38,16 @@ final class HomeBench {
 
     func pause(_ milliseconds: Int = 80) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
 
-    /// Un clic, medido desde arriba a la izquierda.
-    func click(_ x: CGFloat, _ y: CGFloat) async throws {
+    /// Un clic, medido desde arriba a la izquierda. `count`: 2 es el segundo de un doble clic.
+    func click(_ x: CGFloat, _ y: CGFloat, count: Int = 1) async throws {
         let point = NSPoint(x: x, y: host.bounds.height - y)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            window.sendEvent(try #require(NSEvent.mouseEvent(
+            let event = try #require(NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+                context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp ? 0 : 1))
+            store.homeReplies.currentEvent = { event }
+            window.sendEvent(event)
+            store.homeReplies.currentEvent = { nil }
         }
         try await pause()
     }
@@ -197,6 +200,37 @@ struct HomeReplyTests {
         try await bench.pause(250)
         try await bench.click(HomeBench.card(1).x, HomeBench.card(1).y)
         #expect(await waitUntil { w.store.selection == .session(w.id("Reporte de ventas")) })
+    }
+
+    @Test("Doble clic en «Responder»: el segundo cae en el encabezado, y no abre la sesión")
+    func doubleClick() async throws {
+        let w = try HomeWorld.busy()
+        let bench = try await HomeBench(w)
+        let failed = w.id("Reporte de ventas"), point = HomeBench.reply(1)
+        try await bench.click(point.x, point.y)
+        #expect(await waitUntil { w.store.homeReplies.openId == failed })
+        try await bench.pause(100)
+        try await bench.click(point.x, point.y, count: 2)
+        try await bench.pause(200)
+        #expect(w.store.selection == nil && w.store.homeReplies.openId == failed)
+        // Uno suelto, sí.
+        try await bench.click(point.x, point.y)
+        #expect(await waitUntil { w.store.selection == .session(failed) })
+    }
+
+    @Test("Doble clic en «Seguir escribiendo»: el segundo no manda la respuesta, aunque «Enviar» quede ahí")
+    func doubleClickOnSend() async throws {
+        let w = try HomeWorld.busy()
+        let sent = w.record(stock)
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        try await bench.type("dale")
+        let send = CGPoint(x: HomeBench.reply(3).x + 10, y: bench.host.bounds.height - bench.field.minY + 28)
+        try await bench.click(send.x, send.y, count: 2)
+        try await bench.pause(200)
+        #expect(sent().isEmpty && w.store.homeReplies.text == "dale")
+        try await bench.click(send.x, send.y)
+        #expect(await waitUntil { sent().last == 13 })
     }
 
     @Test("En una ventana baja, el Inicio baja hasta que se ve el campo")

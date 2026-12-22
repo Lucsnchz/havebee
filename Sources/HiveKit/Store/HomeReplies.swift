@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HiveCore
 import Observation
 
@@ -20,6 +20,8 @@ final class HomeReplies {
     /// fuiste a mirar otra parte del Inicio, no te trae de vuelta hasta que escribas.
     @ObservationIgnored private var followsEnd = true
     @ObservationIgnored private var fit: Fit?
+    /// El evento en curso (los tests ponen el suyo).
+    @ObservationIgnored var currentEvent: () -> NSEvent? = { NSApplication.shared.currentEvent }
     private var drafts: [UUID: String] = [:]
     /// La hoja «Responder a varias», y lo que escribiste ahí: cerrarla no lo borra.
     var showsMany = false
@@ -51,6 +53,13 @@ final class HomeReplies {
         answerHeight = 0
         followsEnd = true
         fit = nil
+    }
+
+    /// Lo que hace un clic en una tarjeta, salvo que sea el segundo de un doble clic: el primero ya la desplegó o
+    /// la plegó, así que cae en lo que quedó en ese lugar, como el encabezado, que abre la sesión, o «Enviar».
+    func click(_ action: () -> Void) {
+        if let event = currentEvent(), TerminalHostView.isRecentClick(event), event.clickCount > 1 { return }
+        action()
     }
 
     /// Cuánto mide la tarjeta desplegada y cuánto de ella queda más abajo que la ventana.

@@ -25,13 +25,14 @@ struct HomeSessionCard: View {
             ? SessionCard.Summary(text: store.interruptedState(session, branch: branch, project: project).text, isNotice: true)
             : SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
-        let expanded = store.homeReplies.openId == session.id
+        let replies = store.homeReplies
+        let expanded = replies.openId == session.id
         let usage = monitor.text(for: session, runtime: rt)
         let action = expanded ? nil : HomeCardAction.of(gate: store.replyGate(session.id), hasReply: session.lastMessage?.isEmpty == false,
-                                                        hasDraft: store.homeReplies.hasDraft(session.id))
+                                                        hasDraft: replies.hasDraft(session.id))
         // Abrir la sesión es un botón debajo de todo, no la tarjeta: dentro de un botón no puede haber otro ni
         // un campo donde escribir. Lo que solo se lee deja pasar los clics.
-        let open = Button { SessionCard.open(session.id, in: store) } label: { Color.clear }
+        let open = Button { replies.click { SessionCard.open(session.id, in: store) } } label: { Color.clear }
             .buttonStyle(HomeCardOpenStyle())
             .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)\(usage.map { ". " + $0.spoken } ?? "")")
             .accessibilityHint("Abre la sesión")
@@ -69,7 +70,7 @@ struct HomeSessionCard: View {
                             .justForReading()
                         Spacer(minLength: 0)
                         if let action {
-                            HomeReplyButton(action: action) { store.openHomeReply(session.id) }
+                            HomeReplyButton(action: action) { replies.click { store.openHomeReply(session.id) } }
                                 .accessibilityLabel("\(action.title): \(session.name)")
                                 .opacity(action.isAlwaysShown || hovering ? 1 : 0)
                         }
@@ -90,7 +91,7 @@ struct HomeSessionCard: View {
                 Color.clear.onGeometryChange(for: HomeReplies.Fit.self) { proxy in
                     let visible = proxy.bounds(of: .scrollView)?.maxY ?? proxy.size.height
                     return HomeReplies.Fit(height: proxy.size.height, hidden: max(0, proxy.size.height - visible))
-                } action: { store.homeReplies.fits($0) }
+                } action: { replies.fits($0) }
             } else {
                 open
             }
