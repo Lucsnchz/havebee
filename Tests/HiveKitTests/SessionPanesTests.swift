@@ -79,9 +79,11 @@ private final class PanesBench: NSObject {
     }
 
     func send(_ type: NSEvent.EventType, _ point: NSPoint, _ modifiers: NSEvent.ModifierFlags = []) throws {
-        NSApp.sendEvent(try #require(NSEvent.mouseEvent(
+        let event = try #require(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        daily.world.currentEvent = event
+        NSApp.sendEvent(event)
     }
 
     /// Para la captura las terminales se esconden, y macOS le pasaría el teclado de una a la otra.
@@ -96,14 +98,19 @@ private final class PanesBench: NSObject {
         views(FloatingZone.Zone.self).map { $0.convert($0.bounds, to: nil) }.filter { $0.width > 20 }
     }
 
+    func field(_ placeholder: String) -> NSTextField? { views(NSTextField.self).first { $0.placeholderString == placeholder } }
+
     func views<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
         let view = view ?? bench.host
         return ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
 
-    func table(in view: NSView? = nil) -> NSTableView? {
-        let view = view ?? bench.host
-        return view as? NSTableView ?? view.subviews.lazy.compactMap { self.table(in: $0) }.first
+    var table: NSTableView? { views(NSTableView.self).first }
+
+    /// Un punto de una fila del árbol, con el proyecto abierto: los dos fijados, el divisor, «tienda», «main» y sus sesiones.
+    func row(_ index: Int, x: CGFloat = 0.5) throws -> NSPoint {
+        let list = try #require(table), rect = list.convert(list.rect(ofRow: index), to: nil)
+        return NSPoint(x: rect.minX + rect.width * x, y: rect.midY)
     }
 }
 
@@ -268,6 +275,58 @@ struct SessionPanesTests {
         #expect(await p.types(p.b))
     }
 
+    @Test("Un clic en un panel también le saca el teclado a un campo de texto, menos a la búsqueda de esa terminal",
+          arguments: [HiveLayout.compact, .tree])
+    func clicksFromTextField(layout: HiveLayout) async throws {
+        let p = try await PanesBench(layout: layout) { daily in
+            let tienda = daily.store.project(daily.id("tienda"))!
+            for id in [tienda.id] + tienda.branches.map(\.id) { daily.store.setExpanded(id, true) }
+            for id in [daily.id(DailyWorld.working), daily.id(DailyWorld.idle)] {
+                daily.store.history.append(HistoryEntry(date: daily.world.now, role: .user, text: "Validá el stock"), sessionId: id,
+                                           agentName: "Claude Code")
+            }
+        }
+        p.bench.defaults.set("history", forKey: "sessionSidePanel")
+        p.store.viewBeside(p.b)
+        try await p.bench.pause(500)
+        /// Escribiendo en «Buscar en el historial».
+        func search() async throws {
+            let field = try #require(p.field("Buscar en el historial"))
+            p.window.makeFirstResponder(field)
+            try await p.bench.pause(100)
+            #expect(p.typing == nil && p.window.firstResponder is NSTextView)
+        }
+        func header() -> NSPoint { NSPoint(x: p.frame(p.b).minX + 60, y: p.frame(p.b).maxY + 20) }
+        // El encabezado del segundo panel, tenga o no el teclado.
+        for _ in 1...2 {
+            try await search()
+            try await p.click(header())
+            #expect(await p.types(p.b))
+            #expect(p.store.selection == .session(p.b))
+        }
+        // El borde del otro.
+        try await search()
+        try await p.click(NSPoint(x: p.frame(p.a).minX - 4, y: p.frame(p.a).midY))
+        #expect(await p.types(p.a))
+        // Su pestaña, o su fila en el árbol.
+        try await search()
+        try await p.click(layout == .compact ? NSPoint(x: 700, y: p.window.contentLayoutRect.maxY - 20) : p.row(6))
+        #expect(await p.types(p.b))
+        #expect(p.store.selection == .session(p.b))
+        // La barra de ⌘F del otro panel ya se lo queda ella.
+        let item = NSMenuItem()
+        item.tag = NSTextFinder.Action.showFindInterface.rawValue
+        p.terminal(p.b).performTextFinderAction(item)
+        try await p.bench.pause(200)
+        let find = try #require(p.views(NSSearchField.self).first)
+        p.store.focusPane(.left)
+        #expect(await p.types(p.a))
+        try await search()
+        try await p.click(find.convert(NSPoint(x: 60, y: find.bounds.midY), to: nil))
+        try await p.bench.pause(300)
+        #expect(p.typing == p.b && p.window.firstResponder !== p.terminal(p.b) && p.store.selection == .session(p.b))
+    }
+
     @Test("⌥ clic en una pestaña la pone al lado; un doble clic no la abre y la cierra")
     func optionClickOnTab() async throws {
         let b = try await TabBarBench(TabsWorld()), tabs = b.tabs, store = tabs.store
@@ -300,21 +359,15 @@ struct SessionPanesTests {
             let tienda = daily.store.project(daily.id("tienda"))!
             for id in [tienda.id] + tienda.branches.map(\.id) { daily.store.setExpanded(id, true) }
         }
-        let list = try #require(p.table())
-        // Los dos fijados, el divisor, «tienda», «main» y sus sesiones.
-        func row(_ index: Int, x: CGFloat = 0.5) -> NSPoint {
-            let rect = list.convert(list.rect(ofRow: index), to: nil)
-            return NSPoint(x: rect.minX + rect.width * x, y: rect.midY)
-        }
-        try await p.click(row(6), .option)
-        #expect(p.store.openPair == SessionPair(left: p.a, right: p.b) && p.store.selection == .session(p.a) && list.selectedRow == 5)
+        try await p.click(p.row(6), .option)
+        #expect(p.store.openPair == SessionPair(left: p.a, right: p.b) && p.store.selection == .session(p.a) && p.table?.selectedRow == 5)
         #expect(p.onScreen == [p.a, p.b])
-        try await p.click(row(6))
+        try await p.click(p.row(6))
         #expect(p.store.selection == .session(p.b))
         // En la sangría también.
-        try await p.click(row(7, x: 0.05), .option)
+        try await p.click(p.row(7, x: 0.05), .option)
         #expect(p.store.selection == .session(p.b) && p.store.openPair == SessionPair(left: p.c, right: p.b))
-        try await p.click(row(5))
+        try await p.click(p.row(5))
         #expect(p.store.selection == .session(p.a) && p.store.openPair == SessionPair(left: p.c, right: p.a))
         try p.snapshot("dos-paneles-06-arbol")
         // En la app, el contenido sigue debajo de la barra: el encabezado del panel tiene que quedar más abajo que ella.

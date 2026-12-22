@@ -14,7 +14,7 @@ struct SidebarView: View {
         // Cada grupo se reordena arrastrando dentro de él (fijar es con el menú).
         let items = store.visibleProjects
         let pinned = items.filter { $0.group == .pinned }
-        List(selection: Binding(get: { store.selection }, set: { store.select($0) })) {
+        List(selection: Binding(get: { store.selection }, set: pick)) {
             projectRows(pinned, group: .pinned)
             if !pinned.isEmpty && items.contains(where: { $0.group == .active || $0.group == .idle }) {
                 PinnedDivider()
@@ -92,6 +92,15 @@ struct SidebarView: View {
         // Con el puntero encima, los proyectos no cambian de lugar solos: el clic cae donde apuntás.
         .onHover { store.holdProjectOrder($0) }
         .onDisappear { store.holdProjectOrder(false) }
+    }
+
+    /// Con las flechas el teclado se queda en el árbol.
+    private func pick(_ item: SidebarItem?) {
+        if case .session(let id)? = item, TerminalHostView.isRecentClick(store.environment.currentEvent()) {
+            store.openByClick(id)
+        } else {
+            store.select(item)
+        }
     }
 
     private func projectRows(_ items: [ProjectOrdering.Item], group: ProjectOrdering.Group) -> some View {

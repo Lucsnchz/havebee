@@ -104,6 +104,7 @@ final class TestWorld {
     var appActive = false
     var now = Date.reference
     var badge: String?
+    var currentEvent: NSEvent?
     /// Logos por carpeta (el store los puede pedir fuera del hilo principal).
     var logos: [String: [String]] {
         get { logoTable.value }
@@ -150,6 +151,7 @@ final class TestWorld {
             handoff: handoff,
             account: account)
         environment.defaults = defaults
+        environment.currentEvent = { [weak self] in self?.currentEvent }
         return environment
     }
 

@@ -45,9 +45,9 @@ final class HomeBench {
             let event = try #require(NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp ? 0 : 1))
-            store.homeReplies.currentEvent = { event }
+            world.world.currentEvent = event
             window.sendEvent(event)
-            store.homeReplies.currentEvent = { nil }
+            world.world.currentEvent = nil
         }
         try await pause()
     }

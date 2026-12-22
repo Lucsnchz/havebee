@@ -71,6 +71,13 @@ extension AppStore {
         requestTerminalFocus(id)
     }
 
+    /// Un clic en una pestaña o en una fila del árbol. Con dos a la vista es elegir un panel: le pasa el teclado aunque estés
+    /// en un campo de texto.
+    func openByClick(_ id: UUID) {
+        select(.session(id))
+        if openPair != nil { requestTerminalFocus(id) }
+    }
+
     private func show(_ pair: SessionPair, in project: UUID) {
         pairs[project] = pair
         scheduleSave()

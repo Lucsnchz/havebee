@@ -71,8 +71,12 @@ private struct SessionPane: View {
                 }
             }
             .background {
-                if side != nil, !hasKeyboard {
-                    PaneKeyboardWatch(terminal: rt.terminal) { store.select(.session(sessionId)) }
+                if side != nil {
+                    PaneKeyboardWatch(terminal: rt.terminal) {
+                        if !hasKeyboard { store.select(.session(sessionId)) }
+                    } onAsk: {
+                        store.requestTerminalFocus(sessionId)
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -340,19 +344,21 @@ private struct DividerHandle: NSViewRepresentable {
 
 // MARK: - El teclado
 
-/// Vigila el panel que no tiene el teclado: un clic en cualquier parte lo elige, y también que el teclado llegue a su
+/// Vigila un panel: un clic en cualquier parte lo elige y le pasa el teclado. También lo elige que el teclado llegue a su
 /// terminal por otro camino (soltarle un archivo, Tab), así lo que dice la barra de arriba es siempre de donde escribís.
 private struct PaneKeyboardWatch: NSViewRepresentable {
     let terminal: HiveTerminalView?
     let onTake: () -> Void
+    let onAsk: () -> Void
 
     func makeNSView(context: Context) -> WatchView { WatchView(for: [.leftMouseDown, .rightMouseDown]) }
 
     func updateNSView(_ view: WatchView, context: Context) {
         view.terminal = terminal
         view.onTake = onTake
+        view.onAsk = onAsk
         view.onMouse = { [weak view] _ in
-            view?.onTake?()
+            view?.clicked()
             return false
         }
     }
@@ -360,14 +366,30 @@ private struct PaneKeyboardWatch: NSViewRepresentable {
     final class WatchView: MouseWatchView {
         weak var terminal: HiveTerminalView?
         var onTake: (() -> Void)?
+        var onAsk: (() -> Void)?
         private var responder: NSKeyValueObservation?
+
+        /// Con un clic en el encabezado o en un aviso, el teclado se queda donde estaba, que puede ser un campo de texto
+        /// («Buscar en el historial»): hay que pedirlo. Si el clic ya lo llevó a algún lado, como la búsqueda de esta
+        /// terminal, es ahí donde querés escribir.
+        func clicked() {
+            let before = window?.firstResponder
+            onTake?()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window, window.firstResponder === before, !hasKeyboard else { return }
+                onAsk?()
+            }
+        }
+
+        private var hasKeyboard: Bool {
+            terminal != nil && HiveNavigator.terminal(containing: window?.firstResponder) === terminal
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            responder = window?.observe(\.firstResponder) { [weak self] window, _ in
+            responder = window?.observe(\.firstResponder) { [weak self] _, _ in
                 MainActor.assumeIsolated {
-                    guard let self, let terminal = self.terminal,
-                          HiveNavigator.terminal(containing: window.firstResponder) === terminal else { return }
+                    guard let self, self.hasKeyboard else { return }
                     self.onTake?()
                 }
             }

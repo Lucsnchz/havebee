@@ -211,7 +211,7 @@ public final class AppStore {
         account = AccountModel(environment: environment.account)
         stateStore = StateStore(file: environment.paths.stateFile)
         history = HistoryStore(directory: environment.paths.historyDir)
-        homeReplies = HomeReplies(defaults: environment.defaults)
+        homeReplies = HomeReplies(defaults: environment.defaults, currentEvent: environment.currentEvent)
         loginPATH = environment.cachedLoginPATH
         load()
         trackMenuProjects()

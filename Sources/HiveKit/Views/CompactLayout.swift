@@ -545,7 +545,7 @@ struct ProjectTabBar: View {
                     return drop
                 }
                 switch drop {
-                case .click?: withAnimation(.snappy) { store.select(.session(id)) }
+                case .click?: withAnimation(.snappy) { store.openByClick(id) }
                 case .close?: store.requestArchive(id)
                 case .move?, nil: break
                 }
@@ -801,7 +801,7 @@ struct SessionTab: View {
         let drift = store.agentDrift(session.id)
         let hasStatus = rt.map { $0.status != .dormant } ?? false
         Button {
-            withAnimation(.snappy) { store.select(.session(session.id)) }
+            withAnimation(.snappy) { store.openByClick(session.id) }
         } label: {
             HStack(spacing: 6) {
                 if let side { PaneSideIcon(side: side) }

@@ -20,8 +20,7 @@ final class HomeReplies {
     /// fuiste a mirar otra parte del Inicio, no te trae de vuelta hasta que escribas.
     @ObservationIgnored private var followsEnd = true
     @ObservationIgnored private var fit: Fit?
-    /// El evento en curso (los tests ponen el suyo).
-    @ObservationIgnored var currentEvent: () -> NSEvent? = { NSApplication.shared.currentEvent }
+    @ObservationIgnored private let currentEvent: () -> NSEvent?
     private var drafts: [UUID: String] = [:]
     /// La hoja «Responder a varias», y lo que escribiste ahí: cerrarla no lo borra.
     var showsMany = false
@@ -31,8 +30,9 @@ final class HomeReplies {
     static let savedKey = "savedReplies"
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, currentEvent: @escaping () -> NSEvent? = { nil }) {
         self.defaults = defaults
+        self.currentEvent = currentEvent
         saved = SavedReplies(saved: defaults.stringArray(forKey: Self.savedKey))
     }
 
