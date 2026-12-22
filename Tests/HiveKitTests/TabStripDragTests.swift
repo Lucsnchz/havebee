@@ -14,6 +14,26 @@ private final class ActiveWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+/// Un paso de la rueda sobre la ventana de un test. El de verdad sale de un CGEvent, que no deja elegir la ventana.
+private final class WheelEvent: NSEvent {
+    var target: NSWindow?
+    var point = NSPoint.zero
+    var delta = CGSize.zero
+    var precise = false
+    var gesture: NSEvent.Phase = []
+    var momentum: NSEvent.Phase = []
+
+    override var type: NSEvent.EventType { .scrollWheel }
+    override var window: NSWindow? { target }
+    override var windowNumber: Int { target?.windowNumber ?? 0 }
+    override var locationInWindow: NSPoint { point }
+    override var scrollingDeltaX: CGFloat { delta.width }
+    override var scrollingDeltaY: CGFloat { delta.height }
+    override var hasPreciseScrollingDeltas: Bool { precise }
+    override var phase: NSEvent.Phase { gesture }
+    override var momentumPhase: NSEvent.Phase { momentum }
+}
+
 /// La barra de pestañas en una ventana, y un mouse que solo existe para ella: los eventos van directo a la
 /// ventana del test.
 @MainActor
@@ -113,6 +133,22 @@ final class TabBarBench {
             try await pause(20)
         }
         try await pause()
+    }
+
+    /// La rueda del mouse o el trackpad (`phase`) en un punto de la ventana. Devuelve cuánto corrió la tira.
+    func scroll(_ dy: CGFloat, dx: CGFloat = 0, at point: NSPoint, precise: Bool = false, phase: NSEvent.Phase = [],
+                momentum: NSEvent.Phase = []) -> CGFloat {
+        let event = WheelEvent()
+        (event.target, event.point, event.delta, event.precise) = (window, point, CGSize(width: dx, height: dy), precise)
+        (event.gesture, event.momentum) = (phase, momentum)
+        let before = offset
+        if dx == 0, phase.isEmpty, momentum.isEmpty, NSPointInRect(point, scroll?.convert(scroll?.bounds ?? .zero, to: nil) ?? .zero) {
+            NSApp.sendEvent(event)
+        } else {
+            // Lo que la tira deja pasar lo mueve AppKit, y eso no se puede simular: alcanza con que no lo tome.
+            _ = (strip.anchor as? TabStripAnchor.AnchorView)?.wheel(event)
+        }
+        return offset - before
     }
 
     /// Aprieta, mueve de a poco y no suelta.
@@ -286,5 +322,38 @@ struct TabStripDragTests {
         #expect(b.offset == stopped && stopped > 0)
         try b.mouse(.leftMouseUp, left)
         #expect(ProjectTabs.make(b.tabs.project).tabs.last?.session.name == names[0])
+    }
+
+    @Test("La rueda del mouse mueve la tira de costado; el trackpad sigue como siempre")
+    func wheel() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", (1...12).map { "Arreglar el checkout de la tienda número \($0)" })]), width: 900)
+        let over = NSPoint(x: 500, y: 20)
+        #expect(b.scroll(-0.1, at: over) == 40) // un paso lento
+        #expect(b.scroll(-3, at: over) == 120 && b.scroll(1, at: over) == -40)
+        #expect(b.scroll(-7, at: over, precise: true) == 7) // una rueda suave
+        // El trackpad tiene fases, Shift con la rueda llega de costado, y fuera de la tira no pasa nada.
+        #expect(b.scroll(-7, at: over, precise: true, phase: .changed) == 0)
+        #expect(b.scroll(-7, at: over, precise: true, momentum: .changed) == 0)
+        #expect(b.scroll(0, dx: -3, at: over) == 0)
+        #expect(b.scroll(-3, at: NSPoint(x: 100, y: 20)) == 0)
+        // No se pasa de los bordes.
+        for _ in 1...20 { _ = b.scroll(-50, at: over) }
+        #expect(b.offset == b.scroll.map { $0.documentView!.frame.width - $0.contentView.bounds.width })
+        #expect(b.scroll(-3, at: over) == 0)
+    }
+
+    @Test("La rueda también anda mientras arrastrás: la pestaña sigue debajo del puntero")
+    func wheelWhileDragging() async throws {
+        let names = (1...12).map { "Arreglar el checkout de la tienda número \($0)" }
+        let b = try await TabBarBench(TabsWorld([("main", names)]), width: 900)
+        let point = NSPoint(x: 500, y: 20)
+        try await b.press(b.point(names[0]), moveTo: point)
+        let before = try #require(b.strip.drag)
+        #expect(b.scroll(-10, at: point) == 400)
+        let after = try #require(b.strip.drag)
+        #expect(after.x == before.x + 400 && after.target > before.target)
+        try b.mouse(.leftMouseUp, point)
+        try await b.settle()
+        #expect(ProjectTabs.make(b.tabs.project).tabs[after.target].session.name == names[0])
     }
 }

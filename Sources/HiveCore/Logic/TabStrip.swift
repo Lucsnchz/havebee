@@ -54,4 +54,15 @@ public enum TabStrip {
         func speed(_ depth: CGFloat) -> CGFloat { depth <= 0 ? 0 : 3 + min(depth / zone, 1.5) * 9 }
         return speed(pointer - (visible - zone)) - speed(zone - pointer)
     }
+
+    /// Cuánto corre la tira un paso de la rueda del mouse. macOS manda 0,1 en un paso lento: cada paso mueve al
+    /// menos `wheelStep` puntos, y uno muy rápido no se saltea pestañas. Una rueda suave (`precise`) ya manda
+    /// puntos, de a poco.
+    public static func wheelDelta(_ delta: CGFloat, precise: Bool, visible: CGFloat) -> CGFloat {
+        guard !precise, delta != 0 else { return -delta }
+        let step = min(max(abs(delta), 1) * wheelStep, max(wheelStep, visible * 0.8))
+        return delta < 0 ? step : -step
+    }
+
+    static let wheelStep: CGFloat = 40
 }

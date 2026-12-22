@@ -39,4 +39,12 @@ struct TabStripTests {
         #expect(TabStrip.edgeStep(pointer: 5000, visible: 600) == TabStrip.edgeStep(pointer: 700, visible: 600))
         #expect(TabStrip.edgeStep(pointer: 0, visible: 0) == 0)
     }
+
+    @Test("La rueda: un paso lento mueve igual, uno muy rápido no se pasa y una rueda suave va tal cual")
+    func wheel() {
+        #expect(TabStrip.wheelDelta(-0.1, precise: false, visible: 600) == 40)
+        #expect(TabStrip.wheelDelta(-1, precise: false, visible: 600) == 40 && TabStrip.wheelDelta(2, precise: false, visible: 600) == -80)
+        #expect(TabStrip.wheelDelta(-50, precise: false, visible: 600) == 480)
+        #expect(TabStrip.wheelDelta(-3.5, precise: true, visible: 600) == 3.5)
+    }
 }

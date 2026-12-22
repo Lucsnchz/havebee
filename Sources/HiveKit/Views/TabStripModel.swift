@@ -156,7 +156,8 @@ final class TabStripModel {
     }
 }
 
-/// Va detrás de las pestañas, con su mismo tamaño: le da a `TabStripModel` el desplazamiento de la tira.
+/// Va detrás de las pestañas, con su mismo tamaño: le da a `TabStripModel` el desplazamiento de la tira y
+/// hace que la rueda del mouse la mueva de costado.
 struct TabStripAnchor: NSViewRepresentable {
     let strip: TabStripModel
 
@@ -170,17 +171,34 @@ struct TabStripAnchor: NSViewRepresentable {
     final class AnchorView: NSView {
         weak var strip: TabStripModel?
         private var observer: NSObjectProtocol?
+        private var wheelMonitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let observer { NotificationCenter.default.removeObserver(observer) }
+            if let wheelMonitor { NSEvent.removeMonitor(wheelMonitor) }
             observer = nil
+            wheelMonitor = nil
             guard window != nil, let clip = enclosingScrollView?.contentView else { return }
             clip.postsBoundsChangedNotifications = true
             observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip,
                                                               queue: nil) { [weak self] _ in
                 MainActor.assumeIsolated { self?.strip?.scrolled() }
             }
+            wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated { self?.wheel(event) ?? false } ? nil : event
+            }
+        }
+
+        /// La rueda de un mouse es vertical y no tiene fases; el trackpad (y Shift con la rueda, que llega de
+        /// costado) ya mueve la tira solo.
+        func wheel(_ event: NSEvent) -> Bool {
+            guard event.window === window, event.phase.isEmpty, event.momentumPhase.isEmpty,
+                  event.scrollingDeltaX == 0, event.scrollingDeltaY != 0,
+                  let scroll = enclosingScrollView, scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
+            else { return false }
+            return strip?.scroll(by: TabStrip.wheelDelta(event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
+                                                         visible: scroll.bounds.width)) ?? false
         }
     }
 }
