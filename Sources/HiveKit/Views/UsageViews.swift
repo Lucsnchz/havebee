@@ -85,6 +85,7 @@ final class UsageMonitor {
         let latestCodex = Self.latest(.codex, in: snapshots)
         if claude != latestClaude { claude = latestClaude }
         if codex != latestCodex { codex = latestCodex }
+        store?.warnAboutUsage([latestClaude, latestCodex].compactMap { $0 })
     }
 
     static func latest(_ kind: SessionKind, in snapshots: [UUID: UsageSnapshot]) -> UsageSnapshot? {

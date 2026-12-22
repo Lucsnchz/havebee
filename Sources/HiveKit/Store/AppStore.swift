@@ -389,6 +389,10 @@ public final class AppStore {
             openAccountSettings()
             return
         }
+        if id == Self.usageNotificationId {
+            NSApp?.activate(ignoringOtherApps: true)
+            return
+        }
         guard let ctx = sessionContext(id) else { return }
         NSApp?.activate(ignoringOtherApps: true)
         expanded.formUnion([ctx.project.id, ctx.branch.id])

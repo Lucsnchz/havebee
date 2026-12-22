@@ -396,7 +396,6 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | Separar `AppStore` en objetos (GitMonitor, controlador de comandos, presentación) y achicar lo público de HiveKit | Por ahora solo se partió en extensiones. | L |
 | Comandos que arrancan solos con la rama | Necesita un campo en el modelo y lógica de ciclo de vida en el store. | S |
 | Una base de datos propia por worktree | Es opcional y riesgosa: depende del MySQL de Herd. | S |
-| Un aviso único cuando un límite de uso pasa el 90 % | Hay que conectar el monitor de uso con los avisos. | S |
 | FSEvents sobre `.git` para refrescar por evento | Esta ronda ya bajó el costo con concurrencia, modo inactivo y límites de tiempo. | M |
 | Submenú «Archivadas (n)» en el clic derecho de la rama | Las archivadas ya se alcanzan desde ⌘K y desde la vista de rama. | S |
 
