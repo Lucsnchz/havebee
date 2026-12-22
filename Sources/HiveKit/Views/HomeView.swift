@@ -235,8 +235,11 @@ struct HomeView: View {
         }
         let groups = rows.flatMap(\.placements).map(\.group)
         // «Responder a varias» va una sola vez, en «Tu turno» o, si no hay, en «Se cortaron».
+        // Con algo a medio escribir ahí queda siempre: si no, no lo podrías mandar ni borrar.
+        let hasText = store.homeReplies.hasManyText
         let several = groups.flatMap(\.items).filter { store.replyGate($0.id) == .open }.count > 1
-        let host = several ? (groups.first { $0.glyph == .pending } ?? groups.first { $0.glyph == .failed })?.id : nil
+        let host = several || hasText
+            ? (groups.first { $0.glyph == .pending } ?? groups.first { $0.glyph == .failed } ?? (hasText ? groups.first : nil))?.id : nil
         let cells = rows.flatMap(\.placements).flatMap { [Cell.title($0.group)] + $0.group.items.map(Cell.card) }
         return HomeLayout(columns: columns, rows: blocks, expanded: expanded) {
             ForEach(cells) { cell in

@@ -24,7 +24,9 @@ final class HomeReplies {
     private var drafts: [UUID: String] = [:]
     /// La hoja «Responder a varias», y lo que escribiste ahí: cerrarla no lo borra.
     var showsMany = false
-    var manyText = ""
+    var manyText = "" { didSet { if Self.isMeaningful(manyText) != hasManyText { hasManyText.toggle() } } }
+    /// Aparte del texto, para que escribir en la hoja no redibuje el Inicio.
+    private(set) var hasManyText = false
     /// Las guardadas, que quedan en los ajustes de la app.
     var saved: SavedReplies { didSet { if saved != oldValue { defaults.set(saved.items, forKey: Self.savedKey) } } }
     static let savedKey = "savedReplies"

@@ -119,6 +119,11 @@ struct ReplyToManyTests {
         // Queda una sola: el botón ya no está.
         for x in stride(from: CGFloat(60), to: 1800, by: 40) { try await bench.click(x, 120) }
         #expect(!w.store.homeReplies.showsMany)
+        // Salvo que hayas dejado algo escrito ahí: tenés que poder mandarlo o borrarlo.
+        w.store.homeReplies.manyText = "Dale"
+        try await bench.pause(200)
+        for x in stride(from: CGFloat(60), to: 1800, by: 40) where !w.store.homeReplies.showsMany { try await bench.click(x, 120) }
+        #expect(w.store.homeReplies.showsMany)
     }
 
     @Test("Desplegada en una sola columna, los botones van en dos renglones y Enviar sigue a mano")
@@ -130,6 +135,21 @@ struct ReplyToManyTests {
         try await bench.type("dale")
         try await bench.picture("inicio-responder-700")
         #expect(w.store.homeReplies.text == "dale")
+    }
+
+    @Test("Lo que quedó escrito en «Responder a varias» cuenta como texto sin mandar, también con la hoja cerrada")
+    func unsentText() throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "a", session: "Uno", reply: "Listo.")])
+        w.set("Uno", .waiting)
+        w.store.homeReplies.manyText = "  \n"
+        #expect(!w.store.isBusyForRestart)
+        w.store.homeReplies.manyText = "Dale, seguí."
+        #expect(!w.store.homeReplies.showsMany && w.store.isBusyForRestart)
+        #expect(w.store.restartSummary().unsent == ["Responder a varias"])
+        #expect(w.store.restartSummary().lines.last?.text == "Se pierde lo que escribiste sin enviar en «Responder a varias».")
+        #expect(HiveAppDelegate.terminateReply(store: w.store, restart: .whenCalm) { _ in true } == .terminateCancel)
+        w.store.homeReplies.manyText = ""
+        #expect(w.store.restartSummary() == RestartSummary() && !w.store.isBusyForRestart)
     }
 
     @Test("La hoja y la lista de guardadas")
