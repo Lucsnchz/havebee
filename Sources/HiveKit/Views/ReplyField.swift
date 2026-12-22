@@ -29,10 +29,17 @@ struct ReplyField: NSViewRepresentable {
         view.textContainer?.lineFragmentPadding = 0
         view.isVerticallyResizable = true
         view.autoresizingMask = .width
-        // Van comandos y código: las comillas y los guiones quedan como los escribís.
+        // Van comandos y código: todo queda como lo escribís. El corrector propone «rpm» por «npm», y las
+        // sugerencias en gris se aceptan con un espacio.
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticTextCompletionEnabled = false
+        view.inlinePredictionType = .no
+        // Un borrador: se sigue desde el final.
+        view.string = text
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
@@ -48,11 +55,12 @@ struct ReplyField: NSViewRepresentable {
         view.setAccessibilityLabel(label)
         view.onSend = onSend
         view.onCancel = onCancel
-        // Cambió por fuera (una respuesta guardada): se sigue desde el final.
+        // Cambió por fuera (una respuesta guardada). Entra como si la escribieras, en un paso aparte: ⌘Z la
+        // saca y deja lo que había.
         guard view.string != text, !view.hasMarkedText() else { return }
-        view.string = text
-        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-        view.scrollRangeToVisible(view.selectedRange())
+        view.breakUndoCoalescing()
+        view.insertText(text, replacementRange: NSRange(location: 0, length: (view.string as NSString).length))
+        view.breakUndoCoalescing()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
@@ -70,7 +78,7 @@ struct ReplyField: NSViewRepresentable {
         init(_ field: ReplyField) { self.field = field }
 
         func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView else { return }
+            guard let view = notification.object as? NSTextView, field.text != view.string else { return }
             field.text = view.string
         }
     }

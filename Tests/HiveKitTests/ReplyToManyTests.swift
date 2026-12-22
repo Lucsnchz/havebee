@@ -70,6 +70,41 @@ struct ReplyToManyTests {
         #expect(HomeReplies(defaults: settings.defaults).saved.items.isEmpty)
     }
 
+    @Test("Elegir una guardada se puede deshacer: ⌘Z la saca y queda lo que habías escrito")
+    func undoPick() async throws {
+        let w = try HomeWorld.busy()
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        try await bench.type("hola")
+        let field = try #require(bench.window.firstResponder as? NSTextView)
+        w.store.homeReplies.text = SavedReplies.insert("Dale, seguí.", into: w.store.homeReplies.text)
+        #expect(await waitUntil { field.string == "hola\nDale, seguí." })
+        #expect(field.selectedRange() == NSRange(location: 17, length: 0))
+        try await bench.pause()
+        try #require(field.undoManager).undo()
+        #expect(field.string == "hola")
+        #expect(await waitUntil { w.store.homeReplies.text == "hola" })
+        try #require(field.undoManager).redo()
+        #expect(field.string == "hola\nDale, seguí.")
+        // Lo que escribís después es otro paso.
+        try await bench.type(" ya")
+        try #require(field.undoManager).undo()
+        #expect(field.string == "hola\nDale, seguí.")
+    }
+
+    @Test("El campo no corrige ni completa lo que escribís: van comandos")
+    func verbatim() async throws {
+        let w = try HomeWorld.busy()
+        let bench = try await HomeBench(w)
+        try await bench.openReply(2)
+        let field = try #require(bench.window.firstResponder as? NSTextView)
+        #expect(!field.isAutomaticSpellingCorrectionEnabled && !field.isAutomaticTextCompletionEnabled && !field.isAutomaticTextReplacementEnabled)
+        #expect(!field.isAutomaticQuoteSubstitutionEnabled && !field.isAutomaticDashSubstitutionEnabled)
+        #expect(field.inlinePredictionType == .no)
+        // El corrector ya no figura entre los controles que corren mientras escribís.
+        #expect(field.enabledTextCheckingTypes & NSTextCheckingResult.CheckingType.correction.rawValue == 0)
+    }
+
     @Test("«Responder a varias» está una sola vez, y solo si hay más de una que pueda recibir")
     func offered() async throws {
         let w = try HomeWorld.busy()
