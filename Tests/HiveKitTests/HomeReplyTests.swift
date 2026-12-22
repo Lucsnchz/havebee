@@ -327,6 +327,20 @@ struct HomeReplyTests {
         #expect(replies.openId == w.id(stock) && w.store.restartSummary().unsent.isEmpty)
     }
 
+    @Test("Un borrador de una sesión que archivaste no frena el reinicio, y vuelve si la restaurás", arguments: [false, true])
+    func archivedDraft(folded: Bool) throws {
+        let w = try HomeWorld([HomeWorld.Entry(project: "a", session: "Uno", reply: "Listo.")])
+        w.set("Uno", .waiting)
+        w.store.openHomeReply(w.id("Uno"))
+        w.store.homeReplies.text = "a medias"
+        if folded { w.store.homeReplies.close() }
+        #expect(w.store.restartSummary().unsent == ["Uno"] && w.store.isBusyForRestart)
+        w.store.archive(w.id("Uno"))
+        #expect(w.store.restartSummary().unsent.isEmpty && !w.store.isBusyForRestart)
+        w.store.unarchive(w.id("Uno"))
+        #expect(w.store.restartSummary().unsent == ["Uno"])
+    }
+
     @Test("Desplegada ocupa dos columnas si entra, y su grupo no salta de fila")
     func layout() throws {
         func cards(_ block: HomeLayout.Block) -> [[Int]] { HomeLayout.lines(block).map { $0.map(\.card) } }

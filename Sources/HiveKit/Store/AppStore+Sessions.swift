@@ -462,7 +462,9 @@ extension AppStore {
     /// Qué se corta y qué vuelve si Havebee se reinicia ahora.
     func restartSummary() -> RestartSummary {
         var summary = RestartSummary()
-        for session in projects.flatMap(\.allSessions) {
+        // Una archivada ya no está en el Inicio: lo que le dejaste escrito ahí no lo podrías ver ni borrar.
+        // Vuelve con ella si la restaurás.
+        for session in projects.flatMap(\.allSessions) where !session.isArchived {
             let rt = runtimes[session.id]
             if homeReplies.hasDraft(session.id) || (rt?.isRunning == true && rt?.kind.isAgent == true && rt?.draft.hasText == true) {
                 summary.unsent.append(session.name)
