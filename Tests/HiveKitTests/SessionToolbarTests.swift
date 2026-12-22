@@ -13,7 +13,7 @@ private final class ToolbarWindow {
     private let suite = "hive-toolbar-tests-\(UUID().uuidString)"
     private let storage: UserDefaults
 
-    init(_ view: some View, size: CGSize = CGSize(width: 1200, height: 500), dark: Bool) {
+    init(_ view: some View, size: CGSize, dark: Bool) {
         _ = NSApplication.shared
         storage = UserDefaults(suiteName: suite)!
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -76,9 +76,11 @@ struct SessionToolbarTests {
         let (world, repo, store, session) = try await storeWithClaude()
         defer { withExtendedLifetime((world, repo)) {} }
         let empty = UsageMonitor(interval: 3600)
+        // Con lugar para todos: si no, pasan a «Acciones».
+        let size = CGSize(width: 1700, height: 500)
         var base: [Bool: Int] = [:]
         for dark in [true, false] {
-            let plain = ToolbarWindow(NavigationStack { SessionDetailView(sessionId: session.id, usage: empty) }.environment(store), dark: dark)
+            let plain = ToolbarWindow(NavigationStack { SessionDetailView(sessionId: session.id, usage: empty) }.environment(store), size: size, dark: dark)
             defer { plain.close() }
             #expect(await waitUntil(timeout: 10) { plain.itemCount > 0 })
             // Le damos tiempo a la lectura del sitio y del remoto (no hay ninguno: no tienen que aparecer).
@@ -96,7 +98,7 @@ struct SessionToolbarTests {
             .write(to: world.paths.usageDir.appendingPathComponent("\(session.id.uuidString).json"), atomically: true, encoding: .utf8)
         let full = UsageMonitor(interval: 3600)
         for dark in [true, false] {
-            let rich = ToolbarWindow(NavigationStack { SessionDetailView(sessionId: session.id, usage: full) }.environment(store), dark: dark)
+            let rich = ToolbarWindow(NavigationStack { SessionDetailView(sessionId: session.id, usage: full) }.environment(store), size: size, dark: dark)
             defer { rich.close() }
             let expected = (base[dark] ?? 0) + 3
             #expect(await waitUntil(timeout: 10) { rich.itemCount >= expected }, "\(rich.itemCount) en lugar de \(expected)")
@@ -110,5 +112,175 @@ struct SessionToolbarTests {
         #expect(loaded.value(for: "/a") == "https://a.test")
         #expect(loaded.value(for: "/b") == nil)
         #expect(SessionLoaded<String>(key: "/a", value: nil).value(for: "/a") == nil)
+    }
+}
+
+/// La ventana entera con una sesión que tiene todo lo que puede ir en la barra: contexto, comandos, sitio y remoto.
+@MainActor
+private final class BarBench {
+    let daily: DailyWorld
+    let bench: WindowBench
+    var window: NSWindow { bench.window }
+
+    init(layout: HiveLayout, width: CGFloat = 1920, appearance: NSAppearance.Name = .darkAqua, beside: Bool = false) async throws {
+        daily = try DailyWorld()
+        let project = try #require(daily.store.project(daily.id("tienda")))
+        _ = ProcessCommandRunner().run("/bin/sh", ["-c", "git init -q -b main && git remote add origin git@gitlab.com:equipo/tienda.git"], cwd: project.path)
+        try #"{"preview": {"url": "https://{{folder}}.test"}}"#.write(toFile: project.path + "/polyscope.json", atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: daily.world.paths.usageDir, withIntermediateDirectories: true)
+        try #"{"context_window":{"used_percentage":84}}"#
+            .write(to: daily.world.paths.usageDir.appendingPathComponent("\(daily.id(DailyWorld.working).uuidString).json"), atomically: true, encoding: .utf8)
+        if beside {
+            daily.store.viewBeside(daily.id(DailyWorld.idle))
+            daily.store.select(.session(daily.id(DailyWorld.working)))
+        }
+        bench = try await WindowBench(daily, layout: layout, appearance: appearance, size: CGSize(width: width, height: 400))
+        // Como en la app también con el árbol: la barra lateral llega hasta arriba y le saca lugar a la barra.
+        bench.window.styleMask.insert(.fullSizeContentView)
+        bench.window.setContentSize(CGSize(width: width, height: 400))
+        try await settle()
+    }
+
+    /// El sitio y el remoto se leen aparte, y la barra se acomoda después.
+    func settle() async throws { try await bench.pause(700) }
+
+    func resize(_ width: CGFloat) async throws {
+        window.setContentSize(CGSize(width: width, height: 400))
+        try await bench.pause(250)
+    }
+
+    var items: [NSToolbarItem] { window.toolbar?.items ?? [] }
+    /// Los que macOS mandó a »: tiene que ser siempre nada. Los espacios no cuentan.
+    var hidden: [NSToolbarItem] {
+        let visible = Set((window.toolbar?.visibleItems ?? []).map(ObjectIdentifier.init))
+        return items.filter { !visible.contains(ObjectIdentifier($0)) && ($0.view != nil || $0 is NSToolbarItemGroup) }
+    }
+
+    /// Cuánto mide lo más ancho que no es un botón: el estado o, con dos a la vista, cuál es. El porcentaje de contexto
+    /// y el aire entre los grupos miden menos de 60.
+    var widestText: CGFloat { items.filter { $0.label.isEmpty }.compactMap(\.view?.frame.width).max() ?? 0 }
+
+    /// Los nombres de los botones, de izquierda a derecha. Los dos paneles van juntos en un grupo.
+    var names: [String] {
+        items.flatMap { item -> [String] in
+            if let group = item as? NSToolbarItemGroup { return group.subitems.map(\.label) }
+            return item.label.isEmpty ? [] : [item.label.trimmingCharacters(in: .whitespaces)]
+        }
+    }
+}
+
+@MainActor
+@Suite("Barra de la sesión: nombres", .serialized)
+struct SessionBarViewTests {
+    nonisolated static let layouts = [HiveLayout.compact, .tree]
+
+    @Test("Cada botón con su nombre y una sola vez: el + de las pestañas y el estado no se repiten en la vista compacta")
+    func names() async throws {
+        let compact = try await BarBench(layout: .compact)
+        #expect(compact.names == ["Buscar", "Claude", "Historial", "Cambios", "Comandos", "Abrir sitio", "GitLab", "Acciones"])
+        #expect(compact.widestText < 60)
+        let tree = try await BarBench(layout: .tree)
+        #expect(Array(tree.names.dropFirst()) == ["Buscar", "Claude", "Historial", "Cambios", "Nueva sesión", "Comandos", "Abrir sitio", "GitLab", "Acciones"])
+        // Además, el estado, que se pone al día solo: «Necesita permiso» es más largo que «Trabajando…».
+        let working = tree.widestText
+        #expect(working > 80)
+        tree.daily.set(DailyWorld.working, .attention)
+        #expect(await waitUntil { tree.widestText > working + 10 })
+    }
+
+    @Test("Con cualquier ancho macOS no esconde ninguno, ni corta un nombre: los que no entran pasan de a uno a «Acciones»",
+          arguments: layouts, [false, true])
+    func everyWidth(layout: HiveLayout, beside: Bool) async throws {
+        let bar = try await BarBench(layout: layout, beside: beside)
+        // El estado más largo.
+        bar.daily.set(DailyWorld.working, .attention)
+        var before = bar.names
+        for width in [1920, 1760, 1600, 1440, 1280, 1160, 1080, 1000, 960, 920, 880] as [CGFloat] {
+            try await bar.resize(width)
+            let names = bar.names, squeezed = bar.items.filter { ($0.view?.frame.width ?? 0) < ($0.view?.fittingSize.width ?? 0) - 0.5 }
+            #expect(bar.hidden.isEmpty && squeezed.isEmpty, "\(width): \(bar.hidden.map(\.label)) \(squeezed.map(\.label))")
+            #expect(names.contains("Buscar") && names.last == "Acciones" && names.allSatisfy(before.contains), "\(width): \(names)")
+            before = names
+        }
+        if !beside { #expect(before.contains("Historial") == (layout == .compact)) }
+    }
+
+    @Test("Mientras publicás la rama, el aviso y su ✕ no pasan a «Acciones»")
+    func busyRemote() async throws {
+        let bar = try await BarBench(layout: .compact, width: 880)
+        #expect(!bar.names.contains("GitLab") && bar.names.contains("Comandos"))
+        let project = try #require(bar.daily.store.project(bar.daily.id("tienda")))
+        let gate = DispatchSemaphore(value: 0)
+        let task = bar.daily.store.runRemoteOperation(
+            branchId: project.branches[0].id, directory: project.path, branchName: "main", label: "Publicando…", failureTitle: "", cancelledNotice: "",
+            { _, _, _ in gate.wait(); return CommandResult(status: 0, stdout: "", stderr: "") })
+        #expect(await waitUntil { bar.names.contains("GitLab") })
+        try await bar.settle()
+        #expect(bar.hidden.isEmpty)
+        gate.signal()
+        await task?.value
+        #expect(await waitUntil { !bar.names.contains("GitLab") })
+    }
+
+    @Test("Con dos a la vista, la barra dice de cuál habla, y cambia con la que elegís", arguments: layouts)
+    func whichPane(layout: HiveLayout) async throws {
+        let bar = try await BarBench(layout: layout, beside: true)
+        #expect(bar.names.contains("Claude") && !bar.names.contains("Codex"))
+        #expect(bar.window.title == DailyWorld.working && bar.window.subtitle == "Panel izquierdo · tienda › main")
+        // En la compacta el título de la ventana no se ve: el nombre va en la barra, entero si hay lugar.
+        #expect((bar.widestText > BarMetrics.text(DailyWorld.working) + 20) == (layout == .compact))
+        bar.daily.store.focusPane(.right)
+        #expect(await waitUntil { bar.names.contains("Codex") && !bar.names.contains("Claude") })
+        #expect(bar.window.title == DailyWorld.idle && bar.window.subtitle == "Panel derecho · tienda › main")
+    }
+
+    @Test("«Acciones» tiene lo que salió de la barra, con sus atajos")
+    @available(macOS 14.4, *)
+    func more() async throws {
+        let daily = try DailyWorld()
+        daily.store.launch(daily.id(DailyWorld.working))
+        let project = try #require(daily.store.project(daily.id("tienda"))), session = project.branches[0].sessions[0]
+        let runtime = try #require(daily.store.runtimes[session.id])
+        let remote = RemoteInfo(remote: RemoteHost.parse("git@gitlab.com:equipo/tienda.git"), defaultBase: "main")
+        func menu(_ layout: HiveLayout, folded: Set<SessionBar.Item>) -> [NSMenuItem] {
+            let defaults = SnapshotDefaults()
+            defaults.defaults.set(layout.rawValue, forKey: "layout")
+            let menu = NSHostingMenu(rootView: SessionMoreItems(
+                project: project, branch: project.branches[0], session: session, runtime: runtime, site: "https://tienda.test", remote: remote,
+                status: "Trabajando…", context: 84, folded: folded, sidePanel: .constant("history")).environment(daily.store).defaultAppStorage(defaults.defaults))
+            menu.update()
+            return menu.items
+        }
+        func shortcuts(_ items: [NSMenuItem]) -> [String: String] {
+            Dictionary(items.filter { !$0.keyEquivalent.isEmpty }.map {
+                ($0.title, ($0.keyEquivalentModifierMask.contains(.option) ? "⌥" : "") + "⌘" + $0.keyEquivalent.uppercased())
+            }, uniquingKeysWith: { first, _ in first })
+        }
+        let always = ["Reiniciar (retoma la conversación)": "⌘R", "Buscar en la terminal…": "⌘F", "Detener": "⌘.", "Archivar": "⌘W"]
+        let tree = menu(.tree, folded: [])
+        #expect(shortcuts(tree) == always && tree.contains { $0.title == "Cambiar a la vista compacta" })
+        let compact = menu(.compact, folded: [])
+        #expect(shortcuts(compact) == always.merging(["Nueva sesión de Claude": "⌘T"]) { $1 })
+        #expect(compact.contains { $0.title == "Cambiar a la vista de árbol" })
+        // Los que no entraron, primero y en el orden de la barra.
+        let all = menu(.tree, folded: Set(SessionBar.Item.allCases))
+        #expect(all.prefix(9).map(\.title) == ["Trabajando…", UsageBadge.helpText(84), "Historial", "Cambios", "Nueva sesión de…", "Comandos", "Abrir sitio",
+                                               "Copiar la URL del sitio", "GitLab"])
+        #expect(shortcuts(all) == always.merging(["Nueva sesión de Claude": "⌘T", "Historial": "⌥⌘1", "Cambios": "⌥⌘2"]) { $1 })
+        #expect(all[2].state == .on && all[3].state == .off)
+    }
+
+    @Test("Capturas a 1280 y 1920, en claro y en oscuro")
+    func pictures() async throws {
+        guard ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] != nil else { return }
+        for (appearance, suffix) in [(NSAppearance.Name.darkAqua, ""), (.aqua, "-claro")] {
+            for width in [CGFloat(1280), 1920] {
+                for layout in Self.layouts {
+                    try await BarBench(layout: layout, width: width, appearance: appearance)
+                        .bench.snapshot("barra-\(layout == .tree ? "arbol" : "compacta")-\(Int(width))\(suffix)")
+                }
+                try await BarBench(layout: .compact, width: width, appearance: appearance, beside: true).bench.snapshot("barra-dos-\(Int(width))\(suffix)")
+            }
+        }
     }
 }

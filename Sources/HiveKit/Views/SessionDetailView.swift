@@ -1,7 +1,6 @@
 import AppKit
 import HiveCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SessionDetailView: View {
     @Environment(AppStore.self) private var store
@@ -16,12 +15,16 @@ struct SessionDetailView: View {
     /// muestra el de la anterior).
     @State private var site: SessionLoaded<String>?
     @State private var remote: SessionLoaded<RemoteInfo>?
+    /// El ancho que tiene la barra de arriba para esta sesión.
+    @State private var room = CGFloat.infinity
+    @AppStorage("layout") private var layout: HiveLayout = .tree
     var usage: UsageMonitor = .shared
 
     var body: some View {
         if let ctx = store.sessionContext(sessionId), let rt = store.runtimes[sessionId] {
             let active = store.isActive(ctx.branch, in: ctx.project)
             let drift = store.agentDrift(sessionId)
+            let side = store.openPair?.side(of: sessionId)
             // Panel propio en lugar de `.inspector`: el inspector se mete debajo de la barra de
             // herramientas y deja un hueco vacío arriba.
             HSplitView {
@@ -42,65 +45,19 @@ struct SessionDetailView: View {
             }
             .sharesSessionSurface()
             .navigationTitle(SessionTitle.shown(ctx.session, running: rt.runningCommand))
-            .navigationSubtitle(ctx.project.isScratch ? ctx.project.name
-                                : "\(ctx.project.name) › \(ctx.branch.name)" + (drift.map { " → \($0.branchName)" } ?? ""))
+            // Con otra al lado, primero de qué panel es la barra: si no entra todo, se corta el final.
+            .navigationSubtitle((side.map { "\($0.paneName) · " } ?? "")
+                                + (ctx.project.isScratch ? ctx.project.name
+                                   : "\(ctx.project.name) › \(ctx.branch.name)" + (drift.map { " → \($0.branchName)" } ?? "")))
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    HStack(spacing: 6) {
-                        ProjectTile(project: ctx.project, size: 18)
-                        if ctx.session.kind.reportsConversation {
-                            SessionAgentMenu(session: ctx.session, runtime: rt, active: active)
-                        } else {
-                            AgentLogo(kind: ctx.session.kind, size: 16)
-                        }
-                    }
-                    // La cápsula de la barra envuelve a los dos: sin margen, el ícono pisaba su borde
-                    // (a la derecha ya lo separa la flechita del menú).
-                    .padding(.leading, 5)
-                }
-                ToolbarItemGroup {
-                    StatusPill(status: rt.status, unseen: rt.unseen, kind: ctx.session.kind, background: rt.backgroundAgents > 0)
-                    // Cuánto contexto ocupa, en Claude y Codex (nada mientras no informen).
-                    if usage.sessions[sessionId]?.agent == ctx.session.kind, usage.sessions[sessionId]?.contextPercent != nil {
-                        UsageBadge(sessionId: sessionId, monitor: usage)
-                    }
-                }
-                ToolbarItemGroup {
-                    SessionPanelToggles(sidePanel: $sidePanel, showsChanges: !ctx.project.isScratch)
-                        .padding(.leading, 8)
-                    NewSessionMenu(branchId: ctx.branch.id, kind: ctx.session.kind)
-                        .labelStyle(.titleAndIcon)
-                        .padding(.leading, 4)
-                }
-                ToolbarItemGroup {
-                    if !ctx.project.isScratch {
-                        SessionCommandsMenu(project: ctx.project, branch: ctx.branch)
-                            .labelStyle(.titleAndIcon)
-                            .padding(.leading, 8)
-                        if let url = site?.value(for: ctx.project.directory(for: ctx.branch)) {
-                            OpenSiteButton(project: ctx.project, branch: ctx.branch, url: url)
-                                .labelStyle(.titleAndIcon)
-                        }
-                        if let info = remote?.value(for: ctx.project.path) {
-                            RemoteActionsMenu(project: ctx.project, branch: ctx.branch, info: info)
-                                .labelStyle(.titleAndIcon)
-                        }
-                    }
-                }
-                ToolbarItemGroup {
-                    Button {
-                        rt.terminal?.openFindBar()
-                    } label: {
-                        Label("Buscar", systemImage: "magnifyingglass")
-                    }
-                    .labelStyle(.titleAndIcon)
-                    .padding(.leading, 8)
-                    .help("Buscar en la terminal, también en el scroll (⌘F)")
-                    .accessibilityLabel("Buscar en la terminal")
-                    .disabled(rt.terminal == nil)
-                    SessionMoreMenu(session: ctx.session, runtime: rt, directory: ctx.project.directory(for: ctx.branch))
-                        .labelStyle(.titleAndIcon)
-                }
+                SessionToolbar(project: ctx.project, branch: ctx.branch, session: ctx.session, runtime: rt, active: active,
+                               site: site?.value(for: ctx.project.directory(for: ctx.branch)), remote: remote?.value(for: ctx.project.path),
+                               usage: usage, side: side, isTree: layout == .tree, room: room, store: store, sidePanel: $sidePanel)
+            }
+            .onGeometryChange(for: CGFloat.self) { [isTree = layout == .tree] in
+                BarMetrics.room($0.frame(in: .global), isTree: isTree)
+            } action: {
+                room = $0
             }
             .task(id: sessionId) { usage.attach(store) }
             .onChange(of: ctx.session.kind) { usage.refresh() }
@@ -176,7 +133,7 @@ struct SessionAgentMenu: View {
                 Image(nsImage: AgentLogo.menuImage(session.kind))
             }
         }
-        .labelStyle(.titleAndIcon)
+        .labelStyle(.bar)
         .disabled(!active || runtime.isLaunching || runtime.isSwitchingAgent || runtime.status.isStopping)
         .help("Cambiar de IA y continuar con el historial de esta conversación")
     }
@@ -201,8 +158,6 @@ struct LaunchingIndicator: View {
     }
 }
 
-// MARK: - Barra de herramientas
-
 /// Algo que se leyó en segundo plano para una carpeta o un repo (`key`).
 struct SessionLoaded<Value: Sendable>: Sendable {
     let key: String
@@ -210,150 +165,6 @@ struct SessionLoaded<Value: Sendable>: Sendable {
 
     /// El valor, si se leyó para esta clave.
     func value(for key: String) -> Value? { self.key == key ? value : nil }
-}
-
-/// Historial y Cambios: dos botones que se excluyen. Tocar el activo cierra el panel. La cantidad
-/// de cambios no va acá: ya está en la barra de abajo («2 cambios»), que abre el mismo panel.
-private struct SessionPanelToggles: View {
-    @Binding var sidePanel: String
-    let showsChanges: Bool
-
-    var body: some View {
-        ControlGroup {
-            Toggle(isOn: panel("history")) {
-                Label("Historial", systemImage: "clock.arrow.circlepath")
-            }
-            .labelStyle(.titleAndIcon)
-            .help("Todo lo que se habló en esta sesión, también lo anterior a cada /clear")
-            if showsChanges {
-                Toggle(isOn: panel("changes")) {
-                    Label("Cambios", systemImage: GitCounters.changesSymbol)
-                }
-                .labelStyle(.titleAndIcon)
-                .help("Cambios de git de esta rama")
-            }
-        }
-    }
-
-    private func panel(_ name: String) -> Binding<Bool> {
-        Binding(get: { sidePanel == name }, set: { sidePanel = $0 ? name : "" })
-    }
-}
-
-/// «Nueva sesión»: el clic crea otra del mismo agente en la rama; la flechita deja elegir otro.
-private struct NewSessionMenu: View {
-    @Environment(AppStore.self) private var store
-    let branchId: UUID
-    let kind: SessionKind
-
-    var body: some View {
-        Menu {
-            NewSessionItems(branchId: branchId)
-        } label: {
-            Label("Nueva sesión", systemImage: "plus")
-        } primaryAction: {
-            HiveNavigator.requestNewSession(store, branchId: branchId, kind: kind)
-        }
-        .help("Nueva sesión de \(kind.label) en esta rama (con la flechita elegís otro agente)")
-    }
-}
-
-/// Los comandos del proyecto para esta rama: ejecutar o detener cada uno.
-private struct SessionCommandsMenu: View {
-    @Environment(AppStore.self) private var store
-    let project: Project
-    let branch: Branch
-
-    var body: some View {
-        let anyRunning = project.commands.contains { store.runningRun(commandId: $0.id, branchId: branch.id) != nil }
-        Menu {
-            if project.commands.isEmpty {
-                Text("Este proyecto no tiene comandos")
-            }
-            ForEach(project.commands) { command in
-                if let running = store.runningRun(commandId: command.id, branchId: branch.id) {
-                    Button {
-                        store.stopRun(running.id)
-                    } label: {
-                        Label("Detener «\(command.name)»", systemImage: "stop.fill")
-                    }
-                } else {
-                    Button {
-                        store.run(command.id, projectId: project.id, branchId: branch.id)
-                    } label: {
-                        Label("Ejecutar «\(command.name)»", systemImage: "play.fill")
-                    }
-                }
-            }
-            Divider()
-            Button("Editar comandos…") { store.select(.project(project.id)) }
-        } label: {
-            Label("Comandos", systemImage: anyRunning ? "play.circle.fill" : "play.circle")
-        }
-        .help(anyRunning ? "Comandos del proyecto (hay alguno corriendo en esta rama)" : "Comandos del proyecto")
-    }
-}
-
-/// Lo menos frecuente de la sesión: reiniciar, copiar o guardar el texto, abrir en, detener y archivar.
-private struct SessionMoreMenu: View {
-    @Environment(AppStore.self) private var store
-    let session: Session
-    let runtime: SessionRuntime
-    let directory: String
-
-    var body: some View {
-        Menu {
-            if runtime.isRunning {
-                Button(session.kind.isAgent ? "Reiniciar (retoma la conversación)" : "Reiniciar la terminal") {
-                    store.requestRestart(session.id)
-                }
-            }
-            Divider()
-            Button("Copiar todo el texto de la terminal") {
-                ExternalApps.copyToPasteboard(runtime.terminal?.fullText() ?? "")
-            }
-            .disabled(runtime.terminal == nil)
-            Button("Guardar como .txt…") { saveText() }
-                .disabled(runtime.terminal == nil)
-            Menu("Abrir en") {
-                OpenInItems(path: directory)
-            }
-            Divider()
-            SecondOpinionItems(session: session)
-            HandoffItems(session: session)
-            Divider()
-            if runtime.isRunning {
-                Button("Detener") { store.requestStop(session.id) }
-            }
-            Button("Archivar") { store.requestArchive(session.id) }
-        } label: {
-            Label("Acciones", systemImage: "ellipsis.circle")
-        }
-        .help("Más acciones de la sesión")
-    }
-
-    private func saveText() {
-        guard let text = runtime.terminal?.fullText() else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.nameFieldStringValue = "\(session.name).txt"
-        panel.prompt = "Guardar"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            store.alert = AppAlert(title: "No pude guardar el texto", message: error.localizedDescription)
-        }
-    }
-}
-
-extension HiveTerminalView {
-    /// Abre la barra de búsqueda de SwiftTerm (busca también en el scroll).
-    func openFindBar() {
-        let item = NSMenuItem()
-        item.tag = NSTextFinder.Action.showFindInterface.rawValue
-        performTextFinderAction(item)
-    }
 }
 
 // MARK: - Barras de aviso

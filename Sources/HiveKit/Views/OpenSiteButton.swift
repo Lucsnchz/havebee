@@ -46,7 +46,7 @@ struct OpenSiteButton: View {
                     Label("Copiar URL", systemImage: "doc.on.doc")
                 }
             } label: {
-                Label("Abrir sitio", systemImage: "globe")
+                Label(BarLabelStyle.splitTitle("Abrir sitio"), systemImage: "globe")
             } primaryAction: {
                 BrowserLink.open(url)
             }

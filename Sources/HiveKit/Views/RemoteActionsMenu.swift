@@ -8,6 +8,15 @@ struct RemoteInfo: Equatable, Sendable {
     /// Rama por defecto del remoto, sin el prefijo ("main").
     let defaultBase: String?
 
+    /// Cómo se llama en los botones.
+    var name: String {
+        switch remote?.kind {
+        case .gitlab: "GitLab"
+        case .github: "GitHub"
+        default: "Remoto"
+        }
+    }
+
     /// Lee el remoto fuera del hilo principal. nil si el repo no tiene remotos.
     static func load(git: GitClient, path: String) async -> RemoteInfo? {
         let (url, base) = await Task.detached(priority: .utility) {
@@ -73,8 +82,7 @@ struct RemoteActionsMenu: View {
                 Menu {
                     menuItems
                 } label: {
-                    Label(remote?.kind == .gitlab ? "GitLab" : remote?.kind == .github ? "GitHub" : "Remoto",
-                          systemImage: "arrow.up.arrow.down")
+                    Label(info?.name ?? "", systemImage: "arrow.up.arrow.down")
                 }
                 .disabled(busy != nil)
                 .help("Traer, publicar y crear el \(remote?.kind == .github ? "PR" : "MR") de «\(branch.name)»")

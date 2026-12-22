@@ -87,9 +87,9 @@ struct DisenoViewTests {
     }
 
     /// Las barras a las que les toca el fondo compartido, en una ventana de 1920 x 1000: la de herramientas, las
-    /// pestañas, la terminal y la de abajo.
+    /// pestañas, la terminal y la de abajo. Donde no hay ningún botón ni texto.
     private static let bars: [(name: String, x: CGFloat, y: CGFloat)] = [
-        ("herramientas", 1600, 20), ("pestañas", 1800, 48), ("terminal", 1000, 500), ("abajo", 1600, 990),
+        ("herramientas", 800, 20), ("pestañas", 1800, 48), ("terminal", 1000, 500), ("abajo", 1600, 990),
     ]
 
     private func colors(_ daily: DailyWorld, _ appearance: NSAppearance.Name, theme: TerminalPreferences.Theme = .system,

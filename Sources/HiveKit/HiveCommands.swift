@@ -139,16 +139,12 @@ struct HiveCommands: Commands {
         Button(store.openPair == nil ? "Ver otra al lado" : "Cerrar el panel de al lado") { store.toggleBeside() }
             .hiveShortcut(.beside)
             .disabled(selected == nil)
-        Toggle("Historial", isOn: panel("history"))
+        Toggle("Historial", isOn: $sidePanel.shows("history"))
             .hiveShortcut(.history)
             .disabled(!panels.history)
-        Toggle("Cambios", isOn: panel("changes"))
+        Toggle("Cambios", isOn: $sidePanel.shows("changes"))
             .hiveShortcut(.changes)
             .disabled(!panels.changes)
-    }
-
-    private func panel(_ name: String) -> Binding<Bool> {
-        Binding(get: { sidePanel == name }, set: { sidePanel = $0 ? name : "" })
     }
 
     // MARK: Ir
@@ -330,7 +326,7 @@ extension HiveCommands {
 
 extension View {
     /// Asigna un atajo de la tabla de Hive.
-    fileprivate func hiveShortcut(_ shortcut: HiveCommands.Shortcut) -> some View {
+    func hiveShortcut(_ shortcut: HiveCommands.Shortcut) -> some View {
         keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
     }
 }

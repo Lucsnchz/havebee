@@ -6,6 +6,10 @@ enum HiveLayout: String {
     case tree
     /// Barra angosta con los proyectos y las sesiones como pestañas.
     case compact
+
+    var other: HiveLayout { self == .tree ? .compact : .tree }
+    var name: String { self == .tree ? "Vista de árbol" : "Vista compacta" }
+    var symbol: String { self == .tree ? "list.bullet.indent" : "rectangle.split.3x1" }
 }
 
 struct ContentView: View {
@@ -50,16 +54,22 @@ struct ContentView: View {
                 } label: {
                     Label("Buscar", systemImage: "magnifyingglass")
                 }
+                .labelStyle(.bar)
                 .help("Ir a un proyecto, rama, sesión o comando (⌘K)")
             }
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    layout = layout == .tree ? .compact : .tree
-                } label: {
-                    Label(layout == .tree ? "Vista compacta" : "Vista de árbol",
-                          systemImage: layout == .tree ? "rectangle.split.3x1" : "list.bullet.indent")
+            // Con una sesión está en «Acciones»: se usa poco, y ese lugar es de la sesión.
+            if !showsSession {
+                ToolbarGap(placement: .navigation)
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        layout = layout.other
+                    } label: {
+                        Label(layout.other.name, systemImage: layout.other.symbol)
+                    }
+                    .labelStyle(.bar)
+                    .help("Cambiar a la \(layout.other.name.lowercased())" + (layout == .tree ? " (proyectos y pestañas)" : ""))
                 }
-                .help(layout == .tree ? "Cambiar a la vista compacta (proyectos y pestañas)" : "Cambiar a la vista de árbol")
+                .hidesFirst()
             }
         }
         .tint(Theme.accent)
