@@ -80,16 +80,21 @@ struct UpdateReadyPopover: View {
             }
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(summary.lines, id: \.text) { line in
-                    row(line.kind == .resumes ? "arrow.clockwise" : "xmark.circle",
-                        line.kind == .resumes ? Theme.info : Theme.danger, line.text)
+                    switch line.kind {
+                    case .stops: row("xmark.circle", Theme.danger, line.text)
+                    case .resumes: row("arrow.clockwise", Theme.info, line.text)
+                    case .unsent: row("pencil", Theme.danger, line.text)
+                    }
                 }
                 row("checkmark.circle", Theme.info, summary.isEmpty ? "No hay nada trabajando: todas las conversaciones quedan guardadas."
                     : "Las demás conversaciones quedan guardadas.")
-                row("pencil", Theme.secondaryText, "Lo que tengas escrito sin enviar se pierde.")
+                if summary.unsent.isEmpty {
+                    row("pencil", Theme.secondaryText, "Lo que tengas escrito sin enviar se pierde.")
+                }
             }
             Divider()
             if updates.waitsForCalm {
-                Text("Esperando a que no haya nada trabajando. Después se reinicia sola.")
+                Text("Esperando a que no haya nada trabajando ni a medio escribir. Después se reinicia sola.")
                     .font(HiveFont.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -105,7 +110,7 @@ struct UpdateReadyPopover: View {
                         close()
                         updates.restartWhenCalm { [store] in store.isBusyForRestart }
                     } label: { wide("Cuando nadie esté trabajando") }
-                        .help("Espera a que no haya agentes trabajando o pidiendo permiso, ni comandos corriendo. Lo podés cancelar.")
+                        .help("Espera a que no haya agentes trabajando o pidiendo permiso, comandos corriendo ni un pedido a medio escribir. Lo podés cancelar.")
                     Button(action: close) { wide("Al cerrar") }
                         .help("No reinicia: se instala cuando cierres Havebee")
                 }

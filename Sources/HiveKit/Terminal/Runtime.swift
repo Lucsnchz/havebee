@@ -44,6 +44,9 @@ public final class SessionRuntime {
     /// Si le pediste que se cierre desde la terminal (/exit, Ctrl+C): ese cierre no es una caída.
     @ObservationIgnored var closeRequest = AgentCloseRequest()
 
+    /// Lo que tecleaste y todavía no mandaste.
+    @ObservationIgnored var draft = PromptDraft()
+
     @ObservationIgnored var events: TerminalEvents?
     /// Último momento en que la terminal recibió salida (para la regla del silencio).
     @ObservationIgnored var lastOutput = Date.distantPast

@@ -10,18 +10,22 @@ public struct RestartSummary: Equatable, Sendable {
     public var lost: [String]
     /// Lo que está haciendo Havebee y quedaría a medias, ya dicho («una operación de git»).
     public var operations: [String]
+    /// Sesiones donde escribiste algo y no lo mandaste.
+    public var unsent: [String]
 
-    public init(resuming: [String] = [], cut: [String] = [], lost: [String] = [], operations: [String] = []) {
+    public init(resuming: [String] = [], cut: [String] = [], lost: [String] = [], operations: [String] = [], unsent: [String] = []) {
         self.resuming = resuming
         self.cut = cut
         self.lost = lost
         self.operations = operations
+        self.unsent = unsent
     }
 
+    /// No hay nada trabajando (puede haber algo sin mandar).
     public var isEmpty: Bool { resuming.isEmpty && cut.isEmpty && lost.isEmpty && operations.isEmpty }
 
     public struct Line: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable { case resumes, stops }
+        public enum Kind: Equatable, Sendable { case resumes, stops, unsent }
         public let kind: Kind
         public let text: String
     }
@@ -41,6 +45,9 @@ public struct RestartSummary: Equatable, Sendable {
         if !resuming.isEmpty {
             lines.append(Line(kind: .resumes, text: (resuming.count == 1 ? "Se corta y se retoma al abrirla: " : "Se cortan y se retoman al abrirlas: ") + Self.list(resuming)))
         }
+        if !unsent.isEmpty {
+            lines.append(Line(kind: .unsent, text: "Se pierde lo que escribiste sin enviar en " + Self.list(unsent)))
+        }
         return lines
     }
 
@@ -53,15 +60,14 @@ public struct RestartSummary: Equatable, Sendable {
     }
 }
 
-/// Cuándo hubo unos segundos seguidos sin nada corriendo.
+/// Cuándo hubo un rato seguido sin nada corriendo.
 public struct CalmWatch: Equatable, Sendable {
-    public let needed: TimeInterval
     private var since: Date?
 
-    public init(needed: TimeInterval) { self.needed = needed }
+    public init() {}
 
-    /// Se llama cada tanto. `lastTouch`: la última tecla que apretaste en la app.
-    public mutating func isCalm(busy: Bool, lastTouch: Date?, now: Date) -> Bool {
+    /// Se llama cada tanto. `lastTouch`: la última vez que usaste el teclado o el mouse en la app.
+    public mutating func isCalm(for needed: TimeInterval, busy: Bool, lastTouch: Date?, now: Date) -> Bool {
         guard !busy else {
             since = nil
             return false

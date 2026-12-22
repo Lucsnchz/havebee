@@ -10,6 +10,8 @@ extension AppStore {
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else { return }
         rt.closeRequest.typed(data, at: environment.now())
+        // Con un permiso pendiente las teclas lo contestan: no son parte de un pedido.
+        if rt.status != .attention { rt.draft.type(data) }
         // Un pedido de Codex se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
         if rt.turnSignal == .blocked, data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
             rt.answeredAt = environment.now()

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HiveCore
 import Observation
 
@@ -36,8 +36,9 @@ public enum UpdateRestart: Equatable, Sendable {
 public final class AppUpdates {
     public static let shared = AppUpdates()
 
-    /// Cuánta calma hace falta para reiniciar solo.
-    static let calmNeeded: TimeInterval = 10
+    /// Cuánta calma hace falta para reiniciar solo: mirando Havebee, más, porque podés estar leyendo o pensando.
+    static let calmBehind: TimeInterval = 10
+    static let calmInFront: TimeInterval = 120
     /// Un reinicio que no llegó a cerrar la app en este tiempo no cuenta: la próxima salida pregunta como siempre.
     static let restartWindow: TimeInterval = 60
 
@@ -46,10 +47,10 @@ public final class AppUpdates {
     public private(set) var readyVersion: String?
     /// Elegiste «Cuando nadie esté trabajando».
     public private(set) var waitsForCalm = false
-    /// La última tecla que apretaste en la app: no se reinicia mientras escribís.
-    @ObservationIgnored var lastKeyDown: Date?
+    /// La última vez que tocaste algo con Havebee al frente: no se reinicia abajo de tus manos.
+    @ObservationIgnored private var lastTouch: Date?
     @ObservationIgnored private var isBusy: @MainActor () -> Bool = { false }
-    @ObservationIgnored private var calm = CalmWatch(needed: AppUpdates.calmNeeded)
+    @ObservationIgnored private var calm = CalmWatch()
     @ObservationIgnored private var calmTimer: Timer?
     @ObservationIgnored private var requested: (restart: UpdateRestart, at: Date)?
     public private(set) var canCheck = false
@@ -86,11 +87,11 @@ public final class AppUpdates {
     /// «Reiniciar ahora».
     public func restartNow(at now: Date = Date()) { restart(.now, at: now) }
 
-    /// «Cuando nadie esté trabajando»: reinicia después de unos segundos sin nada corriendo.
+    /// «Cuando nadie esté trabajando»: reinicia después de un rato sin nada corriendo ni a medio escribir.
     public func restartWhenCalm(isBusy: @escaping @MainActor () -> Bool) {
         guard readyVersion != nil else { return }
         self.isBusy = isBusy
-        calm = CalmWatch(needed: Self.calmNeeded)
+        calm = CalmWatch()
         waitsForCalm = true
         calmTimer?.invalidate()
         calmTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -105,10 +106,17 @@ public final class AppUpdates {
         calmTimer = nil
     }
 
-    func checkCalm(now: Date = Date()) {
+    /// `idle`: hace cuánto que no tocás el teclado ni el mouse.
+    func checkCalm(now: Date = Date(), inFront: Bool = NSApp?.isActive == true, idle: TimeInterval = AppUpdates.idleTime()) {
+        if inFront { lastTouch = now.addingTimeInterval(-idle) }
         guard waitsForCalm, pendingRestart(now: now) == nil,
-              calm.isCalm(busy: isBusy(), lastTouch: lastKeyDown, now: now) else { return }
+              calm.isCalm(for: inFront ? Self.calmInFront : Self.calmBehind, busy: isBusy(), lastTouch: lastTouch, now: now) else { return }
         restart(.whenCalm, at: now)
+    }
+
+    /// Lo lleva macOS, así cuenta todo: una tecla, la rueda, mover el puntero.
+    nonisolated static func idleTime() -> TimeInterval {
+        CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
     }
 
     private func restart(_ restart: UpdateRestart, at now: Date) {
@@ -126,7 +134,7 @@ public final class AppUpdates {
     /// La salida se canceló.
     func restartCancelled() {
         requested = nil
-        calm = CalmWatch(needed: Self.calmNeeded)
+        calm = CalmWatch()
     }
 
     public func checkForUpdates() {

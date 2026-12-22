@@ -19,8 +19,10 @@ Sin `--install` solo deja la app en `build/Havebee.app`. Para instalar una versi
 La app se actualiza sola con [Sparkle](https://sparkle-project.org): una vez por día lee
 `https://havebee.com/downloads/appcast.xml`, baja la versión nueva en segundo plano y la instala al
 cerrar Havebee. Cuando ya está bajada aparece «Versión lista» al pie del riel o del árbol: dice qué se
-corta y qué vuelve, y se elige «Reiniciar ahora», «Cuando nadie esté trabajando» (espera diez segundos
-sin agentes trabajando o pidiendo permiso, ni comandos corriendo; se puede cancelar) o «Al cerrar».
+corta y qué vuelve, y se elige «Reiniciar ahora», «Cuando nadie esté trabajando» o «Al cerrar». La
+segunda espera diez segundos sin agentes trabajando o pidiendo permiso, comandos, clones ni envíos en
+curso, y sin un pedido a medio escribir. Con Havebee al frente espera dos minutos sin que toques nada.
+Se puede cancelar.
 Mientras espera, el menú dice «Instalar y reiniciar» en lugar de «Buscar actualizaciones…». Cada descarga se verifica con la clave pública EdDSA de `Resources/Info.plist`; la
 clave privada está en el llavero de la Mac que publica (cuenta `havebee`). Desde el menú Havebee →
 «Buscar actualizaciones…» se busca a mano, y en Ajustes → General se apagan las búsquedas o la

@@ -103,7 +103,7 @@ struct AppUpdatesTests {
     func waitsForCalm() {
         let (fake, updates) = ready()
         let start = Date()
-        func after(_ seconds: TimeInterval) { updates.checkCalm(now: start.addingTimeInterval(seconds)) }
+        func after(_ seconds: TimeInterval) { updates.checkCalm(now: start.addingTimeInterval(seconds), inFront: false, idle: 0) }
         var busy = true
         updates.restartWhenCalm { busy }
         #expect(updates.waitsForCalm)
@@ -114,12 +114,8 @@ struct AppUpdatesTests {
         after(31)
         after(40)
         #expect(fake.installs == 0)
-        // Estás escribiendo: no se reinicia abajo de los dedos.
-        updates.lastKeyDown = start.addingTimeInterval(39)
-        after(42)
-        #expect(fake.installs == 0)
-        after(49)
-        #expect(fake.installs == 1 && updates.pendingRestart(now: start.addingTimeInterval(49)) == .whenCalm)
+        after(41)
+        #expect(fake.installs == 1 && updates.pendingRestart(now: start.addingTimeInterval(41)) == .whenCalm)
         // Ya se pidió: no se pide de nuevo mientras cierra.
         after(50)
         #expect(fake.installs == 1)
@@ -137,6 +133,55 @@ struct AppUpdatesTests {
         after(70)
         after(100)
         #expect(fake.installs == 2 && !updates.waitsForCalm)
+    }
+
+    @Test("Con Havebee al frente espera dos minutos sin que toques nada; al irte a otra app, diez segundos")
+    func calmInFront() {
+        let (fake, updates) = ready()
+        let start = Date()
+        func after(_ seconds: TimeInterval, inFront: Bool = true, idle: TimeInterval) {
+            updates.checkCalm(now: start.addingTimeInterval(seconds), inFront: inFront, idle: idle)
+        }
+        updates.restartWhenCalm { false }
+        after(0, idle: 0)
+        // Leyendo un diff: cada tanto movés la rueda.
+        after(100, idle: 11)
+        after(140, idle: 50)
+        after(209, idle: 119)
+        #expect(fake.installs == 0)
+        // Pasaste a otra app: lo que tocás ahí no cuenta, pero no se reinicia apenas te vas.
+        after(212, idle: 0)
+        after(213, inFront: false, idle: 0)
+        after(221, inFront: false, idle: 0)
+        #expect(fake.installs == 0)
+        after(222, inFront: false, idle: 0)
+        #expect(fake.installs == 1)
+
+        updates.restartCancelled()
+        after(300, idle: 5)
+        after(414, idle: 119)
+        #expect(fake.installs == 1)
+        after(420, idle: 125)
+        #expect(fake.installs == 2)
+        updates.stopWaiting()
+    }
+
+    @Test("Un pedido a medio escribir frena el reinicio hasta que lo mandás")
+    func waitsForDraft() async throws {
+        let (fake, updates) = ready()
+        let demo = try await DemoData()
+        let start = Date()
+        func after(_ seconds: TimeInterval) { updates.checkCalm(now: start.addingTimeInterval(seconds), inFront: false, idle: 0) }
+        demo.store.userInput(demo.claude.id, Array("Quiero que cambies el checkout para que ".utf8)[...])
+        updates.restartWhenCalm { demo.store.isBusyForRestart }
+        after(0)
+        after(11)
+        #expect(fake.installs == 0)
+        demo.store.userInput(demo.claude.id, [0x03])
+        after(12)
+        after(22)
+        #expect(fake.installs == 1)
+        updates.stopWaiting()
     }
 
     @Test("El teclado vuelve a la app que estabas usando, una sola vez y solo recién reiniciada")
@@ -176,6 +221,8 @@ struct AppUpdatesTests {
         let (_, updates) = ready()
         let demo = try await DemoData()
         demo.store.userInput(demo.claude.id, [13])
+        demo.store.userInput(demo.claude.id, Array("Y después corré los tests".utf8)[...])
+        demo.store.gitOperations = 1
         let size = CGSize(width: 300, height: 400)
         for waiting in [false, true] {
             if waiting { updates.restartWhenCalm { true } }

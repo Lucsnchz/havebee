@@ -129,6 +129,7 @@ extension AppStore {
         rt.answeredAt = nil
         rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
+        rt.draft = PromptDraft()
         var plan = plan
         plan.environment["HIVE_LAUNCH_ID"] = rt.launchId.uuidString
         let terminal = HiveTerminalView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
@@ -455,6 +456,7 @@ extension AppStore {
         var summary = RestartSummary()
         for session in projects.flatMap(\.allSessions) {
             guard let rt = runtimes[session.id], rt.isRunning else { continue }
+            if rt.kind.isAgent && rt.draft.hasText { summary.unsent.append(session.name) }
             if !rt.kind.isAgent {
                 if let job = rt.terminal?.foregroundJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention {
@@ -490,8 +492,17 @@ extension AppStore {
         return operations
     }
 
-    /// Si reiniciar ahora cortaría algo.
-    var isBusyForRestart: Bool { !restartSummary().isEmpty }
+    /// Si reiniciar ahora cortaría algo o perdería lo que estás haciendo.
+    var isBusyForRestart: Bool {
+        let summary = restartSummary()
+        return !summary.isEmpty || !summary.unsent.isEmpty || hasOpenSheet
+    }
+
+    /// Una hoja puede tener algo a medio escribir. Además, macOS no cierra una app que tiene una abierta.
+    private var hasOpenSheet: Bool {
+        newBranchTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
+            || handoffSheet != nil || rename != nil || pendingCheckout != nil || pendingRemoval != nil || alert != nil || showSwitcher
+    }
 
     // MARK: - Archivar
 

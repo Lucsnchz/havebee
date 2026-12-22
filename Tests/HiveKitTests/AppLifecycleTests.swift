@@ -119,6 +119,51 @@ struct AppLifecycleTests {
         expectBusy([])
     }
 
+    @Test("Lo que escribiste sin mandar se dice y se espera; contestar un permiso no cuenta")
+    func restartDraft() throws {
+        let f = try QuitFixture()
+        let name = try #require(f.store.sessionContext(f.id)?.session.name)
+        func type(_ text: String) { f.store.userInput(f.id, Array(text.utf8)[...]) }
+        type("Quiero que cambies el checkout")
+        #expect(f.store.restartSummary() == RestartSummary(unsent: [name]) && f.store.isBusyForRestart)
+        // Se manda, y mientras trabaja escribís lo que sigue.
+        type("\r")
+        #expect(f.store.restartSummary() == RestartSummary(resuming: [name]))
+        type("y después los tests")
+        #expect(f.store.restartSummary() == RestartSummary(resuming: [name], unsent: [name]))
+        type("\u{15}")
+        f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "Notification",
+                                  payload: ["notification_type": "permission_prompt", "message": "Permiso"])])
+        type("no, mejor otra cosa")
+        #expect(f.store.restartSummary() == RestartSummary(cut: [name]))
+        // Reiniciada, el agente arranca con la entrada vacía.
+        f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Listo"])])
+        type("algo más")
+        #expect(f.store.restartSummary() == RestartSummary(unsent: [name]))
+        f.store.stop(f.id)
+        f.store.relaunch(f.id)
+        #expect(f.store.runtimes[f.id]?.isRunning == true && !f.store.isBusyForRestart)
+    }
+
+    @Test("Con una hoja o una alerta abierta tampoco es momento")
+    func restartWithSheet() throws {
+        let f = try QuitFixture()
+        let store = f.store
+        let project = try #require(store.scratchProject)
+        let sheets: [(open: () -> Void, close: () -> Void)] = [
+            ({ store.newBranchTarget = NewBranchTarget(id: project.id) }, { store.newBranchTarget = nil }),
+            ({ store.customizeTarget = CustomizeTarget(id: project.id) }, { store.customizeTarget = nil }),
+            ({ store.alert = AppAlert(title: "No pude", message: "") }, { store.alert = nil }),
+            ({ store.showSwitcher = true }, { store.showSwitcher = false }),
+        ]
+        for sheet in sheets {
+            sheet.open()
+            #expect(store.isBusyForRestart && store.restartSummary() == RestartSummary())
+            sheet.close()
+            #expect(!store.isBusyForRestart)
+        }
+    }
+
     @Test("Si confirmás, sale")
     func confirm() throws {
         let f = try QuitFixture()

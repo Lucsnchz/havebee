@@ -66,10 +66,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                let handled = MainActor.assumeIsolated {
-                    AppUpdates.shared.lastKeyDown = Date()
-                    return HiveCommands.handleKeyDown(event)
-                }
+                let handled = MainActor.assumeIsolated { HiveCommands.handleKeyDown(event) }
                 return handled ? nil : event
             }
         }

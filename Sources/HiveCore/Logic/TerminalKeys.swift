@@ -58,11 +58,11 @@ public enum TerminalInput {
         guard bytes.count > 3, bytes.first == esc, bytes[bytes.index(after: bytes.startIndex)] == UInt8(ascii: "["),
               let csi = parseCSI(bytes, from: bytes.index(bytes.startIndex, offsetBy: 2)),
               csi.end == bytes.endIndex, csi.final == UInt8(ascii: "u") else { return false }
-        return isPressedKittyKey(csi.parameters, code: Int(code), modifiers: 4)
+        return kittyKey(csi.parameters) == KittyKey(code: Int(code), modifiers: 4, isRelease: false)
     }
 
     /// Una secuencia CSI que arranca en `start` (justo después de ESC[): parámetros y byte final.
-    private static func parseCSI(_ bytes: ArraySlice<UInt8>, from start: Int) -> (parameters: String, final: UInt8, end: Int)? {
+    static func parseCSI(_ bytes: ArraySlice<UInt8>, from start: Int) -> (parameters: String, final: UInt8, end: Int)? {
         var i = start
         while i < bytes.endIndex {
             let byte = bytes[i]
@@ -77,22 +77,29 @@ public enum TerminalInput {
         return nil
     }
 
-    /// `código[:alternativas];modificadores[:evento];texto` sin modificadores (ignora Bloq Mayús
-    /// y Bloq Num) y como pulsación o repetición, no como soltar la tecla.
-    private static func isUnmodifiedKittyKey(_ parameters: String, code: Int) -> Bool {
-        isPressedKittyKey(parameters, code: code, modifiers: 0)
+    /// Una tecla del protocolo de kitty.
+    struct KittyKey: Equatable {
+        var code: Int
+        /// Mayúsculas 1, ⌥ 2, Ctrl 4, ⌘ 8. Sin Bloq Mayús ni Bloq Num.
+        var modifiers: Int
+        var isRelease: Bool
     }
 
-    /// Lo mismo con esos modificadores (1 Shift, 2 ⌥, 4 Ctrl) y ninguno más.
-    private static func isPressedKittyKey(_ parameters: String, code: Int, modifiers expected: Int) -> Bool {
+    /// `código[:alternativas];modificadores[:evento];texto`.
+    static func kittyKey(_ parameters: String) -> KittyKey? {
         let fields = parameters.split(separator: ";", omittingEmptySubsequences: false)
-        guard let key = fields.first?.split(separator: ":").first, Int(key) == code else { return false }
-        guard fields.count > 1, !fields[1].isEmpty else { return expected == 0 }
+        guard let key = fields.first?.split(separator: ":").first, let code = Int(key) else { return nil }
+        guard fields.count > 1, !fields[1].isEmpty else { return KittyKey(code: code, modifiers: 0, isRelease: false) }
         let parts = fields[1].split(separator: ":", omittingEmptySubsequences: false)
         let modifiers = Int(parts[0]) ?? 1
         let event = parts.count > 1 ? (Int(parts[1]) ?? 1) : 1
         let locks = 64 | 128
-        return (modifiers - 1) & ~locks == expected && (event == 1 || event == 2)
+        return KittyKey(code: code, modifiers: (modifiers - 1) & ~locks, isRelease: event != 1 && event != 2)
+    }
+
+    /// Esa tecla sin modificadores, como pulsación o repetición, no como soltarla.
+    private static func isUnmodifiedKittyKey(_ parameters: String, code: Int) -> Bool {
+        kittyKey(parameters) == KittyKey(code: code, modifiers: 0, isRelease: false)
     }
 }
 
