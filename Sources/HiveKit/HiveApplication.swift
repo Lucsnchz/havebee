@@ -94,8 +94,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
             let reply = Self.terminateReply(store: AppStore.shared, restart: restart) { message in
                 let alert = NSAlert()
                 alert.messageText = message
-                alert.informativeText = (AppStore.shared.unsentDiffComments > 0 ? "Si salís, lo que está corriendo se corta y los comentarios se pierden." : "Si salís se cortan.")
-                    + " Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."
+                alert.informativeText = QuitWarning.detail(AppStore.shared.restartSummary())
                 alert.addButton(withTitle: "Salir")
                 alert.addButton(withTitle: "Cancelar")
                 return alert.runModal() == .alertFirstButtonReturn
@@ -109,7 +108,7 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Si hay sesiones trabajando o comandos corriendo, pregunta con `confirm` antes de salir.
+    /// Si hay sesiones trabajando, comandos corriendo o algo escrito sin mandar, pregunta con `confirm` antes de salir.
     /// Si cancelás, no se corta nada. `restart`: el reinicio para actualizar que pidió la salida, si fue uno.
     @MainActor
     static func terminateReply(store: AppStore, restart: UpdateRestart? = nil, confirm: (String) -> Bool) -> NSApplication.TerminateReply {
@@ -118,7 +117,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
         } else if restart != .now,
                   let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
                                                     permission: store.permissionCount, paused: store.pausedCount,
-                                                    processes: store.busyTerminalsCount, comments: store.unsentDiffComments),
+                                                    processes: store.busyTerminalsCount, texts: store.unsentTexts.count,
+                                                    comments: store.unsentDiffComments),
                   !confirm(message) {
             return .terminateCancel
         }
@@ -185,11 +185,11 @@ enum QuietRelaunch {
     }
 }
 
-/// Aviso al salir si hay cosas corriendo: sesiones trabajando, esperando permiso o en pausa, procesos en
-/// terminales (un `npm run dev`) y comandos.
+/// Aviso al salir si hay cosas corriendo (sesiones trabajando, esperando permiso o en pausa, procesos en
+/// terminales, comandos) o algo escrito que se perdería.
 enum QuitWarning {
     static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0,
-                        comments: Int = 0) -> String? {
+                        texts: Int = 0, comments: Int = 0) -> String? {
         var parts: [String] = []
         if working > 0 { parts.append(working == 1 ? "una sesión trabajando" : "\(working) sesiones trabajando") }
         if permission > 0 {
@@ -202,9 +202,19 @@ enum QuitWarning {
             parts.append(processes == 1 ? "un proceso corriendo en una terminal" : "\(processes) procesos corriendo en terminales")
         }
         if commands > 0 { parts.append(commands == 1 ? "un comando corriendo" : "\(commands) comandos corriendo") }
+        if texts > 0 { parts.append(texts == 1 ? "un texto sin mandar" : "\(texts) textos sin mandar") }
         if comments > 0 { parts.append(comments == 1 ? "un comentario de un diff sin mandar" : "\(comments) comentarios de un diff sin mandar") }
         guard let last = parts.popLast() else { return nil }
         return "Hay " + (parts.isEmpty ? last : parts.joined(separator: ", ") + " y " + last)
+    }
+
+    /// Qué pasa si salís igual: lo que se corta y vuelve, y dónde está lo escrito que se pierde.
+    static func detail(_ summary: RestartSummary) -> String {
+        let lost = RestartSummary(unsent: summary.unsent).lines.map(\.text)
+        guard !summary.isEmpty else { return lost.joined() }
+        return ([lost.isEmpty ? "Si salís se cortan." : "Si salís, lo que está corriendo se corta."] + lost
+            + ["Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."])
+            .joined(separator: " ")
     }
 }
 

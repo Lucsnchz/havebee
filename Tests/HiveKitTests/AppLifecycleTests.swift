@@ -149,6 +149,37 @@ struct AppLifecycleTests {
         #expect(f.store.runtimes[f.id]?.isRunning == true && !f.store.isBusyForRestart)
     }
 
+    @Test("⌘Q también pregunta si dejaste algo escrito sin mandar, y dice dónde; con todo mandado, sale")
+    func quitWithUnsentText() throws {
+        let f = try QuitFixture()
+        let store = f.store
+        let name = try #require(store.sessionContext(f.id)?.session.name)
+        var asked: [String] = []
+        func quit() -> NSApplication.TerminateReply { HiveAppDelegate.terminateReply(store: store) { asked.append($0); return false } }
+
+        store.openHomeReply(f.id)
+        store.homeReplies.text = "Dale, pero antes"
+        store.homeReplies.close()
+        #expect(quit() == .terminateCancel && asked == ["Hay un texto sin mandar"])
+        // Sin nada corriendo no habla de cortar ni de retomar.
+        #expect(QuitWarning.detail(store.restartSummary()) == "Se pierde lo que escribiste sin enviar en «\(name)».")
+        store.homeReplies.manyText = "Seguí"
+        #expect(quit() == .terminateCancel && asked.last == "Hay 2 textos sin mandar")
+        f.store.userInput(f.id, [13])
+        #expect(quit() == .terminateCancel && asked.last == "Hay una sesión trabajando y 2 textos sin mandar")
+        let detail = QuitWarning.detail(store.restartSummary())
+        #expect(detail.hasPrefix("Si salís, lo que está corriendo se corta. Se pierde lo que escribiste sin enviar en «\(name)» y «Responder a varias». Al volver a abrir"))
+        #expect(QuitWarning.detail(RestartSummary(resuming: [name])).hasPrefix("Si salís se cortan. Al volver a abrir"))
+
+        f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Listo"])])
+        store.homeReplies.manyText = ""
+        store.openHomeReply(f.id)
+        store.homeReplies.text = ""
+        store.homeReplies.close()
+        asked = []
+        #expect(quit() == .terminateNow && asked.isEmpty)
+    }
+
     @Test("Con una hoja o una alerta abierta tampoco es momento")
     func restartWithSheet() throws {
         let f = try QuitFixture()

@@ -541,15 +541,9 @@ extension AppStore {
 
     /// Qué se corta y qué vuelve si Havebee se reinicia ahora.
     func restartSummary() -> RestartSummary {
-        var summary = RestartSummary()
-        // Una archivada ya no está en el Inicio: lo que le dejaste escrito ahí no lo podrías ver ni borrar.
-        // Vuelve con ella si la restaurás.
+        var summary = RestartSummary(unsent: unsentTexts)
         for session in projects.flatMap(\.allSessions) where !session.isArchived {
-            let rt = runtimes[session.id]
-            if homeReplies.hasDraft(session.id) || (rt?.isRunning == true && rt?.kind.isAgent == true && rt?.draft.hasText == true) {
-                summary.unsent.append(session.name)
-            }
-            guard let rt, rt.isRunning else { continue }
+            guard let rt = runtimes[session.id], rt.isRunning else { continue }
             if !rt.kind.isAgent {
                 if let job = rt.runningJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention {
@@ -565,12 +559,23 @@ extension AppStore {
                 }
             }
         }
-        if homeReplies.hasManyText { summary.unsent.append("Responder a varias") }
-        summary.unsent += unsentPrompts
         summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { "el diff de " + ($0 as NSString).lastPathComponent }
         summary.lost += commandRuns.filter(\.running).map(\.name)
         summary.operations = runningOperations()
         return summary
+    }
+
+    /// Dónde dejaste algo escrito sin mandar, sin los comentarios de los diffs (ver `unsentDiffComments`).
+    var unsentTexts: [String] {
+        // Una archivada ya no está en el Inicio: lo que le dejaste escrito ahí no lo podrías ver ni borrar.
+        // Vuelve con ella si la restaurás.
+        let sessions = projects.flatMap(\.allSessions).filter { session in
+            guard !session.isArchived else { return false }
+            if homeReplies.hasDraft(session.id) { return true }
+            guard let rt = runtimes[session.id] else { return false }
+            return rt.isRunning && rt.kind.isAgent && rt.draft.hasText
+        }
+        return sessions.map(\.name) + (homeReplies.hasManyText ? ["Responder a varias"] : []) + unsentPrompts
     }
 
     /// Los pedidos que esperan un checkout que no se hizo. No cuentan el de una segunda opinión sin cambiar, que ya
