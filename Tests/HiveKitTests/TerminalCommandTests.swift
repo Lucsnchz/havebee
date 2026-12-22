@@ -143,6 +143,14 @@ struct TerminalCommandTests {
         terminal.sendInput([3])
         #expect(await waitUntil { store.tick(); return rt.runningCommand == nil })
         #expect(store.interruptConfirmation(.stop, of: id) == nil && store.restartSummary() == RestartSummary())
+        // Como oh-my-zsh: el título es la línea entera.
+        terminal.sendInput(Array("preexec() { print -n \"\\e]2;$1\\a\" }\r".utf8)[...])
+        terminal.sendInput(Array("(CLAVE=hunter2; sleep 30; true)\r".utf8)[...])
+        #expect(await waitUntil { store.tick(); return rt.foreground != nil && rt.title.contains("hunter2") })
+        let session = try #require(store.sessionContext(id)?.session)
+        #expect(rt.runningCommand == nil && SessionCard.summary(session: session, branchName: "main", runtime: rt).text == "Terminal en main.")
+        terminal.sendInput([3])
+        #expect(await waitUntil { store.tick(); return rt.foreground == nil })
         terminal.sendInput(Array("exit\r".utf8)[...])
         #expect(await waitUntil { !terminal.isProcessRunning })
     }
@@ -185,6 +193,31 @@ struct TerminalCommandTests {
             drawn.append(try #require(reps.first?.tiffRepresentation))
         }
         #expect(drawn[0] == drawn[1])
+    }
+
+    @Test("La tarjeta de una Terminal nunca dice el título que pone el shell: puede ser la línea entera, con sus claves")
+    func shellTitle() throws {
+        let t = try Terminals()
+        let session = try #require(t.store.sessionContext(t.ids[0])?.session)
+        let rt = try t.rt(), terminal = try #require(rt.terminal)
+        func card() -> String { SessionCard.summary(session: session, branchName: "main", runtime: rt).text }
+        rt.title = "while true; do curl -H 'Authorization: Bearer hunter2' localhost; done"
+        // Recién escrito, antes de la primera mirada.
+        #expect(card() == "Terminal en main.")
+        // Cada vuelta es otro proceso: nunca se llega a saber qué corre.
+        for group in pid_t(100)...103 {
+            try t.run("curl localhost", group: group)
+            t.store.tick()
+            #expect(rt.runningCommand == nil && rt.foreground != nil && card() == "Terminal en main.")
+        }
+        // Un `( … )` es una copia del shell, sin nombre.
+        t.running[ObjectIdentifier(terminal)] = ForegroundCommand(group: 200, label: nil)
+        t.pass(3)
+        #expect(rt.runningCommand == nil && rt.foreground != nil && card() == "Terminal en main.")
+        // Y hay shells que no lo cambian al terminar.
+        try t.run(nil)
+        t.pass(1)
+        #expect(card() == "Terminal en main.")
     }
 
     @Test("Se ve en las pestañas, en el árbol, en las tarjetas y en ⌘K")

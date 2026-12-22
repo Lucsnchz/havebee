@@ -138,15 +138,15 @@ struct SessionCard: View {
     static func summary(session: Session, branchName: String, runtime rt: SessionRuntime?) -> Summary {
         // Codex anima el título de su terminal mientras trabaja: leerlo ahí redibujaría la tarjeta a cada rato.
         let working = rt?.status == .working
-        // Muchos shells ponen ahí la línea entera del comando que corre, con lo que traiga: ya la dice el nombre, sin claves.
-        let hidesTitle = working || rt?.runningCommand != nil
+        // Y muchos shells ponen ahí la línea entera del comando, con las claves que traiga: en una Terminal no se usa nunca.
+        let title = working || !session.kind.isAgent ? nil : rt?.title
         if let rt, rt.notice == nil, !working, let news = rt.news { return Summary(text: news.text, isNotice: true, failed: news.failed) }
-        return summary(session: session, branchName: branchName, title: hidesTitle ? nil : rt?.title, notice: rt?.notice,
+        return summary(session: session, branchName: branchName, title: title, notice: rt?.notice,
                        working: working, doing: rt?.doing)
     }
 
     /// Mientras pide permiso o está cortada, ese aviso le gana a todo. Mientras trabaja, qué está haciendo: lo
-    /// último que respondió es de otro pedido. Si no, esa respuesta, el título de la terminal o un relleno.
+    /// último que respondió es de otro pedido. Si no, esa respuesta, el título que puso el agente o un relleno.
     static func summary(session: Session, branchName: String, title: String?, notice: String?,
                         working: Bool = false, doing: String? = nil) -> Summary {
         if let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty {
