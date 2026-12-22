@@ -90,7 +90,7 @@ Estado: **aprobado** (21/12/2026: «lo hagas todo todo completo»). Sale de una 
 | # | Qué | Cómo |
 |---|---|---|
 | T1 | «Ir al final», con aviso de salida nueva | Solo si subiste |
-| T2 | Tus pedidos: lista en el Historial y ⌘↑ / ⌘↓ en la terminal | Marca `133;P;k=i`, que no mueve el cursor |
+| T2 | Tus pedidos: lista en el Historial | Una línea y la hora de cada uno, y te lleva a ese momento. Sin ⌘↑ / ⌘↓ en la terminal: ver la decisión 6 |
 | T3 | Una Terminal avisa cuando termina algo largo | Más de 10 segundos y sin que la mires. Dice «falló» solo si se sabe el código de salida |
 | T4 | La pestaña dice qué corre | La línea del comando, no «node». Un nombre puesto a mano gana |
 | T5 | Un programa que toma el mouse: aviso de ⇧ para seleccionar | Una vez. No para los agentes en pantalla completa |
@@ -114,6 +114,7 @@ Estado: **aprobado** (21/12/2026: «lo hagas todo todo completo»). Sale de una 
 3. **Havebee no trae cambios de git sola.** W4 usa lo último que trajiste. Traer en segundo plano puede pedir claves.
 4. **Permitir desde la tarjeta viene apagado.** Está en Ajustes › Avisos hasta probarlo con Claude real. Nunca ofrece «permitir siempre», y si Havebee no contesta, la terminal sigue como hoy.
 5. **El gasto en dólares no se muestra.** Es una estimación a precio de lista y con suscripción confunde.
+6. **La terminal no tiene ⌘↑ / ⌘↓ para ir de pedido en pedido** (22/12/2026). Se probó poner la marca `133;P;k=i` al mandar Enter, con Claude Code 2.1.354 y Codex 0.179.0 contra un servidor de prueba. No mueve el cursor ni cambia lo que dibujan, pero no se queda en el pedido. En Claude, si cambia el tamaño de la ventana con el pedido a la vista, terminó hasta 20 renglones más arriba, en medio de otra respuesta. En Codex queda siempre en su cuadro de escritura. Para volver a un pedido está el Historial. `TerminalPromptMarkTests` muestra los dos casos.
 
 ## 5. Fuera de alcance
 
