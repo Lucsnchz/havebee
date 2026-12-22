@@ -193,13 +193,23 @@ struct ContrastTests {
         }
     }
 
-    @Test("El aviso que va siempre oscuro se lee sobre cualquier fondo, también de vidrio sobre una terminal blanca")
-    func darkFloatingText() {
-        let worst = HiveContrast.composite(FloatingSurface<Capsule>.darkVeil, over: .white)
-        let ratio = { (color: NSColor) in HiveContrast.ratio(HiveContrast.resolve(color, in: .darkAqua), on: worst) }
-        #expect(ratio(Theme.accentNSColor) >= 4.5 && ratio(.labelColor) >= 4.5)
-        // El rojo va solo en el ícono.
+    @Test("Lo que flota se lee con la app y la terminal en temas contrarios, también de vidrio", arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func floatingText(appearance: NSAppearance.Name) {
+        // El peor caso: el vidrio deja pasar entero lo que tiene atrás.
+        let worst = HiveContrast.composite(HiveContrast.resolve(FloatingSurface<Capsule>.veil, in: appearance),
+                                           over: appearance == .darkAqua ? .white : .black)
+        let ratio = { (color: NSColor) in HiveContrast.ratio(HiveContrast.resolve(color, in: appearance), on: worst) }
+        #expect(ratio(.labelColor) >= 4.5 && ratio(Theme.secondaryTextNSColor) >= 4.5)
+        // El «Deshacer», que va siempre sobre oscuro. El rojo, y el acento en claro, van solo en los íconos.
+        #expect(ratio(Theme.accentNSColor) >= (appearance == .darkAqua ? 4.5 : 3))
         #expect(ratio(Theme.dangerNSColor) >= 3)
+    }
+
+    @Test("El aviso que va siempre oscuro se despega de una terminal oscura")
+    func darkFloatingEdge() {
+        let terminal = TerminalPalette.dark.background
+        let capsule = HiveContrast.composite(HiveContrast.resolve(FloatingSurface<Capsule>.veil, in: .darkAqua), over: terminal)
+        #expect(HiveContrast.luminance(capsule) > HiveContrast.luminance(terminal) * 1.5)
     }
 
     /// Los archivos de HiveKit que dibujan estados de sesión (o definen los colores): los únicos que

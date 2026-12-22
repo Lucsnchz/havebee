@@ -103,4 +103,26 @@ struct DisenoViewTests {
         let palette = dark ? TerminalPalette.light : .dark
         #expect(mixed["terminal"] == Self.text(HiveContrast.resolve(palette.background, in: appearance)))
     }
+
+    @Test("El cartelito del riel se lee sobre una terminal con el tema contrario al de la app, también de vidrio",
+          arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func labelOverOtherTheme(appearance: NSAppearance.Name) async throws {
+        await SharedMouse.take()
+        defer { SharedMouse.release() }
+        let daily = try DailyWorld(), dark = appearance == .darkAqua
+        daily.open(DailyWorld.pending)
+        // El vidrio no sale en las capturas: queda solo lo que Havebee pone encima, que es el peor caso.
+        let bench = try await WindowBench(daily, appearance: appearance, theme: dark ? .light : .dark, material: .glass)
+        try await bench.hover(NSPoint(x: 36, y: bench.host.bounds.height - 160))
+        try await bench.pause(250)
+        let rep = try bench.snapshot("diseno-11-nombre-otro-tema\(dark ? "" : "-claro")")
+        // El renglón de abajo, en gris: «1 necesita permiso».
+        let line = CGRect(x: 92, y: 164, width: 90, height: 12)
+        let background = WindowBench.color(rep, 84, line.midY)
+        let colors = stride(from: line.minX, to: line.maxX, by: 0.5).flatMap { x in
+            stride(from: line.minY, to: line.maxY, by: 0.5).map { WindowBench.color(rep, x, $0) }
+        }
+        // Menos que el 4,5 de los colores (`ContrastTests`): los trazos finos salen suavizados.
+        #expect(colors.map { HiveContrast.ratio($0, on: background) }.max()! >= 3)
+    }
 }

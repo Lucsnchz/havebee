@@ -346,13 +346,13 @@ struct RailLabelView: View {
                     .truncationMode(.middle)
                 if let shortcut {
                     Text(shortcut)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             .font(HiveFont.body)
             Text(status)
                 .font(HiveFont.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryText)
         }
         .lineLimit(1)
         .padding(.horizontal, 12)

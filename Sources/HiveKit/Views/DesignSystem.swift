@@ -187,7 +187,7 @@ extension View {
 
 /// El fondo de lo que flota sobre lo demás (avisos, la cápsula de comandos, el nombre en el riel).
 enum FloatingMaterial: CaseIterable {
-    /// Vidrio de macOS 26: trae su propio borde y su sombra.
+    /// Vidrio de macOS 26: trae su sombra.
     case glass
     /// El material translúcido de antes, con borde y sombra.
     case translucent
@@ -207,27 +207,30 @@ struct FloatingSurface<S: InsettableShape>: ViewModifier {
     /// Siempre oscuro, como un HUD: en claro, el «Deshacer» miel no se leía sobre blanco.
     var dark = false
 
-    /// Debajo del texto del que va siempre oscuro: el vidrio solo toma el color de lo que tiene atrás.
-    static var darkVeil: NSColor { NSColor(white: 0, alpha: 0.75) }
+    /// Debajo del texto, sobre el vidrio: el vidrio toma la claridad de lo que tiene atrás y el texto la de la app,
+    /// así que con la terminal en otro tema no se leía. En oscuro es gris y no negro, para despegarse de ella.
+    static var veil: NSColor { Theme.dynamicNSColor(light: NSColor(white: 0.95, alpha: 0.88), dark: NSColor(white: 0.13, alpha: 0.88)) }
 
     func body(content: Content) -> some View {
         switch material {
         case .glass:
             if #available(macOS 26, *) {
                 // Atrás y no alrededor: adentro del vidrio, el sistema le cambia el color al texto.
-                content.background(dark ? Color(nsColor: Self.darkVeil) : .clear, in: shape)
-                    .background { Color.clear.glassEffect(.regular, in: shape) }
-                    .modifier(DarkScheme(active: dark))
+                bordered(content.background(Color(nsColor: Self.veil), in: shape)
+                    .background { Color.clear.glassEffect(.regular, in: shape) })
             }
-        case .translucent: framed(content.background(.regularMaterial, in: shape))
-        case .opaque: framed(content.background(Color(nsColor: .controlBackgroundColor), in: shape))
+        case .translucent: shadowed(bordered(content.background(.regularMaterial, in: shape)))
+        case .opaque: shadowed(bordered(content.background(Color(nsColor: .controlBackgroundColor), in: shape)))
         }
     }
 
-    private func framed(_ content: some View) -> some View {
+    private func bordered(_ content: some View) -> some View {
         content.overlay(shape.strokeBorder(Color.primary.opacity(material == .opaque ? 0.3 : 0.12)))
             .modifier(DarkScheme(active: dark))
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+    }
+
+    private func shadowed(_ content: some View) -> some View {
+        content.shadow(color: .black.opacity(0.25), radius: 8, y: 2)
     }
 }
 

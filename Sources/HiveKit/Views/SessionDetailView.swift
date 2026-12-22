@@ -46,9 +46,11 @@ struct SessionDetailView: View {
                             .disabled(rt.isSwitchingAgent)
                             .overlay {
                                 if rt.isSwitchingAgent {
-                                    ProgressView("Guardando contexto y cambiando de IA…")
-                                        .padding(20)
-                                        .hiveFloating(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    ProgressView {
+                                        Text("Guardando contexto y cambiando de IA…").foregroundStyle(.primary)
+                                    }
+                                    .padding(20)
+                                    .hiveFloating(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 // Mientras se arma el lanzamiento (búsquedas en disco), algo que diga que viene.
                                 if rt.isLaunching && rt.terminal == nil {
