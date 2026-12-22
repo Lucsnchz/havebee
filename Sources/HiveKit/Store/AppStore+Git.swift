@@ -404,6 +404,7 @@ extension AppStore {
         let waiting = awaitingHead
         awaitingHead = []
         for id in waiting where selection == .session(id) { activate(id) }
+        continueResuming()
     }
 
     /// Lo que muestra la franja «git no responde»: un problema por vez, aunque falle en varios proyectos.

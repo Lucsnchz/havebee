@@ -344,16 +344,20 @@ struct HomeAndWelcomeTests {
     }
 
     @Test("La línea de resumen del Inicio arranca en mayúscula y concuerda", arguments: [
-        (0, 0, "Nada te espera por ahora."),
-        (1, 0, "Una sesión te espera."),
-        (3, 0, "3 sesiones te esperan."),
-        (0, 1, "Una sesión está trabajando."),
-        (0, 2, "2 sesiones están trabajando."),
-        (2, 1, "2 sesiones te esperan y una está trabajando."),
-        (1, 4, "Una sesión te espera y 4 están trabajando."),
+        (0, 0, 0, "Nada te espera por ahora."),
+        (1, 0, 0, "Una sesión te espera."),
+        (3, 0, 0, "3 sesiones te esperan."),
+        (0, 1, 0, "Una sesión está trabajando."),
+        (0, 2, 0, "2 sesiones están trabajando."),
+        (2, 1, 0, "2 sesiones te esperan y una está trabajando."),
+        (1, 4, 0, "Una sesión te espera y 4 están trabajando."),
+        (0, 0, 1, "Una sesión quedó a medias."),
+        (0, 0, 3, "3 sesiones quedaron a medias."),
+        (2, 1, 3, "2 sesiones te esperan y una está trabajando. 3 quedaron a medias."),
+        (0, 1, 1, "Una sesión está trabajando. Una quedó a medias."),
     ])
-    func summary(waiting: Int, working: Int, expected: String) {
-        #expect(HomeSessionGroups.summary(waiting: waiting, working: working) == expected)
+    func summary(waiting: Int, working: Int, interrupted: Int, expected: String) {
+        #expect(HomeSessionGroups.summary(waiting: waiting, working: working, interrupted: interrupted) == expected)
     }
 
     @Test("Sin selección se ve el Inicio en las dos vistas; sin proyectos, la bienvenida")

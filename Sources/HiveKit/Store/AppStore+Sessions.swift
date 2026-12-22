@@ -71,23 +71,26 @@ extension AppStore {
     /// Lanza el proceso de una sesión (agente o shell) en su terminal. Las búsquedas en disco
     /// (historial, MCP, conversaciones anteriores) corren fuera del hilo principal; la terminal se
     /// crea al volver, si la sesión sigue ahí y nadie la lanzó mientras tanto.
-    /// `completion`: para lanzarla de fondo; ahí cómo terminó lo cuenta quien la pidió, sin alertas.
-    func launch(_ id: UUID, completion: ((LaunchResult) -> Void)? = nil) {
+    /// `completion`: para lanzarla de fondo; ahí cómo terminó lo cuenta quien la pidió, sin alertas ni avisos.
+    @discardableResult
+    func launch(_ id: UUID, completion: ((LaunchResult) -> Void)? = nil) -> Task<Void, Never>? {
         guard !isShuttingDown, let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id], !rt.isRunning, !rt.isLaunching, !rt.isSwitchingAgent,
               !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil,
-              ctx.session.sentAway == nil, ctx.session.elsewhere == nil, !sendingAway.contains(id) else { return }
+              ctx.session.sentAway == nil, ctx.session.elsewhere == nil, !sendingAway.contains(id) else { return nil }
         let dir = ctx.project.directory(for: ctx.branch)
         guard folderExists(dir, project: ctx.project, branch: ctx.branch, warnKey: id, warns: completion == nil) else {
             completion?(.missingFolder)
-            return
+            return nil
         }
         let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir)
         guard environment.launchesInBackground else {
-            if let result = startSession(id, plan: LaunchPlanner.plan(builder.build()), directory: dir) { completion?(result) }
-            return
+            if let result = startSession(id, plan: LaunchPlanner.plan(builder.build()), directory: dir, announces: completion == nil) {
+                completion?(result)
+            }
+            return nil
         }
         rt.isLaunching = true
-        Task { [weak self] in
+        return Task { [weak self] in
             let context = await Task.detached(priority: .userInitiated) { builder.build() }.value
             // Se canceló mientras se armaba (se cortaron sus sesiones para borrar la carpeta).
             guard rt.isLaunching else { return }
@@ -95,7 +98,9 @@ extension AppStore {
             // Mientras tanto se pudo borrar, archivar o lanzar por otro lado.
             guard let self, self.runtimes[id] === rt, !rt.isRunning,
                   let current = self.sessionContext(id), !current.session.isArchived else { return }
-            if let result = self.startSession(id, plan: LaunchPlanner.plan(context), directory: dir) { completion?(result) }
+            if let result = self.startSession(id, plan: LaunchPlanner.plan(context), directory: dir, announces: completion == nil) {
+                completion?(result)
+            }
         }
     }
 
@@ -110,7 +115,7 @@ extension AppStore {
     }
 
     /// Crea la terminal y arranca el proceso según el plan. Nil si ya no había que lanzarla.
-    private func startSession(_ id: UUID, plan: LaunchPlan, directory dir: String) -> LaunchResult? {
+    private func startSession(_ id: UUID, plan: LaunchPlan, directory dir: String, announces: Bool) -> LaunchResult? {
         guard !isShuttingDown, let ctx = sessionContext(id), let rt = runtimes[id], ctx.branch.setupCommand == nil,
               !removingBranches.contains(ctx.branch.id) else { return nil }
         if plan.continuesInterruptedWork {
@@ -190,7 +195,7 @@ extension AppStore {
             history.append(HistoryEntry(date: now, role: .marker, text: InterruptedWork.marker),
                            sessionId: id, agentName: ctx.session.kind.label)
             historyVersions[id, default: 0] += 1
-            showNotice("Retomando la tarea interrumpida")
+            if announces { showNotice("Retomando la tarea interrumpida") }
         }
         return started ? .started : .missingAgent
     }

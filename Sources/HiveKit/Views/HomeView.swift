@@ -16,14 +16,16 @@ struct HomeSessionGroups {
         /// «Recientes», que no es un estado: lleva el ícono del historial).
         let glyph: StatusGlyph
         let items: [Item]
+        /// Las que quedaron a medias: se pueden retomar todas juntas desde el título.
+        var isInterrupted = false
         var id: String { title }
     }
 
     /// Cuántas recientes: dos filas, y seis como mínimo.
     static func recentLimit(columns: Int) -> Int { max(6, columns * 2) }
 
-    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando», «En pausa» y las más recientes
-    /// del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
+    /// «Necesitan permiso», «Se cortaron», «Quedaron a medias», «Tu turno», «Trabajando», «En pausa» y las
+    /// más recientes del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
     static func build(projects: [Project], columns: Int = 1, status: (UUID) -> SessionStatus?) -> [Group] {
         var all: [Item] = []
         for project in projects {
@@ -34,14 +36,16 @@ struct HomeSessionGroups {
         all.sort { $0.session.recency > $1.session.recency }
         let attention = all.filter { status($0.id) == .attention }
         let failed = all.filter { status($0.id)?.isFailure == true }
+        let interrupted = all.filter { $0.session.wasInterrupted(status: status($0.id)) }
         let waiting = all.filter { status($0.id) == .waiting }
         let working = all.filter { status($0.id) == .working }
         let paused = all.filter { status($0.id) == .paused }
-        let shown = Set((attention + failed + waiting + working + paused).map(\.id))
+        let shown = Set((attention + failed + interrupted + waiting + working + paused).map(\.id))
         let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit(columns: columns)))
         return [
             Group(title: "Necesitan permiso", glyph: .attention, items: attention),
             Group(title: "Se cortaron", glyph: .failed, items: failed),
+            Group(title: "Quedaron a medias", glyph: .none, items: interrupted, isInterrupted: true),
             Group(title: "Tu turno", glyph: .pending, items: waiting),
             Group(title: "Trabajando", glyph: .working, items: working),
             Group(title: "En pausa", glyph: .paused, items: paused),
@@ -74,7 +78,7 @@ struct HomeSessionGroups {
     /// Los grupos van uno al lado del otro: cada uno ocupa tantas columnas como tarjetas tenga
     /// (hasta el ancho entero) y, si no entra en lo que queda de la fila, pasa a la siguiente. Con una
     /// sesión en cada grupo, «Necesitan permiso», «Tu turno» y «Trabajando» quedan en una sola fila
-    /// en vez de una debajo de la otra. «Recientes» siempre usa todo el ancho, en su propia fila.
+    /// en vez de una debajo de la otra. «Recientes» y «Quedaron a medias» usan todo el ancho, en su propia fila.
     static func rows(_ groups: [Group], columns: Int) -> [Row] {
         var rows: [[Placement]] = []
         var used = columns
@@ -90,15 +94,22 @@ struct HomeSessionGroups {
         return rows.map(Row.init)
     }
 
-    /// La línea de arriba del Inicio: «2 sesiones te esperan y una está trabajando.»
-    static func summary(waiting: Int, working: Int) -> String {
+    /// La línea de arriba del Inicio: «2 sesiones te esperan y una está trabajando. 3 quedaron a medias.»
+    static func summary(waiting: Int, working: Int, interrupted: Int) -> String {
+        let rest = switch interrupted {
+        case 0: ""
+        case 1: " Una quedó a medias."
+        default: " \(interrupted) quedaron a medias."
+        }
         switch (waiting, working) {
-        case (0, 0): return "Nada te espera por ahora."
-        case (_, 0): return waiting == 1 ? "Una sesión te espera." : "\(waiting) sesiones te esperan."
-        case (0, _): return working == 1 ? "Una sesión está trabajando." : "\(working) sesiones están trabajando."
+        case (0, 0):
+            if interrupted == 0 { return "Nada te espera por ahora." }
+            return interrupted == 1 ? "Una sesión quedó a medias." : "\(interrupted) sesiones quedaron a medias."
+        case (_, 0): return (waiting == 1 ? "Una sesión te espera." : "\(waiting) sesiones te esperan.") + rest
+        case (0, _): return (working == 1 ? "Una sesión está trabajando." : "\(working) sesiones están trabajando.") + rest
         default:
             let first = waiting == 1 ? "Una sesión te espera" : "\(waiting) sesiones te esperan"
-            return first + (working == 1 ? " y una está trabajando." : " y \(working) están trabajando.")
+            return first + (working == 1 ? " y una está trabajando." : " y \(working) están trabajando.") + rest
         }
     }
 }
@@ -149,10 +160,11 @@ struct HomeView: View {
     private func header(_ groups: [HomeSessionGroups.Group]) -> some View {
         let waiting = groups.filter { [.attention, .failed, .pending].contains($0.glyph) }.map(\.items.count).reduce(0, +)
         let working = groups.first { $0.title == "Trabajando" }?.items.count ?? 0
+        let interrupted = groups.first(where: \.isInterrupted)?.items.count ?? 0
         return VStack(alignment: .leading, spacing: 4) {
             Text("Inicio")
                 .font(.system(size: 26, weight: .bold))
-            Text(HomeSessionGroups.summary(waiting: waiting, working: working))
+            Text(HomeSessionGroups.summary(waiting: waiting, working: working, interrupted: interrupted))
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
@@ -172,6 +184,7 @@ struct HomeView: View {
 }
 
 private struct HomeGroupSection: View {
+    @Environment(AppStore.self) private var store
     let group: HomeSessionGroups.Group
     /// Cuántas tarjetas por fila: las columnas que ocupa el grupo.
     let columns: Int
@@ -181,7 +194,7 @@ private struct HomeGroupSection: View {
             HStack(spacing: 7) {
                 Group {
                     if group.glyph == .none {
-                        Image(systemName: "clock.arrow.circlepath")
+                        Image(systemName: group.isInterrupted ? "arrow.uturn.forward" : "clock.arrow.circlepath")
                             .foregroundStyle(.secondary)
                     } else {
                         StatusGlyphView(glyph: group.glyph, size: 12)
@@ -197,6 +210,7 @@ private struct HomeGroupSection: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
                     .background(.quaternary, in: Capsule())
+                if group.isInterrupted { resumeControls }
             }
             // La misma altura con cualquier ícono: los grupos van uno al lado del otro y las tarjetas
             // tienen que empezar a la misma altura.
@@ -211,6 +225,23 @@ private struct HomeGroupSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    /// «Retomar las 3» y lo que cuesta. Cuenta solo las que se pueden retomar; las otras dicen por qué no.
+    @ViewBuilder
+    private var resumeControls: some View {
+        let ready = group.items.filter { store.interruptedState($0.session, branch: $0.branch, project: $0.project) == .ready }.map(\.id)
+        if !ready.isEmpty {
+            Button(ready.count == 1 ? "Retomar" : "Retomar las \(ready.count)") { store.resumeInterrupted(ready) }
+                .buttonStyle(.hiveProminent)
+                .controlSize(.small)
+                .padding(.leading, 5)
+                .help("Siguen trabajando sin que tengas que abrirlas. También podés abrir una sola: sigue al abrirla.")
+            Text(ready.count == 1 ? "Sigue donde quedó y gasta de tu límite." : "Cada una sigue donde quedó y gasta de tu límite.")
+                .font(HiveFont.meta)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
         }
     }
 

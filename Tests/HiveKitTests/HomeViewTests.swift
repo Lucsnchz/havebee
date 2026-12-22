@@ -24,8 +24,10 @@ final class HomeWorld {
     }
 
     /// `heads`: la rama que tiene la carpeta principal de cada proyecto, si no es «main».
-    init(_ entries: [Entry], heads: [String: String] = [:]) throws {
+    /// `confirmed`: git ya confirmó esas ramas.
+    init(_ entries: [Entry], heads: [String: String] = [:], confirmed: Bool = true, launchesInBackground: Bool = false) throws {
         world.now = Snapshot.now
+        world.launchesInBackground = launchesInBackground
         let tints = TintColor.allCases
         var projects: [Project] = []
         for (index, entry) in entries.enumerated() {
@@ -35,6 +37,7 @@ final class HomeWorld {
                                   pendingWork: entry.pending ? PendingAgentWork(launchId: UUID(), since: used) : nil)
             entry.configure(&session)
             ids[entry.session] = session.id
+            if let id = session.agentSessionId { world.dir.write("claude/projects/example/\(id).jsonl", "{}\n") }
             if !projects.contains(where: { $0.name == entry.project }) {
                 projects.append(Project(name: entry.project, path: folder.subdir(entry.project).path, color: tints[projects.count % tints.count], icon: .initials))
             }
@@ -48,7 +51,7 @@ final class HomeWorld {
         let mainHeads = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, heads[$0.name] ?? "main") })
         try StateStore(file: world.paths.stateFile).save(HiveState(projects: projects, mainHeads: mainHeads))
         store = world.makeStore()
-        store.confirmedHeads = Set(projects.map(\.id))
+        if confirmed { store.confirmedHeads = Set(projects.map(\.id)) }
     }
 
     func id(_ name: String) -> UUID { ids[name]! }
@@ -112,6 +115,22 @@ struct HomeViewTests {
         await snapshot(w, width: 1848, name: "inicio-1920")
         await snapshot(w, width: 1200, name: "inicio-1200")
         await snapshot(w, width: 640, height: 1400, name: "inicio-angosto")
+    }
+
+    @Test("Recién reabierta: las que quedaron a medias van primero, con «Retomar las 3», y dicen cuál no se puede")
+    func interruptedSnapshots() async throws {
+        let w = try HomeWorld([
+            HomeWorld.Entry(project: "tienda", session: "Agregá validación de stock", pending: true),
+            HomeWorld.Entry(project: "api", session: "Migrá la API de pagos a la v2", kind: .codex, pending: true),
+            HomeWorld.Entry(project: "facturas", session: "Exportar PDF", kind: .grok, pending: true),
+            HomeWorld.Entry(project: "landing", session: "Cambiá el hero", pending: true, branch: "rediseño"),
+            HomeWorld.Entry(project: "docs", session: "Escribí la guía", reply: "Lista la guía."),
+            HomeWorld.Entry(project: "sitio", session: "Terminal 1", kind: .shell),
+        ])
+        #expect(w.groups.map(\.title) == ["Quedaron a medias", "Recientes"])
+        #expect(w.groups[0].items.count == 4)
+        await snapshot(w, width: 1848, height: 620, name: "inicio-a-medias-1920")
+        await snapshot(w, width: 900, height: 900, name: "inicio-a-medias-900")
     }
 
     @Test("Pesan distinto: fondo y borde de color solo si está frenada; un punto si te espera y no la viste")

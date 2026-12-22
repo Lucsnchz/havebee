@@ -57,4 +57,85 @@ extension AppStore {
         }
         if changed { saveNow() }
     }
+
+    // MARK: - Retomar desde el Inicio
+
+    /// En qué está una sesión que quedó a medias.
+    enum InterruptedState: Equatable {
+        case ready
+        case resuming
+        /// No se puede retomar todavía. El motivo sigue a «Quedó a mitad de una tarea, pero…».
+        case blocked(String)
+
+        var text: String {
+            switch self {
+            case .ready: "Quedó a mitad de una tarea."
+            case .resuming: "Retomando la tarea…"
+            case .blocked(let reason): "Quedó a mitad de una tarea, pero \(reason)."
+            }
+        }
+    }
+
+    func interruptedState(_ session: Session, branch: Branch, project: Project) -> InterruptedState {
+        if let reason = resumeBlock(branch, project: project) { return .blocked(reason) }
+        return resuming.contains(session.id) || runtimes[session.id]?.isLaunching == true ? .resuming : .ready
+    }
+
+    /// Por qué no se puede poner a trabajar a nadie en esa rama: el agente seguiría su tarea en otra, o en
+    /// una carpeta que no está.
+    private func resumeBlock(_ branch: Branch, project: Project) -> String? {
+        if removingBranches.contains(branch.id) { return "la rama se está quitando" }
+        if branch.setupCommand != nil { return "la rama todavía se está preparando" }
+        if isMissing(branch) { return "no encuentro la carpeta de la rama" }
+        if !isActive(branch, in: project) {
+            let head = mainHead(of: project.id)
+            return head.isEmpty ? "la carpeta está en otra rama" : "la carpeta está en «\(head)»"
+        }
+        return gitProblems[project.id] != nil && !headConfirmed(branch, in: project) ? "git no responde en este proyecto" : nil
+    }
+
+    /// «Retomar las 3»: las abre de fondo, sin sacarte del Inicio. Las que no se pueden, quedan como están.
+    func resumeInterrupted(_ ids: [UUID]) {
+        let ready = ids.filter { id in
+            guard let ctx = sessionContext(id), ctx.session.wasInterrupted(status: runtimes[id]?.status) else { return false }
+            return interruptedState(ctx.session, branch: ctx.branch, project: ctx.project) == .ready
+        }
+        guard !ready.isEmpty else { return }
+        resuming += ready
+        showNotice(ready.count == 1 ? "Retomando la tarea interrumpida" : "Retomando \(ready.count) tareas")
+        continueResuming()
+    }
+
+    /// De a una: dos de Codex que arrancan a la vez sin saber cuál era su conversación podrían quedarse
+    /// con la misma. Las que esperan que git confirme su rama siguen cuando la confirma (ver `applyHeads`).
+    func continueResuming() {
+        guard resumeTask == nil, !resuming.isEmpty else { return }
+        resumeTask = Task { [weak self] in
+            while await self?.resumeNext() == true {}
+            self?.resumeTask = nil
+        }
+    }
+
+    /// Falso si no queda ninguna para abrir ahora.
+    private func resumeNext() async -> Bool {
+        let next = resuming.first { id in
+            guard let ctx = sessionContext(id) else { return true }
+            return headConfirmed(ctx.branch, in: ctx.project) || resumeBlock(ctx.branch, project: ctx.project) != nil
+        }
+        guard let id = next else { return false }
+        // Mientras esperaba su turno la pudiste abrir, archivar o cambiar de rama.
+        if let ctx = sessionContext(id), ctx.session.wasInterrupted(status: runtimes[id]?.status),
+           resumeBlock(ctx.branch, project: ctx.project) == nil {
+            if let binary = ctx.session.kind.binary, environment.processes.resolve(binary, path: currentPATH) == nil {
+                alert = AgentAvailability.installAlert(for: ctx.session.kind)
+            } else {
+                await launch(id) { [weak self] result in
+                    guard result == .missingFolder, let self else { return }
+                    _ = folderExists(ctx.project.directory(for: ctx.branch), project: ctx.project, branch: ctx.branch, warnKey: id)
+                }?.value
+            }
+        }
+        resuming.removeAll { $0 == id }
+        return true
+    }
 }

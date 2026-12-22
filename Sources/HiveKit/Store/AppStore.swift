@@ -157,6 +157,9 @@ public final class AppStore {
     @ObservationIgnored var stuckHeads: Set<UUID> = []
     /// Sesiones que abriste antes de confirmar la rama de su carpeta: las lanza la revisión de git.
     @ObservationIgnored var awaitingHead: Set<UUID> = []
+    /// Las que pediste retomar desde el Inicio y todavía no arrancaron, en orden (ver `resumeInterrupted`).
+    var resuming: [UUID] = []
+    @ObservationIgnored var resumeTask: Task<Void, Never>?
     /// Última revisión de git hecha con la app en segundo plano.
     @ObservationIgnored var lastBackgroundRefresh = Date.distantPast
     /// Sesiones y comandos a los que ya avisamos que su carpeta no existe (para no repetirlo).

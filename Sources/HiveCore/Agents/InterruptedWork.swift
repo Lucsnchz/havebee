@@ -32,6 +32,14 @@ public struct PendingAgentWork: Codable, Hashable, Sendable {
     }
 }
 
+extension Session {
+    /// Se cortó trabajando y todavía no se volvió a abrir: al abrirla, sigue sola. No cuenta la que está en
+    /// otra computadora: sigue allá.
+    public func wasInterrupted(status: SessionStatus?) -> Bool {
+        pendingWork != nil && (status ?? .dormant) == .dormant && elsewhere == nil && sentAway == nil
+    }
+}
+
 public enum InterruptedWork {
     public static let marker = "Hive retoma la tarea que quedó interrumpida"
     public static let prompt = """

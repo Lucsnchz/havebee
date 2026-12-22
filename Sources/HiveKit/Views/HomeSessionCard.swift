@@ -15,7 +15,9 @@ struct HomeSessionCard: View {
         let rt = store.runtimes[session.id]
         let style = StatusStyle.of(status: rt?.status ?? .dormant, unseen: rt?.unseen ?? false, kind: session.kind,
                                    background: (rt?.backgroundAgents ?? 0) > 0)
-        let summary = SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
+        let summary = session.wasInterrupted(status: rt?.status)
+            ? SessionCard.Summary(text: store.interruptedState(session, branch: branch, project: project).text, isNotice: true)
+            : SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
         Button {
             SessionCard.open(session.id, in: store)
