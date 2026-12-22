@@ -138,8 +138,10 @@ struct SessionCard: View {
     static func summary(session: Session, branchName: String, runtime rt: SessionRuntime?) -> Summary {
         // Codex anima el título de su terminal mientras trabaja: leerlo ahí redibujaría la tarjeta a cada rato.
         let working = rt?.status == .working
+        // Muchos shells ponen ahí la línea entera del comando que corre, con lo que traiga: ya la dice el nombre, sin claves.
+        let hidesTitle = working || rt?.runningCommand != nil
         if let rt, rt.notice == nil, !working, let news = rt.news { return Summary(text: news.text, isNotice: true, failed: news.failed) }
-        return summary(session: session, branchName: branchName, title: working ? nil : rt?.title, notice: rt?.notice,
+        return summary(session: session, branchName: branchName, title: hidesTitle ? nil : rt?.title, notice: rt?.notice,
                        working: working, doing: rt?.doing)
     }
 

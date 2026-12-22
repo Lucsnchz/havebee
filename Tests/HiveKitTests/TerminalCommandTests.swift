@@ -158,6 +158,35 @@ struct TerminalCommandTests {
         #expect(QuickSwitcher.find("npm run", in: t.store).map(\.title) == ["npm run dev"])
     }
 
+    @Test("La tarjeta del Inicio y el menú Ir dicen el mismo nombre que la pestaña, sin la línea entera que pone el shell")
+    func sameName() async throws {
+        let sessions = [Session(name: "Terminal 1", kind: .shell), Session(name: "Cola", kind: .shell, autoNamed: false)]
+        let t = try Terminals(sessions)
+        try t.run("npm run dev", in: 0)
+        try t.run("php artisan queue:work", in: 1)
+        t.store.tick()
+        t.store.tick()
+        let project = t.store.repoProjects[0], branch = project.branches[0]
+        let (tabs, _) = ProjectTabs.make(project)
+        #expect(tabs.map { HiveNavigator.menuTitle($0, showBranch: false, in: t.store) } == ["npm run dev", "Cola"])
+        #expect(HiveNavigator.menuTitle(tabs[0], showBranch: true, in: t.store) == "npm run dev · main")
+
+        let rt = try t.rt()
+        rt.title = "npm run dev --token hunter2"
+        #expect(SessionCard.summary(session: sessions[0], branchName: "main", runtime: rt).text == "Terminal en main.")
+        // La tarjeta se dibuja igual que la de una sesión que se llama así.
+        var named = sessions[0]
+        named.name = "npm run dev"
+        named.autoNamed = false
+        var drawn: [Data] = []
+        for session in [sessions[0], named] {
+            let reps = await Snapshot.render(HomeSessionCard(project: project, branch: branch, session: session).environment(t.store),
+                                             size: CGSize(width: 340, height: 100), name: "comando-tarjeta-inicio", defaults: SnapshotDefaults().defaults)
+            drawn.append(try #require(reps.first?.tiffRepresentation))
+        }
+        #expect(drawn[0] == drawn[1])
+    }
+
     @Test("Se ve en las pestañas, en el árbol, en las tarjetas y en ⌘K")
     func views() async throws {
         let sessions = [Session(name: "Validar stock", kind: .claude), Session(name: "Terminal 1", kind: .shell),

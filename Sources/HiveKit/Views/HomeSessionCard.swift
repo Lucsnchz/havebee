@@ -21,6 +21,8 @@ struct HomeSessionCard: View {
         let rt = store.runtimes[session.id]
         let style = StatusStyle.of(status: rt?.status ?? .dormant, unseen: rt?.unseen ?? false, kind: session.kind,
                                    background: (rt?.backgroundAgents ?? 0) > 0)
+        // El mismo nombre que su pestaña: una Terminal dice qué está corriendo.
+        let name = SessionTitle.shown(session, running: rt?.runningCommand)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
         let replies = store.homeReplies
         let expanded = replies.openId == session.id
@@ -37,7 +39,7 @@ struct HomeSessionCard: View {
         // un campo donde escribir. Lo que solo se lee deja pasar los clics.
         let open = Button { replies.click { SessionCard.open(session.id, in: store) } } label: { Color.clear }
             .buttonStyle(HomeCardOpenStyle())
-            .accessibilityLabel("\(session.name), \(session.kind.label), \(style.text). \(summary.text) \(place)\(usage.map { ". " + $0.spoken } ?? "")")
+            .accessibilityLabel("\(name), \(session.kind.label), \(style.text). \(summary.text) \(place)\(usage.map { ". " + $0.spoken } ?? "")")
             .accessibilityHint("Abre la sesión")
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
@@ -47,7 +49,7 @@ struct HomeSessionCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         if changedState || Self.marks(style.glyph) { StatusGlyphView(glyph: style.glyph, size: 10) }
-                        Text(session.name)
+                        Text(name)
                             .font(HiveFont.heading)
                             .lineLimit(1)
                         Spacer(minLength: 6)
@@ -76,7 +78,7 @@ struct HomeSessionCard: View {
                             HomeReplyButton(action: action) {
                                 replies.click { if action == .decide { replies.close() } else { store.openHomeReply(session.id) } }
                             }
-                                .accessibilityLabel("\(action.title): \(session.name)")
+                                .accessibilityLabel("\(action.title): \(name)")
                                 .opacity(action.isAlwaysShown || hovering ? 1 : 0)
                         }
                     }
@@ -113,7 +115,7 @@ struct HomeSessionCard: View {
         .hiveCard(interactive: !expanded, tint: SessionCard.alertColor(style))
         .onHover { hovering = $0 }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
-        .help(expanded ? "" : "\(session.name) · \(style.text)\n\(session.kind.label) en \(place)\(usage.map { "\n" + $0.spoken } ?? "")")
+        .help(expanded ? "" : "\(name) · \(style.text)\n\(session.kind.label) en \(place)\(usage.map { "\n" + $0.spoken } ?? "")")
     }
 
     /// Los estados que te esperan llevan su marca también en la tarjeta; de los demás alcanza con el título del grupo.

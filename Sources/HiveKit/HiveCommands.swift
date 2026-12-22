@@ -171,7 +171,7 @@ struct HiveCommands: Commands {
             .disabled(tabs.isEmpty)
         // Las pestañas del proyecto abierto (⌘1…⌘9).
         ForEach(Array(tabs.prefix(Shortcut.tabs.count).enumerated()), id: \.element.id) { index, tab in
-            Button(showBranch ? "\(tab.session.name) · \(tab.branch.name)" : tab.session.name) {
+            Button(HiveNavigator.menuTitle(tab, showBranch: showBranch, in: store)) {
                 HiveNavigator.goToTab(store, index: index)
             }
             .hiveShortcut(Shortcut.tabs[index])
@@ -579,6 +579,12 @@ enum HiveNavigator {
                                           sheetOpen: event.window?.attachedSheet != nil) else { return false }
         goToAdjacentSession(store, delta: delta)
         return true
+    }
+
+    /// Cómo se llama una pestaña en el menú Ir: igual que en la tira.
+    static func menuTitle(_ tab: ProjectTabs.Tab, showBranch: Bool, in store: AppStore) -> String {
+        let name = SessionTitle.shown(tab.session, running: store.runtimes[tab.id]?.runningCommand)
+        return showBranch ? "\(name) · \(tab.branch.name)" : name
     }
 
     static func goToAdjacentProject(_ store: AppStore, delta: Int) {
