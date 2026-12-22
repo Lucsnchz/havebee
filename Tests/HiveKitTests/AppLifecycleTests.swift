@@ -162,13 +162,13 @@ struct AppLifecycleTests {
         store.homeReplies.close()
         #expect(quit() == .terminateCancel && asked == ["Hay un texto sin mandar"])
         // Sin nada corriendo no habla de cortar ni de retomar.
-        #expect(QuitWarning.detail(store.restartSummary()) == "Se pierde lo que escribiste sin enviar en «\(name)».")
+        #expect(QuitWarning.detail(store.restartSummary()) == "Se pierde lo que escribiste sin mandar en «\(name)».")
         store.homeReplies.manyText = "Seguí"
         #expect(quit() == .terminateCancel && asked.last == "Hay 2 textos sin mandar")
         f.store.userInput(f.id, [13])
         #expect(quit() == .terminateCancel && asked.last == "Hay una sesión trabajando y 2 textos sin mandar")
         let detail = QuitWarning.detail(store.restartSummary())
-        #expect(detail.hasPrefix("Si salís, lo que está corriendo se corta. Se pierde lo que escribiste sin enviar en «\(name)» y «Responder a varias». Al volver a abrir"))
+        #expect(detail.hasPrefix("Si salís, lo que está corriendo se corta. Se pierde lo que escribiste sin mandar en «\(name)» y «Responder a varias». Al volver a abrir"))
         #expect(QuitWarning.detail(RestartSummary(resuming: [name])).hasPrefix("Si salís se cortan. Al volver a abrir"))
 
         f.store.handle([HiveEvent(sessionId: f.id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Listo"])])

@@ -46,7 +46,7 @@ public struct RestartSummary: Equatable, Sendable {
             lines.append(Line(kind: .resumes, text: (resuming.count == 1 ? "Se corta y se retoma al abrirla: " : "Se cortan y se retoman al abrirlas: ") + Self.list(resuming)))
         }
         if !unsent.isEmpty {
-            lines.append(Line(kind: .unsent, text: "Se pierde lo que escribiste sin enviar en " + Self.list(unsent)))
+            lines.append(Line(kind: .unsent, text: "Se pierde lo que escribiste sin mandar en " + Self.list(unsent)))
         }
         return lines
     }

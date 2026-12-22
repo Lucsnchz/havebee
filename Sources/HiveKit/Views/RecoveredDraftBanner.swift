@@ -1,7 +1,7 @@
 import HiveCore
 import SwiftUI
 
-/// Sigue visible después de reintentar o reabrir Hive. Copiar no lo borra ni lo envía a la IA.
+/// Sigue visible después de reintentar o reabrir Hive. Copiar no lo borra ni lo manda a la IA.
 struct RecoveredDraftBanner: View {
     @Environment(AppStore.self) private var store
     let sessionId: UUID
@@ -12,7 +12,7 @@ struct RecoveredDraftBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Label("Borrador sin enviar", systemImage: "doc.text")
+                Label("Borrador sin mandar", systemImage: "doc.text")
                     .fontWeight(.semibold)
                 Spacer(minLength: 0)
                 Button(copied ? "Copiado" : "Copiar borrador") {

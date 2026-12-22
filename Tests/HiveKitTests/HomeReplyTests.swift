@@ -219,7 +219,7 @@ struct HomeReplyTests {
         #expect(await waitUntil { w.store.selection == .session(failed) })
     }
 
-    @Test("Doble clic en «Seguir escribiendo»: el segundo no manda la respuesta, aunque «Enviar» quede ahí")
+    @Test("Doble clic en «Seguir escribiendo»: el segundo no manda la respuesta, aunque «Mandar» quede ahí")
     func doubleClickOnSend() async throws {
         let w = try HomeWorld.busy()
         let sent = w.record(stock)
@@ -251,7 +251,7 @@ struct HomeReplyTests {
         try await bench.type("y")
         #expect(await waitUntil { abs((field.enclosingScrollView?.frame.height ?? 0) - one * 2) < 3 })
         try await bench.picture("inicio-responder-bajo")
-        // Lo que tecleás, «Enviar» y el motivo por el que no se puede mandar siguen a la vista.
+        // Lo que tecleás, «Mandar» y el motivo por el que no se puede mandar siguen a la vista.
         for _ in 0..<5 { try await bench.enter(.shift) }
         try await bench.type("fin")
         try await bench.pause(200)
@@ -334,7 +334,7 @@ struct HomeReplyTests {
         try await bench.picture("inicio-quieto-\(Int(width) + 72)")
         // El resumen de arriba no espera.
         #expect(w.store.homePlaces.count(.attention, .failed, .waiting) == 6 && w.store.homePlaces.count(.working) == 1)
-        // «Enviar» sigue debajo del mouse, y al plegarla cada una va a su grupo.
+        // «Mandar» sigue debajo del mouse, y al plegarla cada una va a su grupo.
         try await bench.enter()
         #expect(await waitUntil { sent().last == 13 })
         #expect(w.store.homeReplies.places == nil)

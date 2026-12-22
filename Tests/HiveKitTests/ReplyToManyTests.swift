@@ -126,7 +126,7 @@ struct ReplyToManyTests {
         #expect(w.store.homeReplies.showsMany)
     }
 
-    @Test("Desplegada en una sola columna, los botones van en dos renglones y Enviar sigue a mano")
+    @Test("Desplegada en una sola columna, los botones van en dos renglones y Mandar sigue a mano")
     func narrow() async throws {
         let w = try HomeWorld.busy()
         let bench = try await HomeBench(w, size: CGSize(width: 684, height: 900))
@@ -146,7 +146,7 @@ struct ReplyToManyTests {
         w.store.homeReplies.manyText = "Dale, seguí."
         #expect(!w.store.homeReplies.showsMany && w.store.isBusyForRestart)
         #expect(w.store.restartSummary().unsent == ["Responder a varias"])
-        #expect(w.store.restartSummary().lines.last?.text == "Se pierde lo que escribiste sin enviar en «Responder a varias».")
+        #expect(w.store.restartSummary().lines.last?.text == "Se pierde lo que escribiste sin mandar en «Responder a varias».")
         #expect(HiveAppDelegate.terminateReply(store: w.store, restart: .whenCalm) { _ in true } == .terminateCancel)
         w.store.homeReplies.manyText = ""
         #expect(w.store.restartSummary() == RestartSummary() && !w.store.isBusyForRestart)

@@ -245,7 +245,7 @@ struct DiffCommentStoreTests {
         #expect(asked == "Hay un comentario de un diff sin mandar")
         // El diff no se cuenta dos veces, y el detalle dice cuál es.
         #expect(QuitWarning.detail(store.restartSummary())
-            == "Se pierde lo que escribiste sin enviar en «el diff de \((folder.path as NSString).lastPathComponent)».")
+            == "Se pierde lo que escribiste sin mandar en «el diff de \((folder.path as NSString).lastPathComponent)».")
         #expect(QuitWarning.message(working: 1, commands: 0, comments: 3) == "Hay una sesión trabajando y 3 comentarios de un diff sin mandar")
         store.diffReview(for: "/no/existe").start(path: "a", staged: false, lines: lines)
         store.diffReview(for: "/no/existe").note = "x"

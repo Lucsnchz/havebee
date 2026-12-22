@@ -58,7 +58,7 @@ final class HomeReplies {
     }
 
     /// Lo que hace un clic en una tarjeta, salvo que sea el segundo de un doble clic: el primero ya la desplegó o
-    /// la plegó, así que cae en lo que quedó en ese lugar, como el encabezado, que abre la sesión, o «Enviar».
+    /// la plegó, así que cae en lo que quedó en ese lugar, como el encabezado, que abre la sesión, o «Mandar».
     func click(_ action: () -> Void) {
         if let event = currentEvent(), TerminalHostView.isRecentClick(event), event.clickCount > 1 { return }
         action()

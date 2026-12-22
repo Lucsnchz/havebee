@@ -46,6 +46,7 @@ struct NotifierTests {
         #expect(turn.actions.map(\.title) == ["Responder", "Abrir"])
         let reply = try #require(turn.actions.first as? UNTextInputNotificationAction)
         #expect(reply.textInputPlaceholder == "Escribí tu respuesta…")
+        #expect(reply.textInputButtonTitle == "Mandar")
         let permission = try #require(categories.first { $0.identifier == "permiso" })
         #expect(permission.actions.map(\.title) == ["Abrir"])
         #expect(!(permission.actions.first is UNTextInputNotificationAction))

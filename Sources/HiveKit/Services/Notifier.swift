@@ -86,7 +86,7 @@ public final class SystemNotifier: NSObject, SessionNotifying, UNUserNotificatio
     /// Las categorías: «turno» se puede responder escribiendo; «permiso» solo se abre.
     nonisolated static func categories() -> Set<UNNotificationCategory> {
         let reply = UNTextInputNotificationAction(identifier: Identifier.reply, title: "Responder", options: [],
-                                                  textInputButtonTitle: "Enviar", textInputPlaceholder: "Escribí tu respuesta…")
+                                                  textInputButtonTitle: "Mandar", textInputPlaceholder: "Escribí tu respuesta…")
         let open = UNNotificationAction(identifier: Identifier.open, title: "Abrir", options: [.foreground])
         return [
             UNNotificationCategory(identifier: Identifier.turnCategory, actions: [reply, open], intentIdentifiers: []),

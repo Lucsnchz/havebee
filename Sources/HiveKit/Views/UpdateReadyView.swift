@@ -89,7 +89,7 @@ struct UpdateReadyPopover: View {
                 row("checkmark.circle", Theme.info, summary.isEmpty ? "No hay nada trabajando: todas las conversaciones quedan guardadas."
                     : "Las demás conversaciones quedan guardadas.")
                 if summary.unsent.isEmpty {
-                    row("pencil", Theme.secondaryText, "Lo que tengas escrito sin enviar se pierde.")
+                    row("pencil", Theme.secondaryText, "Lo que tengas escrito sin mandar se pierde.")
                 }
             }
             Divider()

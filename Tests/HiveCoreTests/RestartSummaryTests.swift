@@ -17,7 +17,7 @@ struct RestartSummaryTests {
         let busy = RestartSummary(operations: ["una operación de git", "el clon de «panel»"])
         #expect(!busy.isEmpty)
         let unsent = RestartSummary(resuming: ["Stock"], unsent: ["Claude 3"])
-        #expect(unsent.lines.map(\.text) == ["Se corta y se retoma al abrirla: «Stock».", "Se pierde lo que escribiste sin enviar en «Claude 3»."])
+        #expect(unsent.lines.map(\.text) == ["Se corta y se retoma al abrirla: «Stock».", "Se pierde lo que escribiste sin mandar en «Claude 3»."])
         #expect(RestartSummary(unsent: ["Claude 3"]).isEmpty, "no hay nada trabajando")
         #expect(busy.lines == [.init(kind: .stops, text: "Queda a medias: una operación de git y el clon de «panel».")])
     }

@@ -62,7 +62,7 @@ struct HomeReplyView: View {
         Button("Cerrar") { replies.click(replies.close) }
             .help(writes ? "Volver a plegar la tarjeta (Esc). Lo que escribiste no se pierde." : "Volver a plegar la tarjeta")
         if writes {
-            Button("Enviar") { replies.click(store.sendHomeReply) }
+            Button("Mandar") { replies.click(store.sendHomeReply) }
                 .buttonStyle(.hiveProminent)
                 .disabled(gate != .open || !HomeReplies.isMeaningful(replies.text))
                 .help("Mandar la respuesta (Enter)")
