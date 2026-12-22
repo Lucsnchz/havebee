@@ -15,6 +15,7 @@ final class HistoryScroll {
     @ObservationIgnored private weak var view: NSScrollView?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var isScrollingByHand = false
+    @ObservationIgnored private var wheelMonitor: Any?
     @ObservationIgnored private var arrival: Task<Void, Never>?
 
     /// La lista que se muestra. `following` es false mientras buscás: ahí manda el resultado elegido.
@@ -56,6 +57,8 @@ final class HistoryScroll {
         guard scroll !== view else { return }
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        wheelMonitor.map(NSEvent.removeMonitor)
+        wheelMonitor = nil
         view = scroll
         guard let scroll else { return }
         scroll.contentView.postsBoundsChangedNotifications = true
@@ -65,9 +68,12 @@ final class HistoryScroll {
             observe(NSView.frameDidChangeNotification, document) { $0.resized() }
         }
         observe(NSScrollView.willStartLiveScrollNotification, scroll) { $0.isScrollingByHand = true }
-        // La rueda de un mouse avisa solo esto, sin principio ni fin.
-        observe(NSScrollView.didLiveScrollNotification, scroll) { $0.moved(byHand: true) }
         observe(NSScrollView.didEndLiveScrollNotification, scroll) { $0.isScrollingByHand = false }
+        // La rueda de un mouse avisa recién después de mover la lista: se la mira antes.
+        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            MainActor.assumeIsolated { self?.wheelTurned(event) }
+            return event
+        }
         if position.followsEnd { goToEnd() }
     }
 
@@ -82,11 +88,19 @@ final class HistoryScroll {
         return max(document.frame.height - view.contentView.bounds.height, 0)
     }
 
-    private func moved(byHand: Bool = false) {
+    private func moved() {
         guard let view else { return }
         let top = view.contentView.bounds.minY
-        position.moved(top: top, distanceToEnd: end - top, byHand: byHand || isScrollingByHand)
+        position.moved(top: top, distanceToEnd: end - top, byHand: isScrollingByHand)
         if position.isAtEnd { markRead() }
+    }
+
+    /// Girarla hacia arriba corta el ir al final: desde ahí, subir es tuyo.
+    private func wheelTurned(_ event: NSEvent) {
+        guard event.scrollingDeltaY > 0, let view, event.window === view.window,
+              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { return }
+        arrival?.cancel()
+        position.arrived()
     }
 
     /// Con la Mac cargada las filas pueden terminar de medirse bastante después de haber ido al final.

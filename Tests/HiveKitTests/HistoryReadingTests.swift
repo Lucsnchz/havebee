@@ -48,11 +48,16 @@ struct HistoryReadingTests {
 
         /// Llegan mensajes y el panel los relee.
         func receive(_ count: Int) async throws {
+            try await arrive(count)
+            try await settle()
+        }
+
+        /// Lo mismo, sin esperar a que la lista se quede quieta.
+        func arrive(_ count: Int = 1) async throws {
             for _ in 0..<count { append() }
             let before = documentHeight
             store.historyVersions[session.id, default: 0] += 1
             #expect(await waitUntil { self.documentHeight != before }, "no llegó a la lista")
-            try await settle()
         }
 
         func settle() async throws { try await Task.sleep(nanoseconds: 400_000_000) }
@@ -83,6 +88,19 @@ struct HistoryReadingTests {
             }
             center.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
             try await settle()
+        }
+
+        /// Pasos de la rueda de un mouse hacia arriba. SwiftUI no mueve su lista con un evento inventado: se
+        /// la mueve acá, con el aviso que manda AppKit después de cada paso.
+        func wheelUp(_ steps: Int, by points: CGFloat = 50) async throws {
+            let scroll = try #require(scroll)
+            for _ in 0..<steps {
+                NSApp.sendEvent(WheelEvent(5, at: NSPoint(x: host.bounds.midX, y: host.bounds.midY), in: window))
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: top - points))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
         }
 
         func snapshot(_ name: String) {
@@ -138,6 +156,24 @@ struct HistoryReadingTests {
         panel.snapshot("historial-al-final-\(dark ? "oscuro" : "claro")")
         try await panel.receive(1)
         #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
+    }
+
+    @Test("La rueda del mouse te saca del final también justo cuando llega un mensaje")
+    func wheelWhileArriving() async throws {
+        let panel = try Panel()
+        defer { panel.close() }
+        #expect(await waitUntil { panel.documentHeight > 0 && panel.distanceToEnd < 2 })
+        try await panel.settle()
+        // Durante un cuarto de segundo la lista insiste en ir al final: la rueda se mueve ahí.
+        try await panel.arrive()
+        try await panel.wheelUp(5)
+        #expect(panel.distanceToEnd > 200, "quedó a \(panel.distanceToEnd)")
+        let place = panel.top
+        try await panel.settle()
+        #expect(abs(panel.top - place) < 2, "volvió de \(place) a \(panel.top)")
+        // Ya estás leyendo más arriba: lo próximo no la mueve.
+        try await panel.receive(1)
+        #expect(abs(panel.top - place) < 2, "saltó de \(place) a \(panel.top)")
     }
 
     @Test("Volver al final a mano también vuelve a acompañar")
