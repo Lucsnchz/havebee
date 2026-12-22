@@ -101,7 +101,7 @@ final class UsageMonitor {
         snapshots.values.filter { $0.agent == kind && !$0.limits.isEmpty }.max { $0.updatedAt < $1.updatedAt }
     }
 
-    /// Miel y rojo desde 95 %. (El naranja es de «necesita permiso»: un «87%» naranja en el riel
+    /// Miel y rojo desde 95 %. (El naranja es de «necesita permiso»: un «87 %» naranja en el riel
     /// parecía un pedido de permiso.)
     static func color(_ percent: Double) -> Color {
         percent >= 95 ? Theme.danger : Theme.accent
@@ -114,6 +114,9 @@ final class UsageMonitor {
     static func highlight(_ percent: Double) -> Color? {
         percent >= highPercent ? color(percent) : nil
     }
+
+    /// «84 %», con un espacio duro para que no se corte entre el número y el signo.
+    static func percentText(_ percent: Double) -> String { "\(Int(percent.rounded()))\u{A0}%" }
 
     /// Color del número: gris hasta 80 %, después el de la barra.
     static func textStyle(_ percent: Double) -> AnyShapeStyle {
@@ -143,7 +146,7 @@ struct ContextPie: Shape {
     }
 }
 
-/// Cuánto contexto ocupa la conversación: una tortita que se llena y «72%». En gris hasta 80 %, en
+/// Cuánto contexto ocupa la conversación: una tortita que se llena y «72 %». En gris hasta 80 %, en
 /// miel desde 80 % (con la ayuda «Conviene usar /compact») y en rojo desde 95 %. Es una torta y no un
 /// arco porque el arco miel es el de «trabajando», que va justo al lado en la barra. Sin datos no
 /// dibuja nada: quien lo pone en la barra lo pone solo si hay datos, para no dejar una cápsula vacía.
@@ -166,7 +169,7 @@ struct UsageBadge: View {
                         .fill(UsageMonitor.highlight(percent) ?? Theme.secondaryText)
                 }
                 .frame(width: 10, height: 10)
-                Text("\(value)%")
+                Text(UsageMonitor.percentText(percent))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(UsageMonitor.textStyle(percent))
             }
@@ -213,7 +216,7 @@ struct SessionUsageLine: View {
     }
 }
 
-/// Barritas con los límites de las cuentas («Claude 5h 23% · sem 87%») y, abajo, cuándo se reinicia el
+/// Barritas con los límites de las cuentas («Claude 5 h 23 % · semana 87 %») y, abajo, cuándo se reinicia el
 /// más usado («El límite semanal se reinicia el jueves 14:00»).
 /// Un clic abre las IAs instaladas y el detalle de uso. Sin porcentajes queda el acceso «IAs».
 /// `compact`: para el riel angosto, un logo con el límite más usado de cada cuenta.
@@ -482,7 +485,7 @@ struct UsageRailRow: View {
         VStack(spacing: 3) {
             HStack(spacing: 3) {
                 AgentLogo(kind: snapshot.agent, size: 11)
-                Text("\(Int(percent.rounded()))%")
+                Text(UsageMonitor.percentText(percent))
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
                     .foregroundStyle(UsageMonitor.textStyle(percent))
                     .fixedSize()
@@ -611,7 +614,7 @@ private struct UsageLimitBar: View {
                 }
                 .frame(width: 22, height: 4)
             }
-            Text("\(Int(percent.rounded()))%")
+            Text(UsageMonitor.percentText(percent))
                 .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(UsageMonitor.textStyle(percent))
                 .fixedSize()

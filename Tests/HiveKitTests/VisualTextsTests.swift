@@ -46,6 +46,8 @@ struct VisualTextsTests {
     func usageTexts() {
         #expect(UsageBadge.helpText(72) == "72 % del contexto ocupado")
         #expect(UsageBadge.helpText(84.4) == "84 % del contexto ocupado. Conviene usar /compact.")
+        // Con el espacio, como en las tarjetas, y sin que se corte ahí.
+        #expect(UsageMonitor.percentText(84.4) == "84\u{A0}%" && UsageMonitor.percentText(100) == "100\u{A0}%")
         let now = Date(timeIntervalSince1970: 1_790_942_400)
         let resets = now.addingTimeInterval(3 * 86_400)
         let reset = UsageReader.resetText(resets, now: now)

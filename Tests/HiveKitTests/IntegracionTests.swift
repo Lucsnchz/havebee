@@ -109,6 +109,12 @@ struct IntegracionViewTests {
                     size: CGSize(width: 72, height: 60), name: "24-uso-riel")
         await check(UsageSummary(monitor: monitor).environment(store).padding(12),
                     size: CGSize(width: 240, height: 70), name: "25-uso-sidebar")
+        // El número más ancho entra en el riel, de 72.
+        let full = UsageSnapshot(agent: .codex, contextPercent: nil, limits: [UsageLimit(windowMinutes: 300, usedPercent: 100, resetsAt: nil)],
+                                 updatedAt: Date())
+        #expect(NSHostingView(rootView: UsageRailRow(snapshot: full, now: Date())).fittingSize.width < 60)
+        await check(UsageRailRow(snapshot: full, now: Date()).frame(width: 72).padding(.vertical, 12),
+                    size: CGSize(width: 72, height: 44), name: "24-uso-riel-lleno")
         await check(UsageBadge(sessionId: session.id, monitor: monitor).environment(store).padding(12),
                     size: CGSize(width: 100, height: 44), name: "26-uso-sesion")
         // Sin porcentajes sigue disponible el acceso a las IAs instaladas.
