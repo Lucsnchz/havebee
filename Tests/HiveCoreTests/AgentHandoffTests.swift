@@ -9,7 +9,7 @@ struct AgentHandoffTests {
         let dir = TempDir()
         let history = HistoryStore(directory: dir.subdir("history"))
         let session = Session(name: "Compartida", kind: .claude)
-        let claude = dir.write("claude.jsonl", AHFixtures.claudeTranscript)
+        let claude = dir.write("c-1.jsonl", AHFixtures.claudeTranscript)
         let codex = dir.write("codex.jsonl", AHFixtures.codexRollout)
         history.recordTranscript(sessionId: session.id, agent: .claude, conversationId: "c-1", path: claude.path)
         history.recordTranscript(sessionId: session.id, agent: .codex, conversationId: "codex", path: codex.path)

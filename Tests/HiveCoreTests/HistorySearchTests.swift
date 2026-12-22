@@ -89,7 +89,7 @@ struct HistorySearchTests {
             if i.isMultiple(of: 2) {
                 store.archiveTranscript(sessionId: id, agent: .claude, path: transcript.path)
             } else {
-                store.recordTranscript(sessionId: id, agent: .claude, conversationId: "c-\(i % 3)", path: "/p/\(i).jsonl")
+                store.recordTranscript(sessionId: id, agent: .claude, conversationId: "c-\(i % 3)", path: "/p/\(i)/c-\(i % 3).jsonl")
             }
         }
         let lines = try String(contentsOf: store.fullURL(id), encoding: .utf8).split(separator: "\n")

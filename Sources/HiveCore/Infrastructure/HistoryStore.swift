@@ -165,11 +165,19 @@ public struct HistoryStore: Sendable {
             self.path = path
             self.since = since
         }
+
+        /// La lista también llega de otra computadora: solo puede nombrar el archivo de esa conversación, no
+        /// cualquiera de los tuyos (lo que se lea de ahí termina en el historial).
+        var isTranscript: Bool {
+            let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+            return path.hasPrefix("/") && path.hasSuffix(".jsonl") && !parts.contains { $0 == "." || $0 == ".." || $0.isEmpty }
+                && Handoff.isSafeIdentifier(conversationId) && (parts.last?.lowercased().contains(conversationId.lowercased()) ?? false)
+        }
     }
 
     public func transcriptSegments(_ sessionId: UUID) -> [TranscriptSegment] {
         guard let data = try? Data(contentsOf: segmentsURL(sessionId)) else { return [] }
-        return (try? Self.decoder.decode([TranscriptSegment].self, from: data)) ?? []
+        return ((try? Self.decoder.decode([TranscriptSegment].self, from: data)) ?? []).filter(\.isTranscript)
     }
 
     /// Anota el transcript de la conversación actual (en history/<id>.segments.json). Si es la misma
