@@ -246,6 +246,53 @@ struct PermissionDeskTests {
         #expect(clients.allSatisfy { $0.line() == nil })
     }
 
+    @Test("Si el sistema no tiene lugar para otra conexión, los que ya esperan se contestan igual y después vuelven a entrar pedidos")
+    func noRoom() throws {
+        let bench = try Bench(), room = Room()
+        bench.desk.acceptConnection = { listening in
+            let fd = accept(listening, nil, nil)
+            guard fd >= 0, room.isFull else { return fd }
+            // Lo que hace macOS con la que no entró.
+            close(fd)
+            errno = EMFILE
+            return -1
+        }
+        try bench.start()
+        let hook = bench.hook()
+        let ask = try bench.ask()
+        bench.desk.hold(ask.id)
+        room.isFull = true
+        let refused = try #require(Client(bench))
+        #expect(refused.line() == nil)
+        // El que esperaba no se enteró de nada.
+        #expect(bench.next(timeout: 0.1) == nil)
+        bench.desk.answer(ask.id, allow: true)
+        #expect(bench.next() == .ended(ask.id, delivered: true))
+        #expect(decision(hook.finish().result)?["decision"]?["behavior"] == "allow")
+        room.isFull = false
+        let late = bench.hook()
+        let next = try bench.ask()
+        bench.desk.hold(next.id)
+        bench.desk.answer(next.id, allow: false)
+        #expect(decision(late.finish().result)?["decision"]?["behavior"] == "deny")
+        // Apagarlo mientras no recibe tampoco deja a nadie colgado.
+        room.isFull = true
+        #expect(try #require(Client(bench)).line() == nil)
+        let waiting = try #require(Client(bench))
+        bench.desk.stop()
+        #expect(waiting.line() == nil)
+    }
+
+    /// Si el sistema se quedó sin lugar: lo decide el test.
+    final class Room: @unchecked Sendable {
+        private let lock = NSLock()
+        private var full = false
+        var isFull: Bool {
+            get { lock.withLock { full } }
+            set { lock.withLock { full = newValue } }
+        }
+    }
+
     @Test("Los ajustes de siempre no cambian: el hook que espera está solo en su versión aparte")
     func settings() throws {
         let bench = try Bench()

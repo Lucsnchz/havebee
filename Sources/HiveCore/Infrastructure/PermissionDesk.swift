@@ -43,6 +43,9 @@ public final class PermissionDesk: @unchecked Sendable {
     private static let callerLimit = 32
     /// Cuánto tiene un hook para mandar el pedido entero, o para confirmar la respuesta.
     private static let patience: TimeInterval = 3
+    /// Cuánto se deja de recibir pedidos si el sistema no tiene lugar. Es menos de lo que espera un hook: los que
+    /// llegan mientras tanto todavía entran.
+    private static let pause: TimeInterval = 2
 
     /// Una conexión. Solo se toca en `queue`.
     private final class Caller: @unchecked Sendable {
@@ -56,9 +59,12 @@ public final class PermissionDesk: @unchecked Sendable {
     }
 
     private let folder: URL
+    /// Los tests la cambian para simular un sistema sin lugar para otra conexión. Antes de `start`.
+    var acceptConnection: @Sendable (Int32) -> Int32 = { Darwin.accept($0, nil, nil) }
     /// Todo lo de abajo se toca solo en esta cola.
     private let queue = DispatchQueue(label: "hive.permissions", qos: .userInitiated)
     private var listener: DispatchSourceRead?
+    private var isPaused = false
     private var inode: ino_t = 0
     private var callers: [Int32: Caller] = [:]
     private var handler: (@Sendable (Event) -> Void)?
@@ -122,6 +128,7 @@ public final class PermissionDesk: @unchecked Sendable {
     private func closeAll() {
         guard let listener else { return }
         listener.cancel()
+        resume(listener)
         self.listener = nil
         handler = nil
         for caller in callers.values { hangUp(caller, tells: false) }
@@ -170,10 +177,9 @@ public final class PermissionDesk: @unchecked Sendable {
 
     private func accept(_ listening: Int32) {
         while true {
-            let fd = Darwin.accept(listening, nil, nil)
+            let fd = acceptConnection(listening)
             guard fd >= 0 else {
-                // Sin lugar para otra conexión, insistir ocuparía el procesador: se contesta en la terminal.
-                if ![EAGAIN, EINTR, ECONNABORTED].contains(errno) { closeAll() }
+                if ![EAGAIN, EINTR, ECONNABORTED].contains(errno) { pause() }
                 return
             }
             var user = uid_t(), group = gid_t(), on: Int32 = 1
@@ -192,6 +198,23 @@ public final class PermissionDesk: @unchecked Sendable {
             source.resume()
             hangUpLater(caller)
         }
+    }
+
+    /// Sin lugar para otra conexión, insistir ocuparía el procesador: se vuelve a probar en un rato. Los que ya
+    /// esperan siguen como si nada, y al que no entró macOS lo corta: se contesta en la terminal.
+    private func pause() {
+        guard let listener, !isPaused else { return }
+        isPaused = true
+        listener.suspend()
+        queue.asyncAfter(deadline: .now() + Self.pause) { [weak self] in
+            if let self, self.listener === listener { resume(listener) }
+        }
+    }
+
+    private func resume(_ listener: DispatchSourceRead) {
+        guard isPaused else { return }
+        isPaused = false
+        listener.resume()
     }
 
     private func read(_ caller: Caller) {
