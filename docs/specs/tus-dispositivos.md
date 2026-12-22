@@ -24,6 +24,7 @@ Es **solo para vos, en tus computadoras**.
 - **Nunca viajan:**
   - `.env` y claves;
   - los datos de la base local;
+  - los borradores: lo que escribiste y no llegó al agente;
   - las dependencias (`vendor`, `node_modules`);
   - lo que está corriendo.
 

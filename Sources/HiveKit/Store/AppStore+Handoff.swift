@@ -503,6 +503,11 @@ extension AppStore {
         var mine = old?.session
         mine?.keepPromptAsDraft()
         if let draft = mine?.recoveredDraft { session.keepDraft(draft) }
+        // Vuelve sin nombre propio (el de acá salía del borrador y no viajó): sigue con el que tenía.
+        if let mine, SessionTitle.canRename(session) {
+            session.name = mine.name
+            session.autoNamed = mine.autoNamed
+        }
         // Si allá cambió de IA, el modelo de acá ya no sirve.
         let start = mine?.kind == item.session.kind ? mine?.start : mine?.start?.moving(to: item.session.kind)
         session.start = .restricting(start, with: item.session.start)

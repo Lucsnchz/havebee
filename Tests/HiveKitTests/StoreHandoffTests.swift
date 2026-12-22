@@ -208,6 +208,42 @@ struct StoreHandoffTests {
         #expect(args.contains("--resume") && !args.contains { $0.contains("tablas") })
     }
 
+    @Test("Por la carpeta no viaja ningún borrador, tampoco en el nombre; al volver la sesión, sigue acá")
+    func draftsStay() async throws {
+        let d = try await TwoDevices()
+        // La otra sesión de la carpeta, frenada: si no, la que vuelve no se puede instalar.
+        d.officeStore.stop(d.id)
+        d.officeStore.processExited(d.id, terminal: try #require(d.officeStore.runtimes[d.id]?.terminal), code: 0)
+        let prompt = "Clave de prueba SECRETO-123"
+        let branch = try #require(d.officeStore.repoProjects.first?.branches.first)
+        d.officeStore.requestNewSession(branchId: branch.id, kind: .claude, start: SessionStart(prompt: prompt))
+        let id = try #require(d.officeStore.branchContext(branch.id)?.branch.sessions.last?.id)
+        d.officeStore.activate(id)
+        // Claude se cierra sin confirmar que lo recibió: es lo que pasa al frenarlo para mandar la sesión.
+        d.officeStore.processExited(id, terminal: try #require(d.officeStore.runtimes[id]?.terminal), code: 0)
+        let before = try #require(d.officeStore.sessionContext(id)?.session)
+        #expect(before.recoveredDraft == prompt && before.name == prompt)
+
+        await d.send(from: d.officeStore, [id])
+        #expect(d.officeStore.handoffProgress?.phase == .done)
+        let files = try #require(FileManager.default.enumerator(at: d.root, includingPropertiesForKeys: [.isRegularFileKey]))
+        var checked = 0
+        for case let file as URL in files where try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+            #expect(try Data(contentsOf: file).range(of: Data("SECRETO".utf8)) == nil, "\(file.lastPathComponent)")
+            checked += 1
+        }
+        #expect(checked > 0)
+        #expect(d.officeStore.sessionContext(id)?.session.recoveredDraft == prompt)
+
+        try await d.receive(on: d.houseStore)
+        let there = try #require(d.houseStore.sessionContext(id)?.session)
+        #expect(there.recoveredDraft == nil && SessionTitle.canRename(there))
+        await d.send(from: d.houseStore, [id])
+        try await d.receive(on: d.officeStore)
+        let back = try #require(d.officeStore.sessionContext(id)?.session)
+        #expect(back.sentAway == nil && back.recoveredDraft == prompt && back.name == prompt)
+    }
+
     @Test("Un paquete armado a mano no elige el pedido, el modelo ni los permisos con los que arranca el agente", arguments: [false, true])
     func tamperedStart(known: Bool) async throws {
         let d = try await TwoDevices()

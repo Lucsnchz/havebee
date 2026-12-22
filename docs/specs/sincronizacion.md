@@ -42,6 +42,8 @@ Cómo quedó S4:
 - **«Seguir igual»** arma el paquete acá, con la conversación que quedó en la cuenta y la rama en lo más nuevo que haya acá o en el remoto. Si la rama no está en ninguno de los dos, avisa que hay que hacer push en la otra.
 - **Una segunda opinión sigue en solo lectura** en cualquier computadora (0.2). Lo dice el campo `opinionOf` de la sesión, que viaja cifrado como los demás, y por eso vale también con «Seguir igual». «Preguntar antes de cada cambio» viaja en el paquete, con «Seguir acá». El modelo y el esfuerzo quedan en la computadora donde los elegiste.
 - **Un pedido que no llegó a salir** (0.2) no viaja: queda como borrador en la computadora donde lo escribiste, arriba del aviso de dónde está la sesión. Cuando la sesión vuelve sigue ahí, y nunca se manda solo, tampoco con «Seguir igual»: la charla ya siguió con otra cosa.
+  - Un borrador que ya estaba a la vista (un pedido que el agente no confirmó, o el texto que devolvió) sí va con «Seguir acá», cifrado en el paquete, y queda también en esta computadora. Si allá lo descartás, al volver acá lo vas a ver igual: es preferible a perderlo.
+  - Por la carpeta de iCloud, que no está cifrada, no va ningún borrador. Queda en la computadora donde lo escribiste.
 - **Al volver, si la carpeta sigue como la dejaste,** se reemplaza sin stash, como en la pieza A.
 - **Cuando la otra se prende después de un «Seguir igual»,** deja de abrir la sesión y avisa con una notificación.
   - Guarda en un stash lo que tenía sin commitear solo si ninguna otra sesión de esa computadora usa la misma carpeta. Si otra la usa, los cambios pueden ser de esa sesión y quedan en la carpeta; el importador los guarda en un stash si la sesión vuelve.

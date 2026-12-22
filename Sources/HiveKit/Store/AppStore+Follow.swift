@@ -172,7 +172,8 @@ extension AppStore {
         await stopForHandoff([id])
         guard let current = sessionContext(id) else { return }
         let source = HandoffExporter.Source(project: current.project, branch: current.branch, session: current.session)
-        let exporter = HandoffExporter(agents: environment.agents, historyDir: environment.paths.historyDir, workDir: handoffWorkDir)
+        let exporter = HandoffExporter(agents: environment.agents, historyDir: environment.paths.historyDir, workDir: handoffWorkDir,
+                                       carriesDrafts: true)
         let machine = environment.handoff.machine
         let outgoing = environment.paths.syncDir.appendingPathComponent("outgoing", isDirectory: true)
         let now = environment.now()

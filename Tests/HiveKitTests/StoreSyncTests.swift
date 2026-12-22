@@ -721,7 +721,8 @@ struct StoreFollowTests {
         let draft = "Otro borrador\n\nBorrá las tablas viejas"
         let away = try #require(c.officeStore.sessionContext(id)?.session)
         #expect(away.recoveredDraft == draft && away.start == SessionStart(permissions: .auto))
-        #expect(c.houseStore.sessionContext(id)?.session.recoveredDraft?.contains("tablas") != true)
+        // El borrador que ya había viaja cifrado en el paquete; con «Seguir igual» no hay paquete.
+        #expect(c.houseStore.sessionContext(id)?.session.recoveredDraft == (anyway ? nil : "Otro borrador"))
 
         try await follow(on: c.officeStore, c.office, from: c.houseStore)
         #expect(c.officeStore.sessionContext(id)?.session.recoveredDraft == draft)

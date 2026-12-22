@@ -77,7 +77,8 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     /// Trabajo confirmado que todavía no terminó. Sobrevive a un cierre o caída de Hive.
     public var pendingWork: PendingAgentWork?
     /// Texto que el agente devolvió como no enviado al fallar. Se conserva aparte del historial:
-    /// todavía no es una tarea recibida por la IA, y nunca se manda automáticamente.
+    /// todavía no es una tarea recibida por la IA, y nunca se manda automáticamente. A otra computadora va solo
+    /// cifrado, por la cuenta (ver `HandoffExporter.carriesDrafts`).
     public var recoveredDraft: String?
     /// La pasaste a tu otro dispositivo («Seguir en otro dispositivo»): acá no se lanza hasta que vuelva o la retomes.
     public var sentAway: SentAway?

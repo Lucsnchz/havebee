@@ -8,12 +8,16 @@ public struct HandoffExporter: Sendable {
     /// Carpeta local (en el mismo disco que la sincronizada) donde se arma antes de moverlo: el otro dispositivo
     /// nunca ve un paquete a medias.
     public var workDir: URL
+    /// Solo por la cuenta, que va cifrada. En la carpeta sincronizada cualquiera que la abra leería lo que
+    /// escribiste y no llegaste a mandar.
+    public var carriesDrafts: Bool
 
-    public init(agents: AgentStorage, historyDir: URL, git: GitCLI = GitCLI(), workDir: URL) {
+    public init(agents: AgentStorage, historyDir: URL, git: GitCLI = GitCLI(), workDir: URL, carriesDrafts: Bool = false) {
         self.agents = agents
         self.historyDir = historyDir
         self.git = git
         self.workDir = workDir
+        self.carriesDrafts = carriesDrafts
     }
 
     public struct Source: Sendable {
@@ -87,6 +91,11 @@ public struct HandoffExporter: Sendable {
         files += try historyFiles(source.session.id, into: folder)
         var session = source.session
         session.sentAway = nil
+        if !carriesDrafts {
+            // Tampoco el nombre, si salió de ahí: es el comienzo del texto.
+            if isNamedAfterDraft(session) { session.name = source.branch.nextSessionName(for: session.kind) }
+            session.recoveredDraft = nil
+        }
         // Un pedido sin mandar no sale de esta computadora. Que va en solo lectura, sí.
         session.start = .restricting(nil, with: session.start)
         let icon: ProjectIcon? = if case .image = source.project.icon { nil } else { source.project.icon }
@@ -97,6 +106,12 @@ public struct HandoffExporter: Sendable {
             branch: HandoffBranch(id: source.branch.id, name: source.branch.name, mode: source.branch.mode,
                                   worktreePath: source.branch.worktreePath, color: source.branch.color),
             session: session, directory: directory, code: code, files: files)
+    }
+
+    private func isNamedAfterDraft(_ session: Session) -> Bool {
+        guard session.autoNamed != false else { return false }
+        return [session.recoveredDraft, session.start?.prompt].compactMap(\.self).flatMap { $0.split(whereSeparator: \.isNewline) }
+            .contains { SessionTitle.from(prompt: String($0)) == session.name }
     }
 
     /// Las URLs de los remotos, `origin` primero.
