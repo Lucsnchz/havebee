@@ -274,7 +274,6 @@ extension AppStore {
                 for index in project.branches.indices { project.branches[index].sessions.removeAll { gone.contains($0.id) } }
                 project.branches.removeAll { $0.absent == true && $0.sessions.isEmpty }
             }
-            keepDrafts(of: project, gone: gone)
             if let updated = self.project(project.id) {
                 sync.state.known[Self.ref(project.id)] = ProjectSync.entities(in: localValues(updated, sync))
             }
@@ -593,9 +592,9 @@ extension AppStore {
         scheduleSave()
     }
 
-    /// Lo que escribiste acá y el agente no recibió, en sesiones que se fueron sin que las quitaras en esta
-    /// computadora: queda en una archivada nueva, sin la conversación, en su rama (o en «Terminales» si el proyecto
-    /// tampoco está). Es de fondo, así que lo cuenta un aviso.
+    /// Lo que escribiste acá y el agente no recibió, en sesiones que quitaste desde otra computadora: queda en una
+    /// archivada nueva, sin la conversación, en su rama (o en «Terminales» si el proyecto tampoco está). Es de fondo,
+    /// así que lo cuenta un aviso.
     private func keepDrafts(of project: Project, gone: Set<UUID>) {
         for branch in project.branches {
             for var session in branch.sessions where gone.contains(session.id) {

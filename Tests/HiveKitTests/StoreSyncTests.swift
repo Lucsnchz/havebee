@@ -821,14 +821,13 @@ struct StoreFollowTests {
         #expect(c.officeStore.project(w.project.id)?.allSessions.isEmpty == true)
     }
 
-    @Test("Al salir de la cuenta, el borrador que escribiste acá en una sesión que sigue en otra computadora no se pierde")
-    func draftSurvivesSignOut() async throws {
+    @Test("Al salir de la cuenta no queda ningún borrador de las sesiones de otras computadoras: pudo venir de ellas")
+    func signOutDropsDrafts() async throws {
         let c = try await TwoComputers()
         let w = try await c.working()
         c.houseStore.projects.updateSession(w.session.id) { $0.recoveredDraft = "Hola" }
         await c.houseStore.account.signOut()
-        let sessions = try #require(c.houseStore.project(w.project.id)?.allSessions)
-        #expect(sessions.map(\.recoveredDraft) == ["Hola"] && sessions[0].isArchived && sessions[0].id != w.session.id)
+        #expect(c.houseStore.project(w.project.id)?.allSessions.isEmpty == true)
     }
 
     @Test("Una computadora que se actualiza después de que llegó una segunda opinión la abre en solo lectura desde la primera vez")
