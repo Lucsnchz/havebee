@@ -95,11 +95,24 @@ extension AppStore {
             if let agents = outcome.backgroundAgents { rt.backgroundAgents = agents }
             if let commands = outcome.backgroundCommands { rt.backgroundCommands = commands }
             if let cwd = outcome.cwd, rt.workingDirectory != cwd { rt.workingDirectory = cwd }
-            if let status = outcome.status { setStatus(rt, status, notify: outcome.notification) }
-            // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
-            if outcome.permissionSettled, rt.unseen, rt.unseenByPermission { markSeen(rt) }
+            applyStatus(outcome, to: rt)
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
         }
+    }
+
+    /// Una señal que mandó el agente por su terminal (ver `AgentSignal`).
+    func handle(_ signal: AgentSignal, from terminal: HiveTerminalView, session id: UUID) {
+        // De una terminal que ya se reemplazó, o mientras se detiene o cambia de IA, no dice nada nuevo.
+        guard !isShuttingDown, let rt = runtimes[id], rt.terminal === terminal, rt.isRunning,
+              !rt.isSwitchingAgent, !rt.isStopping else { return }
+        applyStatus(AgentEventInterpreter.interpret(signal, agent: rt.kind, status: rt.status,
+                                                    interrupted: rt.manuallyInterrupted), to: rt)
+    }
+
+    private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime) {
+        if let status = outcome.status { setStatus(rt, status, notify: outcome.notification) }
+        // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
+        if outcome.permissionSettled, rt.unseen, rt.unseenByPermission { markSeen(rt) }
     }
 
     /// Guarda una copia del transcript completo del agente en el historial de Hive, para que sobreviva

@@ -104,6 +104,7 @@ extension AppStore {
         terminal.restoreHistory(plan.restoredHistory, agent: ctx.session.kind)
         let events = TerminalEvents(
             onTitle: { [weak rt] title in rt?.title = title },
+            onSignal: { [weak self] terminal, signal in self?.handle(signal, from: terminal, session: id) },
             onExit: { [weak self] terminal, code in self?.processExited(id, terminal: terminal, code: code) })
         terminal.processDelegate = events
         terminal.setProcessOutputHandler { [weak rt] in rt?.lastOutput = Date() }

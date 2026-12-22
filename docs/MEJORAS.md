@@ -390,7 +390,7 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | Puntos de control por prompt (`refs/hive`) | Toca el índice de git en cada prompt y puede perder datos si sale mal: necesita su propia ronda, con tests de git real. | M |
 | La misma tarea con Claude y Codex en paralelo, para comparar | Depende del prompt inicial. | L |
 | Plantilla común para las hojas | Las hojas eran de cuatro paquetes distintos. La unificación va sobre la base integrada. | M |
-| OSC 7501 y OSC 9/777 como fuente de estado del agente | Primero hay que registrar qué manda Claude en la práctica. | M |
+| OSC 9/777 como fuente de estado del agente (OSC 7501 ya se usa para Codex) | Primero hay que registrar qué manda Claude en la práctica. | M |
 | Detectar la URL del servidor en la salida de los comandos (Vite, artisan serve, Next) | «Abrir sitio» ya cubre Herd y polyscope. Esto necesita conectar la salida de los comandos con el store. | S |
 | Variables del `.zshrc` para los agentes y los MCP (`HERD_PHP_*`, `NVM_DIR`) | Hay que decidir con cuidado qué excluir y probarlo con el shell real. Por ahora solo se agregó `ANDROID_HOME`. | M |
 | Separar `AppStore` en objetos (GitMonitor, controlador de comandos, presentación) y achicar lo público de HiveKit | Por ahora solo se partió en extensiones. | L |

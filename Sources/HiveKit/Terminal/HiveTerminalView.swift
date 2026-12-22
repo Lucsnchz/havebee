@@ -6,6 +6,7 @@ import SwiftTerm
 @MainActor
 protocol HiveTerminalDelegate: AnyObject {
     func terminalTitleChanged(_ terminal: HiveTerminalView, title: String)
+    func terminalProgramSignaled(_ terminal: HiveTerminalView, signal: AgentSignal)
     func terminalProcessTerminated(_ terminal: HiveTerminalView, exitCode: Int32?)
 }
 
@@ -410,6 +411,13 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         processDelegate?.terminalTitleChanged(self, title: title)
     }
 
+    /// OSC 7501: el programa dice si trabaja, si espera algo tuyo o si se cortó. Cuenta el registro
+    /// principal (sin id); los demás son de sus subtareas.
+    public func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
+        guard let root = records.first(where: { $0.id.isEmpty }) else { return }
+        processDelegate?.terminalProgramSignaled(self, signal: AgentSignal(root))
+    }
+
     /// OSC 7: el shell avisa en qué carpeta está (para resolver los enlaces relativos). Cualquier
     /// texto que se imprima puede traer un OSC 7, así que solo vale una carpeta que existe.
     public func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
@@ -520,5 +528,24 @@ private final class TerminalDefaultsObserver {
 
     deinit {
         if let token { NotificationCenter.default.removeObserver(token) }
+    }
+}
+
+extension AgentSignal {
+    init(_ status: TerminalProgramStatus) {
+        let state: State = switch status.state {
+        case .idle: .idle
+        case .working: .working
+        case .done: .done
+        case .blocked: .blocked
+        case .error: .error
+        }
+        let need: Need? = switch status.kind {
+        case .permission: .permission
+        case .question: .question
+        case .auth: .auth
+        case nil: nil
+        }
+        self.init(app: status.app ?? "", state: state, need: need, message: status.message)
     }
 }

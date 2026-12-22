@@ -59,19 +59,24 @@ public final class SessionRuntime {
     }
 }
 
-/// Avisos de una terminal (cambio de título y fin del proceso) hacia quien la usa: una sesión o
+/// Avisos de una terminal (cambio de título, señales del programa y fin del proceso) hacia quien la usa: una sesión o
 /// un comando. La terminal la guarda como delegado débil: el dueño tiene que retenerla.
 @MainActor
 final class TerminalEvents: HiveTerminalDelegate {
     let onTitle: (String) -> Void
+    let onSignal: (HiveTerminalView, AgentSignal) -> Void
     let onExit: (HiveTerminalView, Int32?) -> Void
 
-    init(onTitle: @escaping (String) -> Void = { _ in }, onExit: @escaping (HiveTerminalView, Int32?) -> Void) {
+    init(onTitle: @escaping (String) -> Void = { _ in }, onSignal: @escaping (HiveTerminalView, AgentSignal) -> Void = { _, _ in },
+         onExit: @escaping (HiveTerminalView, Int32?) -> Void) {
         self.onTitle = onTitle
+        self.onSignal = onSignal
         self.onExit = onExit
     }
 
     func terminalTitleChanged(_ terminal: HiveTerminalView, title: String) { onTitle(title) }
+
+    func terminalProgramSignaled(_ terminal: HiveTerminalView, signal: AgentSignal) { onSignal(terminal, signal) }
 
     func terminalProcessTerminated(_ terminal: HiveTerminalView, exitCode: Int32?) { onExit(terminal, exitCode) }
 }

@@ -12,9 +12,11 @@ private let realProcessTimeout: TimeInterval = 20
 @MainActor
 final class TerminalProbe: HiveTerminalDelegate {
     var title: String?
+    var signals: [AgentSignal] = []
     var exitCode: Int32??
 
     func terminalTitleChanged(_ terminal: HiveTerminalView, title: String) { self.title = title }
+    func terminalProgramSignaled(_ terminal: HiveTerminalView, signal: AgentSignal) { signals.append(signal) }
     func terminalProcessTerminated(_ terminal: HiveTerminalView, exitCode: Int32?) { self.exitCode = .some(exitCode) }
 }
 
@@ -46,6 +48,20 @@ struct TerminalTests {
         #expect(view.fullText().contains("hola desde el proceso"))
         #expect(probe.title == "Mi título")
         #expect(outputs > 0)
+    }
+
+    @Test("La señal de estado del programa (OSC 7501) llega entera, y la de una subtarea no cuenta")
+    func programSignal() async {
+        let view = makeTerminal()
+        let probe = TerminalProbe()
+        view.processDelegate = probe
+        view.receiveSignal("state=blocked:app=codex:kind=permission")
+        #expect(await waitUntil { !probe.signals.isEmpty })
+        #expect(probe.signals == [AgentSignal(app: "codex", state: .blocked, need: .permission)])
+        view.receiveSignal("state=error:app=codex:id=hijo")
+        view.receive(Array("\u{1B}]0;después\u{7}".utf8)[...])
+        #expect(await waitUntil { probe.title == "después" })
+        #expect(probe.signals.last?.state == .blocked)
     }
 
     @Test("Lo que escribís le llega al proceso")
