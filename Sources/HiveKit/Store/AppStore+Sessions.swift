@@ -172,6 +172,10 @@ extension AppStore {
             guard let self, let rt, self.runtimes[id] === rt else { return }
             self.userInput(id, data)
         }
+        // Un agente en pantalla completa tiene su propia manera de copiar.
+        if !ctx.session.kind.isAgent {
+            terminal.onCapturedDrag = { [weak self, weak terminal] in terminal.map { self?.explainSelection(in: $0) } }
+        }
 
         var started = true
         if let binary = plan.binary {

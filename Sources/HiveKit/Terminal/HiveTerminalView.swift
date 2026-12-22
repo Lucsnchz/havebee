@@ -22,6 +22,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Todo lo que le llega al proceso, también las respuestas automáticas (para las pruebas).
     var onProcessInput: ((ArraySlice<UInt8>) -> Void)?
     private var onOutput: (() -> Void)?
+    /// Arrastraste para seleccionar, pero el programa usa el mouse y se quedó con el arrastre.
+    var onCapturedDrag: (() -> Void)?
+    /// Dónde apretaste, si el programa se quedó con el clic.
+    private var capturedPress: NSPoint?
     /// Solo Codex: cola acotada del proceso para recuperar su diagnóstico y borrador de arranque.
     /// `feed`/`restoreHistory` no entran acá: una cita del error en el historial no es un fallo nuevo.
     /// Al apagarlo (Codex ya arrancó) se suelta lo guardado.
@@ -294,6 +298,22 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Ir de un resultado de la búsqueda a otro.
     public override func performTextFinderAction(_ sender: Any?) {
         scrollingByHand { super.performTextFinderAction(sender) }
+    }
+
+    // MARK: - Seleccionar
+
+    public override func mouseDown(with event: NSEvent) {
+        // Con ⇧, el mouse vuelve a ser de la terminal.
+        capturedPress = currentMouseMode == .off || event.modifierFlags.contains(.shift) ? nil : event.locationInWindow
+        super.mouseDown(with: event)
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        super.mouseDragged(with: event)
+        // Más de una letra: un clic con la mano temblando no es arrastrar.
+        guard let start = capturedPress, hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 12 else { return }
+        capturedPress = nil
+        onCapturedDrag?()
     }
 
     // MARK: - Pegar

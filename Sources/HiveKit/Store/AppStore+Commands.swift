@@ -112,6 +112,7 @@ extension AppStore {
         let runId = run.id
         let events = TerminalEvents(onExit: { [weak self] terminal, code in self?.commandExited(runId, terminal: terminal, code: code) })
         terminal.processDelegate = events
+        terminal.onCapturedDrag = { [weak self, weak terminal] in terminal.map { self?.explainSelection(in: $0) } }
         let env = SessionEnvironment.base(inherited: environment.inheritedEnvironment, directory: run.directory, path: currentPATH)
             .merging(run.extraEnvironment) { _, extra in extra }
             .sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }

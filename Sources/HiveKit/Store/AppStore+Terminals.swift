@@ -1,7 +1,7 @@
 import Foundation
 import HiveCore
 
-/// Las sesiones de Terminal: qué están corriendo y qué terminó.
+/// Las sesiones de Terminal: qué están corriendo, qué terminó y cómo seleccionar.
 extension AppStore {
     /// Una vez por segundo, qué hay en primer plano.
     func tickTerminal(_ rt: SessionRuntime, now: Date) {
@@ -34,5 +34,15 @@ extension AppStore {
         case .code, .unknown: ("Terminó", "\(name) tardó \(time).")
         }
         postNotification(rt.sessionId, body: body, status: .idle, label: label)
+    }
+
+    /// Quisiste seleccionar y el programa se quedó con el mouse. Se dice una vez por programa mientras
+    /// Havebee está abierto; con un agente abierto en la terminal, no.
+    func explainSelection(in terminal: HiveTerminalView) {
+        let program = environment.foregroundCommand(terminal)?.label?.split(separator: " ").first.map(String.init)
+        guard !SessionKind.allCases.contains(where: { $0.binary != nil && $0.binary == program }),
+              // No le saca el lugar a «Deshacer»: queda para la próxima.
+              undoAction == nil, explainedSelection.insert(program ?? "").inserted else { return }
+        showNotice("\(program.map { "«\($0)»" } ?? "Este programa") usa el mouse. Para seleccionar texto, arrastrá con ⇧.")
     }
 }

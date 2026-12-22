@@ -271,3 +271,91 @@ struct TerminalFinishedTests {
         #expect(await waitUntil { !terminal.isProcessRunning })
     }
 }
+
+@MainActor
+@Suite("Terminal: cómo seleccionar cuando el programa usa el mouse", .serialized)
+struct CapturedDragTests {
+    /// Una sesión en una ventana, con un mouse que solo existe para ella.
+    @MainActor private final class Bench {
+        let t: Terminals
+        let window: NSWindow
+        let terminal: HiveTerminalView
+        var notice: String? { t.store.undoAction?.message }
+
+        init(_ kind: SessionKind = .shell) throws {
+            _ = NSApplication.shared
+            t = try Terminals([Session(name: "\(kind.defaultName) 1", kind: kind)])
+            terminal = try #require(try t.rt().terminal)
+            window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 600, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = terminal
+            terminal.receive(Array("uno dos tres cuatro\r\n".utf8)[...])
+        }
+
+        func useMouse(_ on: Bool = true) { terminal.receive(Array("\u{1B}[?1002\(on ? "h" : "l")\u{1B}[?1006\(on ? "h" : "l")".utf8)[...]) }
+
+        func drag(by distance: CGFloat = 80, flags: NSEvent.ModifierFlags = []) throws {
+            func event(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 292), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            }
+            terminal.mouseDown(with: try event(.leftMouseDown, 20))
+            for step in 1...4 { terminal.mouseDragged(with: try event(.leftMouseDragged, 20 + distance * CGFloat(step) / 4)) }
+            terminal.mouseUp(with: try event(.leftMouseUp, 20 + distance))
+        }
+
+        /// Pasaron los segundos que dura el aviso.
+        func dismiss() { t.store.undoAction = nil }
+    }
+
+    @Test("Lo dice una vez por programa, y con ⇧ se selecciona")
+    func oncePerProgram() throws {
+        let bench = try Bench()
+        defer { bench.window.close() }
+        try bench.t.run("htop")
+        // Sin mouse tomado, arrastrar selecciona y no hay nada que explicar.
+        try bench.drag()
+        #expect(bench.notice == nil && bench.terminal.getSelection()?.isEmpty == false)
+        bench.useMouse()
+        try bench.drag(by: 6)
+        #expect(bench.notice == nil, "un clic que se movió apenas")
+        try bench.drag(flags: .shift)
+        #expect(bench.notice == nil && bench.terminal.getSelection()?.isEmpty == false)
+        try bench.drag()
+        #expect(bench.notice == "«htop» usa el mouse. Para seleccionar texto, arrastrá con ⇧.")
+        bench.dismiss()
+        try bench.drag()
+        #expect(bench.notice == nil, "ya se dijo")
+        try bench.t.run("vim nota.txt", group: 101)
+        try bench.drag()
+        #expect(bench.notice == "«vim» usa el mouse. Para seleccionar texto, arrastrá con ⇧.")
+    }
+
+    @Test("Con un agente no, ni en su sesión ni abierto desde una Terminal")
+    func agents() throws {
+        let session = try Bench(.claude)
+        defer { session.window.close() }
+        session.useMouse()
+        try session.drag()
+        #expect(session.notice == nil)
+        let inTerminal = try Bench()
+        defer { inTerminal.window.close() }
+        try inTerminal.t.run("claude")
+        inTerminal.useMouse()
+        try inTerminal.drag()
+        #expect(inTerminal.notice == nil)
+    }
+
+    @Test("No le saca el lugar a «Deshacer»: lo dice la próxima vez")
+    func undoFirst() throws {
+        let bench = try Bench()
+        defer { bench.window.close() }
+        bench.useMouse()
+        bench.t.store.showNotice("Archivaste «Claude 1»")
+        try bench.drag()
+        #expect(bench.notice == "Archivaste «Claude 1»")
+        bench.dismiss()
+        try bench.drag()
+        #expect(bench.notice == "Este programa usa el mouse. Para seleccionar texto, arrastrá con ⇧.")
+    }
+}
