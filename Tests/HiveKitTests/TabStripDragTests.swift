@@ -87,6 +87,20 @@ final class TabBarBench: MouseBench {
         return NSPoint(x: anchor.convert(NSPoint(x: frame.minX + frame.width * along, y: 0), to: nil).x, y: 20)
     }
 
+    /// Los renglones del cartelito de una pestaña, como los pide macOS al mostrarlo.
+    func help(_ name: String) throws -> [String]? {
+        typealias Ask = @convention(c) (AnyObject, Selector, NSPoint, UnsafeMutablePointer<NSRect>) -> Unmanaged<NSString>?
+        let selector = NSSelectorFromString("dynamicToolTipStringAtPoint:trackingRect:")
+        let point = try host.convert(point(name), from: nil)
+        for area in host.trackingAreas {
+            guard let owner = area.owner as? NSObject, owner.responds(to: selector) else { continue }
+            var rect = NSRect.zero
+            let text = unsafeBitCast(owner.method(for: selector), to: Ask.self)(owner, selector, point, &rect)
+            if let text { return (text.takeUnretainedValue() as String).components(separatedBy: "\n") }
+        }
+        return nil
+    }
+
     /// Escape. `false`: la tira lo dejó seguir hasta la terminal. (En los tests no hay una ventana activa que lo
     /// reciba, y el orden de los monitores del sistema no es fijo: se le pregunta a la tira.)
     @discardableResult
@@ -492,6 +506,26 @@ struct TabStripDragTests {
         try b.mouse(.leftMouseUp, cross(3))
         try await b.settle()
         #expect(b.tabs.tabs == "A C X Y" && b.tabs.store.undoAction?.message == "Archivaste «B»")
+    }
+
+    @Test("La ayuda de una pestaña: dónde está, qué hace o qué pide y su atajo; con el mouse encima cambia solo si cambia el estado")
+    func help() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let rt = try #require(b.tabs.store.runtimes[b.tabs.id("B")])
+        // Solo donde macOS deja preguntar el texto sin mostrar el cartelito.
+        guard try b.help("A") != nil else { return }
+        #expect(try b.help("A") == ["A · main", "Dormida", "⌘1 · Doble clic para renombrar"])
+        rt.status = .working
+        rt.activityText = "Editando Order.php"
+        try await b.hover(b.point("B"))
+        #expect(try b.help("B") == ["B · main", "Trabajando: Editando Order.php", "⌘2 · Doble clic para renombrar"])
+        rt.activityText = "Corriendo php artisan test"
+        try await b.pause()
+        #expect(try b.help("B")?[1] == "Trabajando: Editando Order.php")
+        rt.statusNotice = "Pide permiso para Bash: php artisan migrate"
+        rt.status = .attention
+        try await b.pause()
+        #expect(try b.help("B")?[1] == "Necesita permiso: Pide permiso para Bash: php artisan migrate")
     }
 
     @Test("La ✕ archiva; arrastrar desde la ✕ mueve la pestaña")

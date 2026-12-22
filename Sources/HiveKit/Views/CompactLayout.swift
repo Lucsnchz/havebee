@@ -774,6 +774,9 @@ struct SessionTab: View {
     let count: Int
     let strip: TabStripModel
     @State private var hovering = false
+    /// Qué hacía el agente al llegar el mouse. Leerlo siempre redibujaría la pestaña a cada paso, y cambiarlo
+    /// con el mouse encima puede volver a empezar la espera de la ayuda.
+    @State private var doing: String?
 
     var body: some View {
         let selected = store.selection == .session(session.id)
@@ -815,8 +818,12 @@ struct SessionTab: View {
         }
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.beginRename(.session(session.id)) })
-        .onHover { hovering = $0 }
-        .help(helpText(drift: drift))
+        .onHover {
+            hovering = $0
+            doing = $0 ? rt?.doing : nil
+        }
+        .onChange(of: rt?.status) { if hovering { doing = rt?.doing } }
+        .help(helpText(rt: rt, drift: drift))
         .accessibilityLabel(accessibilityText(rt: rt, drift: drift))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Archivar") { store.requestArchive(session.id) }
@@ -858,19 +865,25 @@ struct SessionTab: View {
         }
     }
 
-    private func helpText(drift: AgentDrift?) -> String {
-        var place = project.isScratch ? session.name : "\(session.name) · \(branch.name)"
-        if let drift { place += " · " + DriftedBranch.description(drift, from: branch) }
-        // ⌘N, en las nueve primeras.
-        return HiveCommands.Shortcut.tab(index).map { "\(place) (\($0)) · doble clic para renombrar" } ?? "\(place) · doble clic para renombrar"
+    /// El nombre entero, qué pasa y cómo llegar con el teclado, un renglón cada cosa.
+    private func helpText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
+        let rename = "Doble clic para renombrar"
+        return [
+            project.isScratch ? session.name : "\(session.name) · \(branch.name)",
+            SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.notice, doing: doing,
+                             home: session.elsewhere.map(store.account.deviceName)),
+            drift.map { DriftedBranch.description($0, from: branch) },
+            // ⌘N, en las nueve primeras.
+            HiveCommands.Shortcut.tab(index).map { "\($0) · \(rename)" } ?? rename,
+        ].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// «Claude 1, rama main, Tu turno».
+    /// «Claude 1, rama main, Necesita permiso: Pide permiso para editar app.php».
     private func accessibilityText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
         var parts = [session.name]
         if !project.isScratch { parts.append("rama \(branch.name)") }
         if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
-        if let rt, rt.status != .dormant { parts.append(rt.status.label(for: session.kind)) }
+        if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.notice) ?? rt.status.label(for: session.kind)) }
         return parts.joined(separator: ", ")
     }
 }

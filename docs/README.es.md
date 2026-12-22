@@ -164,7 +164,7 @@ Con el mouse, los botones laterales hacen lo mismo que ⇧⌘[ y ⇧⌘]: el de 
 
 En la terminal: ⌥ más una letra compone ñ, tildes y @; ⌥←/⌥→ saltan de a palabras; Shift+Enter (o ⌥Enter) hace salto de línea en un agente; Esc frena el turno de un agente; ⌘clic abre la ruta o el enlace bajo el puntero.
 
-Al saltar a una sesión con el teclado, el árbol se despliega hasta ella y la terminal toma el foco. En la vista compacta, el atajo de cada pestaña aparece al dejar el puntero encima y el de cada proyecto, junto a su nombre; doble clic en una pestaña la renombra, y podés soltar carpetas en la barra de proyectos para agregarlas.
+Al saltar a una sesión con el teclado, el árbol se despliega hasta ella y la terminal toma el foco. En la vista compacta, al dejar el puntero encima de una pestaña se ve qué está haciendo o qué pide y su atajo, y en un proyecto, el atajo junto a su nombre; doble clic en una pestaña la renombra, y podés soltar carpetas en la barra de proyectos para agregarlas.
 
 ## Ajustes
 
