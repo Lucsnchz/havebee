@@ -262,7 +262,7 @@ private struct ProjectRow: View {
         .help(project.path.tildePath)
         .accessibilityElement(children: .combine)
         // Lo mismo que dice el riel, con «Proyecto» delante: en el árbol también hay ramas y sesiones.
-        .accessibilityLabel(ActivityBadge.projectAccessibilityLabel("Proyecto \(project.name)", pinned: project.pinned,
+        .accessibilityLabel(ActivityBadge.projectAccessibilityLabel(String(localized: "Proyecto \(project.name)"), pinned: project.pinned,
                                                                     activity: activity, isActive: isActive))
         .accessibilityValue(ActivityBadge.projectAccessibilityValue(activity))
         .accessibilityAddTraits(current ? .isSelected : [])
@@ -334,18 +334,18 @@ private struct BranchRow: View {
 
     private func helpText(active: Bool, missing: Bool) -> String {
         if missing {
-            return "La carpeta del worktree ya no existe: \(branch.worktreePath?.tildePath ?? ""). La rama se va sola de Havebee cuando termine lo que corre ahí."
+            return String(localized: "La carpeta del worktree ya no existe: \(branch.worktreePath?.tildePath ?? ""). La rama se va sola de Havebee cuando termine lo que corre ahí.")
         }
-        if branch.mode == .worktree { return "Worktree en \(branch.worktreePath?.tildePath ?? "")" }
-        if active { return "Activa en la carpeta principal" }
+        if branch.mode == .worktree { return String(localized: "Worktree en \(branch.worktreePath?.tildePath ?? "")") }
+        if active { return String(localized: "Activa en la carpeta principal") }
         let head = store.mainHeads[project.id] ?? ""
-        return "Inactiva: la carpeta principal está en «\(head)»"
+        return String(localized: "Inactiva: la carpeta principal está en «\(head)»")
     }
 
     private func accessibilityText(active: Bool, missing: Bool, status: GitStatus?) -> String {
-        var parts = ["Rama \(branch.name)"]
+        var parts = [String(localized: "Rama \(branch.name)")]
         if branch.mode == .worktree { parts.append("worktree") } else if !active { parts.append("inactiva") }
-        if missing { parts.append("la carpeta ya no existe") }
+        if missing { parts.append(String(localized: "la carpeta ya no existe")) }
         if let status, !status.isClean { parts.append(GitCounters.description(status)) }
         if let text = store.activity(of: branch.activeSessions).ring.accessibilityText { parts.append(text) }
         return parts.joined(separator: ", ")
@@ -402,15 +402,16 @@ struct SessionRow: View {
     }
 
     private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
-        var text = "\(session.name), \(session.kind.label)"
-        if let side { text += ", " + side.paneName.lowercased() }
-        if let command = rt?.runningCommand { text += ", corriendo \(command)" }
-        if let drift { text += ", el agente trabaja en \(drift.branchName)" }
-        if session.sentAway != nil { text += ", en tu otro dispositivo" }
-        if let home = session.elsewhere { text += ", en \(store.account.deviceName(for: home))" }
+        var parts = [session.name, session.kind.label]
+        if let side { parts.append(side.paneName.lowercased()) }
+        if let command = rt?.runningCommand { parts.append("corriendo \(command)") }
+        if let drift { parts.append(String(localized: "el agente trabaja en \(drift.branchName)")) }
+        if session.sentAway != nil { parts.append(String(localized: "en tu otro dispositivo")) }
+        if let home = session.elsewhere { parts.append(String(localized: "en \(store.account.deviceName(for: home))")) }
         if let rt, rt.status != .dormant {
-            text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0)
+            parts.append(StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0))
         }
+        var text = parts.joined(separator: ", ")
         if let notice = rt?.status.explained(by: rt?.headline, kind: session.kind) { text += ". " + notice }
         return text
     }
@@ -483,7 +484,7 @@ struct BranchMenu: View {
             Button("Hacer checkout en la carpeta principal") { store.requestCheckout(branchId: branch.id) }
         }
         Divider()
-        TintColorMenu(defaultTitle: "Color del proyecto") { store.setColor($0, branch: branch.id) }
+        TintColorMenu(defaultTitle: String(localized: "Color del proyecto")) { store.setColor($0, branch: branch.id) }
         MoveItems(item: .branch(branch.id))
         Divider()
         OpenInItems(path: project.directory(for: branch))
@@ -493,7 +494,7 @@ struct BranchMenu: View {
 
     /// Con un worktree abre la hoja, que además puede borrar la carpeta y la rama; sin él, solo la saca de Havebee.
     static func removalTitle(_ branch: Branch) -> String {
-        branch.mode == .worktree ? WorktreeRemovalSheet.title + "…" : "Quitar rama…"
+        branch.mode == .worktree ? WorktreeRemovalSheet.title + "…" : String(localized: "Quitar rama…")
     }
 }
 
@@ -645,7 +646,7 @@ struct NewSessionItems: View {
 
 /// Submenú «Color» con la paleta de proyectos (y, si se pasa, una opción para volver al color por defecto).
 struct TintColorMenu: View {
-    var title = "Color"
+    var title = String(localized: "Color")
     /// Título de la opción que vuelve al color por defecto (nil para no ofrecerla).
     var defaultTitle: String?
     let onSelect: (TintColor?) -> Void

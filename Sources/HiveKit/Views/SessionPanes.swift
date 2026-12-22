@@ -80,7 +80,7 @@ private struct SessionPane: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(side.map { "\($0.paneName): \(ctx.session.name)" + (hasKeyboard ? ", con el teclado" : "") } ?? ctx.session.name)
+            .accessibilityLabel(side.map { hasKeyboard ? String(localized: "\($0.paneName): \(ctx.session.name), con el teclado") : "\($0.paneName): \(ctx.session.name)" } ?? ctx.session.name)
             .task(id: sessionId) { store.activate(sessionId) }
             // Mientras la elegida no tiene terminal, lo que escribas no puede seguir yendo a la de al lado.
             .onChange(of: side != nil && hasKeyboard && rt.terminal == nil, initial: true) { _, waiting in
@@ -171,7 +171,7 @@ extension TerminalPreferences.Theme {
 // MARK: - Encabezado y franja
 
 extension SessionPair.Side {
-    var paneName: String { self == .left ? "Panel izquierdo" : "Panel derecho" }
+    var paneName: String { self == .left ? String(localized: "Panel izquierdo") : String(localized: "Panel derecho") }
     var symbol: String { self == .left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled" }
     var shortcut: HiveCommands.Shortcut { self == .left ? .leftPane : .rightPane }
 }
@@ -250,9 +250,9 @@ private struct HiddenPaneBar: View {
 
     private var reason: String {
         switch sidePanel {
-        case "history": "No entra con «Historial» abierto"
-        case "changes": "No entra con «Cambios» abierto"
-        default: "No entra: agrandá la ventana"
+        case "history": String(localized: "No entra con «Historial» abierto")
+        case "changes": String(localized: "No entra con «Cambios» abierto")
+        default: String(localized: "No entra: agrandá la ventana")
         }
     }
 }

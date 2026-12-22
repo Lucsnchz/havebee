@@ -30,7 +30,7 @@ struct StatusIndicator: View {
     }
 
     /// «Tu turno, sin ver», «Necesita permiso»…
-    var accessibilityText: String { style.text + (unseen ? ", sin ver" : "") }
+    var accessibilityText: String { unseen ? String(localized: "\(style.text), sin ver") : style.text }
 
     static func accessibilityText(status: SessionStatus, unseen: Bool, kind: SessionKind, background: Bool = false) -> String {
         StatusIndicator(status: status, unseen: unseen, kind: kind, background: background).accessibilityText

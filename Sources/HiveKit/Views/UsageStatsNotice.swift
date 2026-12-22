@@ -6,8 +6,8 @@ struct UsageStatsNotice: View {
     var stats: UsageStats = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let title = "Havebee cuenta cuánta gente la usa, sin saber quién sos"
-    static let detail = "Una vez por día manda un número al azar, la versión de Havebee, la de macOS y si tu Mac es Apple Silicon o Intel. Nada de tus proyectos, charlas ni archivos."
+    static let title = String(localized: "Havebee cuenta cuánta gente la usa, sin saber quién sos")
+    static let detail = String(localized: "Una vez por día manda un número al azar, la versión de Havebee, la de macOS y si tu Mac es Apple Silicon o Intel. Nada de tus proyectos, charlas ni archivos.")
 
     var body: some View {
         ZStack {

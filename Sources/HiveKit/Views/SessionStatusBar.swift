@@ -99,7 +99,7 @@ struct SessionStatusBar: View {
 
     static func changesLabel(_ count: Int) -> String {
         switch count {
-        case 0: "Sin cambios"
+        case 0: String(localized: "Sin cambios")
         case 1: "1 cambio"
         default: "\(count) cambios"
         }
@@ -166,6 +166,6 @@ struct DriftedBranch: View {
 
     /// La explicación al pasar el mouse: dónde está y adónde vuelve si se reinicia.
     static func description(_ drift: AgentDrift, from branch: Branch) -> String {
-        "El agente trabaja en «\(drift.branchName)» (\(drift.directory.tildePath)). Si reiniciás la sesión, vuelve a «\(branch.name)»."
+        String(localized: "El agente trabaja en «\(drift.branchName)» (\(drift.directory.tildePath)). Si reiniciás la sesión, vuelve a «\(branch.name)».")
     }
 }

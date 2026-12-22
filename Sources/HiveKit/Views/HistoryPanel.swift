@@ -99,7 +99,7 @@ struct HistoryPanel: View {
 
     @ViewBuilder private func headerContent(_ shown: [HistoryEntry]) -> some View {
         // El aviso («Copiado») va en el lugar del título: al lado de «Tus pedidos» no entraban los dos.
-        Text(note ?? "Historial")
+        Text(note ?? String(localized: "Historial"))
             .font(HiveFont.heading)
             .fixedSize()
             .contentTransition(.opacity)
@@ -110,16 +110,16 @@ struct HistoryPanel: View {
         if showsGlobalSearch {
             // Una sola búsqueda en todas las sesiones: la de ⌘K con «?», con lo que ya escribiste acá.
             // Otro ícono que la lupa del campo, que busca solo en esta sesión.
-            HistoryIconButton(symbol: "bubble.left.and.text.bubble.right", label: "Buscar en todas las sesiones (⌘K con «?»)") {
+            HistoryIconButton(symbol: "bubble.left.and.text.bubble.right", label: String(localized: "Buscar en todas las sesiones (⌘K con «?»)")) {
                 store.openSwitcher(query: SwitcherIndex.historySearch(query))
             }
         }
-        HistoryIconButton(symbol: "doc.on.doc", label: "Copiar todo el historial") {
+        HistoryIconButton(symbol: "doc.on.doc", label: String(localized: "Copiar todo el historial")) {
             ExternalApps.copyToPasteboard(HistoryExport.plainText(shown, agent: session.kind.label))
-            flash("Copiado")
+            flash(String(localized: "Copiado"))
         }
         .disabled(shown.isEmpty)
-        HistoryIconButton(symbol: "arrow.up.forward.square", label: "Abrir el archivo (es el mismo que puede leer la IA)") {
+        HistoryIconButton(symbol: "arrow.up.forward.square", label: String(localized: "Abrir el archivo (es el mismo que puede leer la IA)")) {
             NSWorkspace.shared.open(store.history.markdownURL(session.id))
         }
         .disabled(shown.isEmpty)
@@ -151,11 +151,11 @@ struct HistoryPanel: View {
                         .font(HiveFont.meta.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .fixedSize()
-                    HistoryIconButton(symbol: "chevron.up", label: "Coincidencia anterior") { step(-1) }
+                    HistoryIconButton(symbol: "chevron.up", label: String(localized: "Coincidencia anterior")) { step(-1) }
                         .disabled(found.isEmpty)
-                    HistoryIconButton(symbol: "chevron.down", label: "Coincidencia siguiente") { step(+1) }
+                    HistoryIconButton(symbol: "chevron.down", label: String(localized: "Coincidencia siguiente")) { step(+1) }
                         .disabled(found.isEmpty)
-                    HistoryIconButton(symbol: "xmark.circle.fill", label: "Borrar la búsqueda") { query = "" }
+                    HistoryIconButton(symbol: "xmark.circle.fill", label: String(localized: "Borrar la búsqueda")) { query = "" }
                 }
             }
             .padding(.horizontal, 8)
@@ -223,7 +223,7 @@ struct HistoryPanel: View {
                         guard let text = terminal?.fullText() else { return }
                         ExternalApps.copyToPasteboard(text)
                         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
-                        flash(lines == 1 ? "Copiado (1 línea)" : "Copiado (\(lines) líneas)")
+                        flash(lines == 1 ? String(localized: "Copiado (1 línea)") : String(localized: "Copiado (\(lines) líneas)"))
                     } label: {
                         Label("Copiar el scroll de la terminal", systemImage: "doc.on.doc")
                     }
@@ -239,13 +239,13 @@ struct HistoryPanel: View {
     static func emptyText(_ kind: SessionKind) -> String {
         switch kind {
         case .claude, .codex:
-            "Todavía no hay mensajes. Lo que hables con \(kind.label) se guarda acá, también lo anterior a cada /clear."
+            String(localized: "Todavía no hay mensajes. Lo que hables con \(kind.label) se guarda acá, también lo anterior a cada /clear.")
         case .gemini:
-            "Gemini no avisa sus mensajes a Havebee, así que no hay historial acá. Todo queda en el scroll de la terminal."
+            String(localized: "Gemini no avisa sus mensajes a Havebee, así que no hay historial acá. Todo queda en el scroll de la terminal.")
         case .grok:
-            "Todavía no hay mensajes. De Grok se guardan tus pedidos y sus respuestas finales; el resto queda en el scroll de la terminal."
+            String(localized: "Todavía no hay mensajes. De Grok se guardan tus pedidos y sus respuestas finales; el resto queda en el scroll de la terminal.")
         case .shell:
-            "Las terminales no tienen historial de chat. Todo queda en el scroll de la terminal."
+            String(localized: "Las terminales no tienen historial de chat. Todo queda en el scroll de la terminal.")
         }
     }
 
@@ -523,7 +523,7 @@ private struct HistoryRow: View {
             }
         }
         .padding(.vertical, 4)
-        .help(label.code.map { "\(meaning) Código del error: \($0)." } ?? meaning)
+        .help(label.code.map { "\(meaning) \(String(localized: "Código del error: \($0)."))" } ?? meaning)
         .accessibilityElement(children: .combine)
     }
 
@@ -621,7 +621,7 @@ private struct HistoryRow: View {
 /// (bloques de código); si no, solo cuando se pasa el mouse por el mensaje.
 private struct HistoryCopyButton: View {
     let text: String
-    var label = "Copiar"
+    var label = String(localized: "Copiar")
     var revealed: Bool?
     @State private var hovering = false
     @State private var copied = false
@@ -643,7 +643,7 @@ private struct HistoryCopyButton: View {
         .buttonStyle(.borderless)
         .opacity(hovering || copied ? 1 : (revealed.map { $0 ? 0.6 : 0 } ?? 0.35))
         .onHover { hovering = $0 }
-        .help(copied ? "Copiado" : label)
+        .help(copied ? String(localized: "Copiado") : label)
         .accessibilityLabel(label)
     }
 }
@@ -656,11 +656,11 @@ struct HistoryCodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text(language ?? "código")
+                Text(language ?? String(localized: "código"))
                     .font(HiveFont.meta.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                HistoryCopyButton(text: code, label: "Copiar el código")
+                HistoryCopyButton(text: code, label: String(localized: "Copiar el código"))
             }
             .padding(.horizontal, 10)
             .padding(.top, 5)

@@ -13,7 +13,7 @@ struct LaravelKitSection: View {
     @State private var unticked: Set<LaravelAgentKit.Step> = []
     @State private var reloadToken = 0
 
-    static let runName = "Preparar para agentes"
+    static let runName = String(localized: "Preparar para agentes")
 
     /// Dos stats (`artisan` y composer.json): se puede llamar al dibujar el resumen.
     static func isLaravel(_ path: String) -> Bool {
@@ -50,7 +50,7 @@ struct LaravelKitSection: View {
                         Button {
                             prepare(kit)
                         } label: {
-                            Label(preparing ? "Preparando…" : Self.runName, systemImage: "wand.and.stars")
+                            Label(preparing ? String(localized: "Preparando…") : Self.runName, systemImage: "wand.and.stars")
                         }
                         .controlSize(.large)
                         .disabled(selected.isEmpty || preparing)
@@ -124,15 +124,15 @@ struct LaravelKitSection: View {
             store.saveMCP(change.server, replacing: change.replacing, projectId: project.id)
         }
         if steps.contains(.fastTests), let command = kit.fastTestsCommand, !project.commands.contains(where: { $0.command == command }) {
-            store.saveCommand(projectId: project.id, commandId: nil, name: "Tests afectados", command: command)
+            store.saveCommand(projectId: project.id, commandId: nil, name: String(localized: "Tests afectados"), command: command)
         }
         if let script = kit.script(steps) {
             let branch = store.defaultBranch(for: project) ?? project.branches.first { $0.mode == .main }
             if let branch {
                 store.runScript(name: Self.runName, command: script, projectId: project.id, branchId: branch.id)
             } else {
-                store.alert = AppAlert(title: "No pude preparar «\(project.name)»",
-                                       message: "Agregá a Havebee la rama de la carpeta principal y probá de nuevo.")
+                store.alert = AppAlert(title: String(localized: "No pude preparar «\(project.name)»"),
+                                       message: String(localized: "Agregá a Havebee la rama de la carpeta principal y probá de nuevo."))
             }
         }
         unticked = []

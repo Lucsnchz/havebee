@@ -6,7 +6,7 @@ struct WorktreeRemovalSheet: View {
     @Environment(\.dismiss) private var dismiss
     let removal: PendingRemoval
     /// Cómo se llama esto en todos lados: el título, el botón de la tarjeta y el menú.
-    static let title = "Terminar rama"
+    static let title = String(localized: "Terminar rama")
     @State private var review: WorktreeRemovalReview?
     @State private var deleteBranch = false
     @State private var confirmation = ""
@@ -15,11 +15,13 @@ struct WorktreeRemovalSheet: View {
 
     private var branchId: UUID? { if case .branch(let id) = removal.item { id } else { nil } }
 
-    /// «, y la base tienda_checkout…»: la copia que la preparación hizo para esta rama también se borra.
-    private var databaseNote: String {
+    /// La copia de la base que la preparación hizo para esta rama también se borra.
+    private var deletes: String {
         guard let id = branchId, let stored = store.branchContext(id)?.branch.ownDatabase,
-              let name = WorktreeDatabase.mysqlName(stored: stored) else { return "" }
-        return ", y la base «\(name)» que Havebee copió para esta rama"
+              let name = WorktreeDatabase.mysqlName(stored: stored) else {
+            return String(localized: "Borrar el worktree elimina su carpeta completa, incluidos .env y archivos ignorados. No se puede deshacer desde Havebee.")
+        }
+        return String(localized: "Borrar el worktree elimina su carpeta completa, incluidos .env y archivos ignorados, y la base «\(name)» que Havebee copió para esta rama. No se puede deshacer desde Havebee.")
     }
 
     var body: some View {
@@ -67,7 +69,7 @@ struct WorktreeRemovalSheet: View {
                     }
                 }
             }
-            Text("Borrar el worktree elimina su carpeta completa, incluidos .env y archivos ignorados\(databaseNote). No se puede deshacer desde Havebee.")
+            Text(deletes)
                 .font(HiveFont.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             HStack {

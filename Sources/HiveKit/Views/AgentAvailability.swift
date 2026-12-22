@@ -44,9 +44,9 @@ final class AgentAvailability {
     /// El aviso para un agente que no está instalado: cómo instalarlo, con un botón para copiar el
     /// comando (lo muestran ⌘T, el menú «Sesión» y ⌘K en lugar de abrir una sesión que no arranca).
     static func installAlert(for kind: SessionKind) -> AppAlert {
-        AppAlert(title: "\(kind.label) no está instalado",
-                 message: "Instalalo desde la terminal y volvé a intentar:\n\n\(kind.installHint)",
-                 actionTitle: "Copiar comando", cancelTitle: "Cerrar",
+        AppAlert(title: String(localized: "\(kind.label) no está instalado"),
+                 message: String(localized: "Instalalo desde la terminal y volvé a intentar:\n\n\(kind.installHint)"),
+                 actionTitle: String(localized: "Copiar comando"), cancelTitle: String(localized: "Cerrar"),
                  action: { ExternalApps.copyToPasteboard(kind.installHint) })
     }
 

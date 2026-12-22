@@ -86,10 +86,10 @@ struct UpdateReadyPopover: View {
                     case .unsent: row("pencil", Theme.danger, line.text)
                     }
                 }
-                row("checkmark.circle", Theme.info, summary.isEmpty ? "No hay nada trabajando: todas las conversaciones quedan guardadas."
-                    : "Las demás conversaciones quedan guardadas.")
+                row("checkmark.circle", Theme.info, summary.isEmpty ? String(localized: "No hay nada trabajando: todas las conversaciones quedan guardadas.")
+                    : String(localized: "Las demás conversaciones quedan guardadas."))
                 if summary.unsent.isEmpty {
-                    row("pencil", Theme.secondaryText, "Lo que tengas escrito sin mandar se pierde.")
+                    row("pencil", Theme.secondaryText, String(localized: "Lo que tengas escrito sin mandar se pierde."))
                 }
             }
             Divider()
@@ -99,19 +99,19 @@ struct UpdateReadyPopover: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 8) {
-                Button { close(); updates.restartNow() } label: { wide("Reiniciar ahora") }
+                Button { close(); updates.restartNow() } label: { wide(String(localized: "Reiniciar ahora")) }
                     .buttonStyle(.hiveProminent)
                     .help("Cierra Havebee, instala la versión nueva y la vuelve a abrir")
                 if updates.waitsForCalm {
-                    Button { close(); updates.stopWaiting() } label: { wide("Dejar de esperar") }
+                    Button { close(); updates.stopWaiting() } label: { wide(String(localized: "Dejar de esperar")) }
                         .help("Se instala cuando cierres Havebee")
                 } else {
                     Button {
                         close()
                         updates.restartWhenCalm { [store] in store.isBusyForRestart }
-                    } label: { wide("Cuando nadie esté trabajando") }
+                    } label: { wide(String(localized: "Cuando nadie esté trabajando")) }
                         .help("Espera a que no haya agentes trabajando o pidiendo permiso, comandos corriendo ni un pedido a medio escribir. Lo podés cancelar.")
-                    Button(action: close) { wide("Al cerrar") }
+                    Button(action: close) { wide(String(localized: "Al cerrar")) }
                         .help("No reinicia: se instala cuando cierres Havebee")
                 }
             }

@@ -228,7 +228,7 @@ struct CustomizeProjectSheet: View {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         if let project = store.project(projectId) { panel.directoryURL = URL(fileURLWithPath: project.path) }
-        panel.message = "Elegí una imagen para el ícono del proyecto"
+        panel.message = String(localized: "Elegí una imagen para el ícono del proyecto")
         guard panel.runModal() == .OK, let url = panel.url, let path = store.importIcon(from: url) else { return }
         form.imagePath = path
         form.kind = .logo

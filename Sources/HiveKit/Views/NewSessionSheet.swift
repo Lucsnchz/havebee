@@ -39,7 +39,7 @@ struct NewSessionSheet: View {
                         HStack(spacing: 8) {
                             ForEach(SessionKind.allCases.filter(\.takesPrompt)) { option in
                                 SessionChoiceChip(kind: option, selected: kind == option, installed: availability.isInstalled(option),
-                                                  purpose: "Usar \(option.label)") { kind = option }
+                                                  purpose: String(localized: "Usar \(option.label)")) { kind = option }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,13 +92,13 @@ struct NewSessionSheet: View {
     private var isSecondOpinion: Bool { target.start.secondOpinionOf != nil }
 
     private var reviewedName: String {
-        target.start.secondOpinionOf.flatMap { store.sessionContext($0)?.session.name } ?? "La otra sesión"
+        target.start.secondOpinionOf.flatMap { store.sessionContext($0)?.session.name } ?? String(localized: "La otra sesión")
     }
 
     private var title: String {
-        if isSecondOpinion { return "Segunda opinión de \(kind.defaultName) sobre «\(reviewedName)»" }
-        guard let ctx = store.branchContext(target.branchId) else { return "Nueva sesión" }
-        return ctx.project.isScratch ? "Nueva sesión en tu carpeta personal" : "Nueva sesión en \(ctx.project.name) › \(ctx.branch.name)"
+        if isSecondOpinion { return String(localized: "Segunda opinión de \(kind.defaultName) sobre «\(reviewedName)»") }
+        guard let ctx = store.branchContext(target.branchId) else { return String(localized: "Nueva sesión") }
+        return ctx.project.isScratch ? String(localized: "Nueva sesión en tu carpeta personal") : String(localized: "Nueva sesión en \(ctx.project.name) › \(ctx.branch.name)")
     }
 
     private var canSubmit: Bool {
@@ -123,7 +123,7 @@ struct SessionPromptField: View {
         VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topLeading) {
                 MCPPlainTextEditor(text: Binding(get: { prompt ?? "" }, set: { prompt = $0.isEmpty ? nil : $0 }),
-                                   font: .systemFont(ofSize: HiveFont.Size.body), label: "Pedido", takesFocus: takesFocus)
+                                   font: .systemFont(ofSize: HiveFont.Size.body), label: String(localized: "Pedido"), takesFocus: takesFocus)
                 if prompt == nil {
                     Text("Qué querés que haga. Si lo dejás vacío, te espera.")
                         .font(HiveFont.body)
@@ -160,15 +160,15 @@ struct SessionOptionRows: View {
     var body: some View {
         // De un agente a otro cambian las listas: los selectores arrancan de cero.
         Group {
-            SessionOptionPicker(title: "Modelo", example: "Nombre del modelo", value: $start.model,
+            SessionOptionPicker(title: String(localized: "Modelo"), example: String(localized: "Nombre del modelo"), value: $start.model,
                                 options: models.map { ($0.id, $0.name) })
-            SessionOptionPicker(title: "Esfuerzo", example: "Nombre del esfuerzo", value: $start.effort,
+            SessionOptionPicker(title: String(localized: "Esfuerzo"), example: String(localized: "Nombre del esfuerzo"), value: $start.effort,
                                 options: AgentCatalog.efforts(of: start.model, in: models).map { ($0, AgentCatalog.effortLabel($0)) })
         }
         .id(kind)
         VStack(alignment: .leading, spacing: 4) {
             if locksPermissions {
-                LabeledContent("Permisos", value: "Solo lectura")
+                LabeledContent("Permisos", value: String(localized: "Solo lectura"))
             } else {
                 Picker("Permisos", selection: $start.permissions) {
                     Text(Self.usual).tag(AgentPermissions?.none)
@@ -195,7 +195,7 @@ struct SessionOptionRows: View {
         }
     }
 
-    static let usual = "Como siempre"
+    static let usual = String(localized: "Como siempre")
 
     /// Lo elegido, para cuando las opciones están plegadas.
     static func summary(_ start: SessionStart, kind: SessionKind) -> String {

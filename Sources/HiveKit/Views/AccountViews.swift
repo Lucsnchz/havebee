@@ -79,7 +79,7 @@ private struct AccountSignInSection: View {
                     .disabled(email.isEmpty)
             }
         } footer: {
-            SettingsFooter("Si ya tenés cuenta, entrá con el mismo mail. No hay contraseña: te mando un código.")
+            SettingsFooter(String(localized: "Si ya tenés cuenta, entrá con el mismo mail. No hay contraseña: te mando un código."))
         }
     }
 
@@ -99,7 +99,7 @@ private struct AccountCodeSection: View {
             (Text("Te mandé un código de 6 cifras a ") + Text(verbatim: email).bold() + Text(". Vence en 10 minutos."))
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                CodeField(label: "Código", text: $code, prompt: "123456", onSubmit: verify)
+                CodeField(label: String(localized: "Código"), text: $code, prompt: "123456", onSubmit: verify)
                     .textContentType(.oneTimeCode)
                 Button("Entrar", action: verify)
                     .buttonStyle(.hiveProminent)
@@ -119,7 +119,7 @@ private struct AccountCodeSection: View {
         } header: {
             Text("Revisá tu mail")
         } footer: {
-            SettingsFooter("Si no llega, fijate en la carpeta de spam.")
+            SettingsFooter(String(localized: "Si no llega, fijate en la carpeta de spam."))
         }
     }
 
@@ -165,11 +165,11 @@ private struct AccountApprovalSections: View {
         } header: {
             Text("Aprobá esta computadora")
         } footer: {
-            SettingsFooter("Con el código se comprueba que la computadora nueva es la que tenés adelante. Vence en 10 minutos.")
+            SettingsFooter(String(localized: "Con el código se comprueba que la computadora nueva es la que tenés adelante. Vence en 10 minutos."))
         }
         Section {
             if showKit {
-                CodeField(label: "Kit", text: $kitCode, prompt: "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", onSubmit: recover)
+                CodeField(label: String(localized: "Kit"), text: $kitCode, prompt: "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", onSubmit: recover)
                 HStack {
                     Button("Cancelar") {
                         showKit = false
@@ -184,14 +184,14 @@ private struct AccountApprovalSections: View {
                 Button("Usar el kit de recuperación") { showKit = true }
             }
         } footer: {
-            SettingsFooter("Si no tenés ninguna otra a mano: el kit es el código largo que guardaste al crear la cuenta.")
+            SettingsFooter(String(localized: "Si no tenés ninguna otra a mano: el kit es el código largo que guardaste al crear la cuenta."))
         }
         Section {
             Button("Salir de la cuenta") { Task { await account.signOut() } }
             Button("Borrar la cuenta…", role: .destructive) { deleting = true }
                 .foregroundStyle(Theme.danger)
         } footer: {
-            SettingsFooter("Si perdiste todas tus computadoras y el kit, podés borrar la cuenta y empezar de nuevo: tus datos no se pueden recuperar.")
+            SettingsFooter(String(localized: "Si perdiste todas tus computadoras y el kit, podés borrar la cuenta y empezar de nuevo: tus datos no se pueden recuperar."))
         }
         .sheet(isPresented: $deleting) { DeleteAccountSheet(account: account, approved: false) }
     }
@@ -216,17 +216,17 @@ private struct AccountReadySections: View {
         if let due = account.info?.deletionDueAt {
             Section {
                 Callout(icon: "exclamationmark.triangle.fill", color: Theme.danger,
-                        title: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))",
-                        text: "Se pidió con el código que llegó a tu mail. Si no fuiste vos, cancelalo y sacá la computadora que no conozcas.",
-                        action: ("Cancelar el borrado", { Task { await account.cancelDeletion() } }))
+                        title: String(localized: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))"),
+                        text: String(localized: "Se pidió con el código que llegó a tu mail. Si no fuiste vos, cancelalo y sacá la computadora que no conozcas."),
+                        action: (String(localized: "Cancelar el borrado"), { Task { await account.cancelDeletion() } }))
             }
         }
         if !account.kitSaved || account.kitRevoked {
             Section {
                 Callout(icon: "key.fill", color: Theme.accent,
-                        title: account.kitRevoked ? "Tu kit de recuperación ya no sirve: hace falta uno nuevo" : "Todavía no guardaste tu kit de recuperación",
-                        text: "Sin el kit, si perdés tus computadoras perdés tus datos.",
-                        action: ("Crear el kit", { Task { await account.newKit(); await account.refresh() } }))
+                        title: account.kitRevoked ? String(localized: "Tu kit de recuperación ya no sirve: hace falta uno nuevo") : String(localized: "Todavía no guardaste tu kit de recuperación"),
+                        text: String(localized: "Sin el kit, si perdés tus computadoras perdés tus datos."),
+                        action: (String(localized: "Crear el kit"), { Task { await account.newKit(); await account.refresh() } }))
             }
         }
         ForEach(account.invites) { invite in
@@ -259,21 +259,21 @@ private struct AccountReadySections: View {
         } header: {
             Text("Dispositivos")
         } footer: {
-            SettingsFooter("Para sumar otra, entrá con tu mail en ella: te va a mostrar un código para escribir acá.")
+            SettingsFooter(String(localized: "Para sumar otra, entrá con tu mail en ella: te va a mostrar un código para escribir acá."))
         }
         Section {
             Button("Crear un kit nuevo…") { replacingKit = true }
         } header: {
             Text("Kit de recuperación")
         } footer: {
-            SettingsFooter("Si perdiste el kit o alguien más lo vio. El anterior deja de servir.")
+            SettingsFooter(String(localized: "Si perdiste el kit o alguien más lo vio. El anterior deja de servir."))
         }
         Section {
             Button("Salir de la cuenta en esta computadora") { Task { await account.signOut() } }
             Button("Borrar la cuenta…", role: .destructive) { deleting = true }
                 .foregroundStyle(Theme.danger)
         } footer: {
-            SettingsFooter("Salir no borra nada de tu cuenta. De esta computadora se quitan las sesiones de tus otras computadoras; si volvés a entrar con tu mail y la aprobás, reaparecen.")
+            SettingsFooter(String(localized: "Salir no borra nada de tu cuenta. De esta computadora se quitan las sesiones de tus otras computadoras; si volvés a entrar con tu mail y la aprobás, reaparecen."))
         }
         .sheet(isPresented: $deleting) { DeleteAccountSheet(account: account, approved: true) }
         .alert("Nombre de esta computadora", isPresented: $renaming) {
@@ -328,11 +328,11 @@ private struct AccountSyncSections: View {
         } header: {
             Text("Qué se guarda desde esta computadora")
         } footer: {
-            SettingsFooter("""
+            SettingsFooter(String(localized: """
                 Todo va cifrado: solo lo pueden leer tus computadoras. Si desmarcás el historial o las conversaciones, \
                 se borra de tu cuenta lo que esta computadora había guardado; acá queda todo. Sin conversaciones, \
                 para seguir una sesión en otra computadora esta tiene que estar prendida.
-                """)
+                """))
         }
     }
 
@@ -361,7 +361,7 @@ private struct AccountSyncSections: View {
 
     static func ago(_ date: Date, now: Date) -> String {
         let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "recién" }
+        if seconds < 60 { return String(localized: "recién") }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = AppLanguage.locale
         return formatter.localizedString(for: date, relativeTo: now)
@@ -394,10 +394,10 @@ private struct DeviceRow: View {
     }
 
     private var detail: String {
-        if device.current { return "Esta computadora" }
-        if !device.approved { return "Esperando aprobación" }
-        guard let seen = device.lastSeen else { return "Todavía no se conectó" }
-        return "Se conectó \(RelativeTime.string(seen, relativeTo: now))"
+        if device.current { return String(localized: "Esta computadora") }
+        if !device.approved { return String(localized: "Esperando aprobación") }
+        guard let seen = device.lastSeen else { return String(localized: "Todavía no se conectó") }
+        return String(localized: "Se conectó \(RelativeTime.string(seen, relativeTo: now))")
     }
 }
 
@@ -412,7 +412,7 @@ private struct PairingInviteSection: View {
         Section {
             Text("Aprobá solo si estás frente a esa computadora. Escribí el código que muestra en su pantalla; si alguien te lo pasa por mensaje o por teléfono, no lo escribas. Si no la conocés, rechazala.")
                 .fixedSize(horizontal: false, vertical: true)
-            CodeField(label: "Código", text: $code, prompt: "XXXX-XXXX-XXXX-XXXX", onSubmit: approve)
+            CodeField(label: String(localized: "Código"), text: $code, prompt: "XXXX-XXXX-XXXX-XXXX", onSubmit: approve)
             HStack {
                 Button("Rechazar") { Task { await account.reject(invite) } }
                 Spacer()
@@ -539,13 +539,13 @@ enum RecoveryKitOutput {
         let text = NSMutableAttributedString()
         let title = NSFont.systemFont(ofSize: HiveFont.Size.title, weight: .bold)
         let body = NSFont.systemFont(ofSize: HiveFont.Size.secondary)
-        text.append(NSAttributedString(string: "Kit de recuperación de Havebee\n\n", attributes: [.font: title]))
+        text.append(NSAttributedString(string: String(localized: "Kit de recuperación de Havebee") + "\n\n", attributes: [.font: title]))
         if let email {
-            text.append(NSAttributedString(string: "Cuenta: \(email)\n\n", attributes: [.font: body]))
+            text.append(NSAttributedString(string: String(localized: "Cuenta: \(email)") + "\n\n", attributes: [.font: body]))
         }
         text.append(NSAttributedString(string: RecoveryKitSheet.lines(code) + "\n\n",
                                        attributes: [.font: NSFont.monospacedSystemFont(ofSize: HiveFont.Size.title, weight: .semibold)]))
-        text.append(NSAttributedString(string: "Con este código recuperás tu cuenta si perdés todas tus computadoras. Guardalo en un lugar seguro y no se lo muestres a nadie: con él y tu mail se pueden leer tus datos.",
+        text.append(NSAttributedString(string: String(localized: "Con este código recuperás tu cuenta si perdés todas tus computadoras. Guardalo en un lugar seguro y no se lo muestres a nadie: con él y tu mail se pueden leer tus datos."),
                                        attributes: [.font: body]))
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 468, height: 640))
         view.textStorage?.setAttributedString(text)
@@ -553,7 +553,7 @@ enum RecoveryKitOutput {
         info.horizontalPagination = .fit
         info.isVerticallyCentered = false
         let operation = NSPrintOperation(view: view, printInfo: info)
-        operation.jobTitle = "Kit de recuperación de Havebee"
+        operation.jobTitle = String(localized: "Kit de recuperación de Havebee")
         operation.run()
     }
 }
@@ -571,13 +571,12 @@ struct DeleteAccountSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("¿Borrar tu cuenta?").font(HiveFont.title)
-            Text("La cuenta se borra en 72 horas. Te aviso por mail y en todas tus computadoras, y hasta entonces "
-                 + (approved ? "lo podés cancelar desde cualquiera de ellas." : "se puede cancelar desde una computadora aprobada.")
-                 + " Después se borra del servidor todo lo que guardaste (proyectos, historial y conversaciones) y se cierra la cuenta en todas tus computadoras. Lo que está en cada computadora no se toca.")
+            Text(approved ? "La cuenta se borra en 72 horas. Te aviso por mail y en todas tus computadoras, y hasta entonces lo podés cancelar desde cualquiera de ellas. Después se borra del servidor todo lo que guardaste (proyectos, historial y conversaciones) y se cierra la cuenta en todas tus computadoras. Lo que está en cada computadora no se toca."
+                 : "La cuenta se borra en 72 horas. Te aviso por mail y en todas tus computadoras, y hasta entonces se puede cancelar desde una computadora aprobada. Después se borra del servidor todo lo que guardaste (proyectos, historial y conversaciones) y se cierra la cuenta en todas tus computadoras. Lo que está en cada computadora no se toca.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if sent {
-                Text("Escribí el código que te mandé a ") + Text(verbatim: account.email ?? "tu mail").bold() + Text(":")
+                Text("Escribí el código que te mandé a **\(account.email ?? String(localized: "tu mail"))**:")
                 TextField("Código", text: $code, prompt: Text(verbatim: "123456"))
                     .textContentType(.oneTimeCode)
                     .font(HiveFont.mono)

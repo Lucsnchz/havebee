@@ -30,8 +30,8 @@ private struct HandoffSendView: View {
         let chosen = candidates.map(\.session.id).filter(selected.contains)
         let progress = store.handoffProgress
         VStack(alignment: .leading, spacing: 16) {
-            HandoffHeader(icon: "icloud.and.arrow.up", title: "Seguir en otro dispositivo",
-                          subtitle: "Las sesiones que elijas se cierran acá y viajan por \(store.handoffFolderLabel) con su conversación, su historial y tu trabajo sin subir.")
+            HandoffHeader(icon: "icloud.and.arrow.up", title: String(localized: "Seguir en otro dispositivo"),
+                          subtitle: String(localized: "Las sesiones que elijas se cierran acá y viajan por \(store.handoffFolderLabel) con su conversación, su historial y tu trabajo sin subir."))
             Divider()
             if let progress {
                 HandoffProgressView(progress: progress, sending: true)
@@ -40,7 +40,7 @@ private struct HandoffSendView: View {
                     .foregroundStyle(.secondary)
             } else {
                 HStack {
-                    SectionTitle("Sesiones")
+                    SectionTitle(String(localized: "Sesiones"))
                     Spacer()
                     Button(chosen.count == candidates.count ? "Ninguna" : "Todas") {
                         selected = chosen.count == candidates.count ? [] : Set(candidates.map(\.session.id))
@@ -127,12 +127,12 @@ private struct HandoffReceiveView: View {
         let progress = store.handoffProgress
         let chosen = package?.manifest.items.map(\.id).filter(selected.contains) ?? []
         VStack(alignment: .leading, spacing: 16) {
-            HandoffHeader(icon: "icloud.and.arrow.down", title: "Traer de otro dispositivo", subtitle: subtitle)
+            HandoffHeader(icon: "icloud.and.arrow.down", title: String(localized: "Traer de otro dispositivo"), subtitle: subtitle)
             Divider()
             if let progress {
                 HandoffProgressView(progress: progress, sending: false)
             } else if let package {
-                SectionTitle("Sesiones")
+                SectionTitle(String(localized: "Sesiones"))
                 HandoffList(count: package.manifest.items.count) {
                         ForEach(package.manifest.items) { item in
                             let destination = destinations?[item.id]
@@ -193,9 +193,9 @@ private struct HandoffReceiveView: View {
     }
 
     private var subtitle: String {
-        guard let manifest = package?.manifest else { return "Las sesiones que mandaste desde tu otro dispositivo." }
+        guard let manifest = package?.manifest else { return String(localized: "Las sesiones que mandaste desde tu otro dispositivo.") }
         let when = RelativeTime.string(manifest.createdAt, relativeTo: hiveNow ?? Date())
-        return "De «\(manifest.machine.name)», \(when). Cada sesión vuelve con su conversación, su rama y tus cambios sin commitear."
+        return String(localized: "De «\(manifest.machine.name)», \(when). Cada sesión vuelve con su conversación, su rama y tus cambios sin commitear.")
     }
 
     private func load() async {
@@ -238,10 +238,10 @@ private struct HandoffReceiveView: View {
     static func codeSummary(_ code: HandoffCode) -> String? {
         var parts: [String] = []
         if code.changedFiles > 0 {
-            parts.append(code.changedFiles == 1 ? "1 archivo sin commitear" : "\(code.changedFiles) archivos sin commitear")
+            parts.append(code.changedFiles == 1 ? String(localized: "1 archivo sin commitear") : String(localized: "\(code.changedFiles) archivos sin commitear"))
         }
         if code.unpushedCommits > 0 {
-            parts.append(code.unpushedCommits == 1 ? "1 commit sin subir" : "\(code.unpushedCommits) commits sin subir")
+            parts.append(code.unpushedCommits == 1 ? String(localized: "1 commit sin subir") : String(localized: "\(code.unpushedCommits) commits sin subir"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

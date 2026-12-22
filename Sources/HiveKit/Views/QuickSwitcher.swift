@@ -154,7 +154,7 @@ struct QuickSwitcher: View {
         .task(id: historyText) { await searchHistory(historyText) }
     }
 
-    static let historyPrompt = "Buscá en lo que hablaste con Claude, Codex y Grok"
+    static let historyPrompt = String(localized: "Buscá en lo que hablaste con Claude, Codex y Grok")
 
     private func emptyState(_ historyText: String?) -> some View {
         VStack(spacing: 6) {

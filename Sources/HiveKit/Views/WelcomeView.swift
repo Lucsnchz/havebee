@@ -23,9 +23,9 @@ struct WelcomeView: View {
                         .multilineTextAlignment(.center)
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    WelcomeStep(number: 1, title: "Agregá tus repos", detail: "⌘O, podés elegir varios")
-                    WelcomeStep(number: 2, title: "Creá una rama o worktree", detail: "para trabajar en paralelo sin pisarte")
-                    WelcomeStep(number: 3, title: "Abrí Claude, Codex, Gemini, Grok o una terminal", detail: "⌘T")
+                    WelcomeStep(number: 1, title: String(localized: "Agregá tus repos"), detail: String(localized: "⌘O, podés elegir varios"))
+                    WelcomeStep(number: 2, title: String(localized: "Creá una rama o worktree"), detail: String(localized: "para trabajar en paralelo sin pisarte"))
+                    WelcomeStep(number: 3, title: String(localized: "Abrí Claude, Codex, Gemini, Grok o una terminal"), detail: "⌘T")
                 }
                 .frame(maxWidth: 420, alignment: .leading)
                 dropZone

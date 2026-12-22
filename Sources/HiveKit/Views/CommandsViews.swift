@@ -206,9 +206,9 @@ struct CommandRunDot: View {
     }
 
     static func label(_ run: CommandRun) -> String {
-        if run.running { return "Corriendo" }
-        guard let code = run.exitCode, code != 0 else { return "Terminó" }
-        return "Terminó con código \(code)"
+        if run.running { return String(localized: "Corriendo") }
+        guard let code = run.exitCode, code != 0 else { return String(localized: "Terminó") }
+        return String(localized: "Terminó con código \(code)")
     }
 }
 

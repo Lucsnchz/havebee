@@ -39,23 +39,23 @@ struct ActivityBadge: View {
         let waiting = activity.waitingForYou
         guard waiting > 0 else { return nil }
         if activity.attention == waiting {
-            return waiting == 1 ? "una sesión necesita permiso" : "\(waiting) sesiones necesitan permiso"
+            return waiting == 1 ? String(localized: "una sesión necesita permiso") : "\(waiting) sesiones necesitan permiso"
         }
         if activity.failed == waiting {
-            return waiting == 1 ? "una sesión se cortó" : "\(waiting) sesiones se cortaron"
+            return waiting == 1 ? String(localized: "una sesión se cortó") : String(localized: "\(waiting) sesiones se cortaron")
         }
-        var parts = [waiting == 1 ? "una sesión te espera" : "\(waiting) sesiones te esperan"]
+        var parts = [waiting == 1 ? String(localized: "una sesión te espera") : "\(waiting) sesiones te esperan"]
         if activity.attention > 0 {
-            parts.append(activity.attention == 1 ? "una necesita permiso" : "\(activity.attention) necesitan permiso")
+            parts.append(activity.attention == 1 ? String(localized: "una necesita permiso") : "\(activity.attention) necesitan permiso")
         }
-        if activity.failed > 0 { parts.append(activity.failed == 1 ? "una se cortó" : "\(activity.failed) se cortaron") }
+        if activity.failed > 0 { parts.append(activity.failed == 1 ? String(localized: "una se cortó") : String(localized: "\(activity.failed) se cortaron")) }
         return parts.joined(separator: ", ")
     }
 
     /// Lo que dice VoiceOver del Inicio, en el árbol y en el riel: «Inicio, 2 sesiones te esperan,
     /// una necesita permiso».
     static func homeAccessibilityText(_ activity: Activity) -> String {
-        accessibilityPhrase(activity).map { "Inicio, \($0)" } ?? "Inicio"
+        accessibilityPhrase(activity).map { String(localized: "Inicio, \($0)") } ?? String(localized: "Inicio")
     }
 
     /// Lo que dice VoiceOver de un proyecto, igual en el riel y en el árbol: el nombre, si está
@@ -69,7 +69,7 @@ struct ActivityBadge: View {
         if let waiting = accessibilityPhrase(activity) {
             parts.append(waiting)
         } else if !isActive && activity.working == 0 {
-            parts.append("sin actividad hoy")
+            parts.append(String(localized: "sin actividad hoy"))
         }
         return parts.joined(separator: ", ")
     }
@@ -77,20 +77,19 @@ struct ActivityBadge: View {
     /// El detalle que VoiceOver lee después: cuántas sesiones están trabajando. Vacío si ninguna.
     static func projectAccessibilityValue(_ activity: Activity) -> String {
         guard activity.working > 0 else { return "" }
-        return activity.working == 1 ? "una sesión trabajando" : "\(activity.working) sesiones trabajando"
+        return activity.working == 1 ? String(localized: "una sesión trabajando") : "\(activity.working) sesiones trabajando"
     }
 
     /// Lo que está pasando, en una línea: «1 necesita permiso · 2 trabajando». Cuenta lo que no viste, así que sin nada
     /// dice «Sin novedades»: en el Inicio puede quedar una en «Tu turno» que ya leíste y no contestaste.
     static func statusLine(_ activity: Activity, isActive: Bool = true) -> String {
-        func part(_ count: Int, _ one: String, _ many: String) -> String? {
-            count > 0 ? "\(count) \(count == 1 ? one : many)" : nil
-        }
-        let parts = [part(activity.attention, "necesita permiso", "necesitan permiso"),
-                     part(activity.failed, "se cortó", "se cortaron"),
-                     part(activity.pending, "te espera", "te esperan"),
-                     part(activity.working, "trabajando", "trabajando")].compactMap { $0 }
-        return parts.isEmpty ? (isActive ? "Sin novedades" : "Sin actividad hoy") : parts.joined(separator: " · ")
+        let (attention, failed, pending, working) = (activity.attention, activity.failed, activity.pending, activity.working)
+        var parts: [String] = []
+        if attention > 0 { parts.append(attention == 1 ? "1 necesita permiso" : "\(attention) necesitan permiso") }
+        if failed > 0 { parts.append(failed == 1 ? String(localized: "1 se cortó") : String(localized: "\(failed) se cortaron")) }
+        if pending > 0 { parts.append(pending == 1 ? "1 te espera" : "\(pending) te esperan") }
+        if working > 0 { parts.append("\(working) trabajando") }
+        return parts.isEmpty ? (isActive ? String(localized: "Sin novedades") : String(localized: "Sin actividad hoy")) : parts.joined(separator: " · ")
     }
 
     var body: some View {

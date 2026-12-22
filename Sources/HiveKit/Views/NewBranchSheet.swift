@@ -62,7 +62,7 @@ struct NewBranchSheet: View {
     var body: some View {
         let project = store.project(projectId)
         VStack(spacing: 0) {
-            SheetTitle("Nueva rama en \(project?.name ?? "")")
+            SheetTitle(String(localized: "Nueva rama en \(project?.name ?? "")"))
             Form {
                 Section {
                     Picker("Origen", selection: $isNew) {
@@ -253,7 +253,7 @@ struct NewBranchSheet: View {
                                 .disabled(!runSetup)
                                 .padding(.top, 4)
                             Text(ownDatabase ? Self.databaseCaption(databasePreview, worktreePath: location == .sibling ? siblingPath : nestedPath)
-                                 : "Usa la misma base que el proyecto principal: lo que migre esta rama lo ven todas.")
+                                 : String(localized: "Usa la misma base que el proyecto principal: lo que migre esta rama lo ven todas."))
                                 .font(HiveFont.meta).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -389,9 +389,9 @@ struct NewBranchSheet: View {
     static func databaseCaption(_ database: WorktreeDatabase, worktreePath: String) -> String {
         switch database.kind {
         case .mysql:
-            "Copia «\(database.source)» a «\(database.target)»: las migraciones de esta rama no tocan las otras. Se borra con el worktree."
+            String(localized: "Copia «\(database.source)» a «\(database.target)»: las migraciones de esta rama no tocan las otras. Se borra con el worktree.")
         case .sqlite:
-            "Copia \((database.source as NSString).lastPathComponent) a la carpeta de la rama: las migraciones de esta rama no tocan las otras."
+            String(localized: "Copia \((database.source as NSString).lastPathComponent) a la carpeta de la rama: las migraciones de esta rama no tocan las otras.")
         }
     }
 
@@ -415,21 +415,21 @@ struct NewBranchSheet: View {
     }
 
     private var siblingLabel: String {
-        if let siblingURL { return "Junto al proyecto (Herd la sirve en \(siblingURL))" }
-        return "Junto al proyecto"
+        if let siblingURL { return String(localized: "Junto al proyecto (Herd la sirve en \(siblingURL))") }
+        return String(localized: "Junto al proyecto")
     }
 
     private var includesCaption: String {
-        if isLaravel, includeFiles?.isEmpty == true { return "Se creará .env desde .env.example si está disponible." }
+        if isLaravel, includeFiles?.isEmpty == true { return String(localized: "Se creará .env desde .env.example si está disponible.") }
         return Self.includesCaption(includeFiles, copy: copyIgnored)
     }
 
     /// Qué se copia al worktree nuevo, en palabras: «Se copian: .env, auth.json y 2 más».
     static func includesCaption(_ files: [String]?, copy: Bool) -> String {
-        guard let files else { return "Buscando .env y otros archivos fuera de git…" }
-        if files.isEmpty { return "No hay .env ni otros archivos fuera de git para copiar." }
+        guard let files else { return String(localized: "Buscando .env y otros archivos fuera de git…") }
+        if files.isEmpty { return String(localized: "No hay .env ni otros archivos fuera de git para copiar.") }
         let found = WorktreeIncludes.summary(files, shown: 3)
-        return copy ? "Se copian: " + found : "No se copian (encontré " + found + ")."
+        return copy ? String(localized: "Se copian: \(found)") : String(localized: "No se copian (encontré \(found)).")
     }
 
     /// Ya se buscó y no hay nada para copiar (mientras se busca, el interruptor sigue activo).
@@ -439,9 +439,9 @@ struct NewBranchSheet: View {
     static func modeExplanation(_ mode: BranchMode) -> String {
         switch mode {
         case .worktree:
-            "Una carpeta propia para esta rama: podés tener varias abiertas a la vez sin pisarte."
+            String(localized: "Una carpeta propia para esta rama: podés tener varias abiertas a la vez sin pisarte.")
         case .main:
-            "Usa la carpeta del proyecto. Havebee hace git switch a esta rama, y la carpeta principal tiene una sola rama activa a la vez."
+            String(localized: "Usa la carpeta del proyecto. Havebee hace git switch a esta rama, y la carpeta principal tiene una sola rama activa a la vez.")
         }
     }
 
@@ -601,7 +601,7 @@ struct NewBranchSheet: View {
         busy = true
         error = nil
         Task {
-            let r = await Task.detached { git.commitAllowEmpty(message: "Primer commit", in: path) }.value
+            let r = await Task.detached { git.commitAllowEmpty(message: String(localized: "Primer commit"), in: path) }.value
             busy = false
             if r.ok {
                 store.refreshGit()
@@ -635,7 +635,7 @@ struct SessionChoiceChip: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 14, height: 14)
                 }
-                Text(kind?.defaultName ?? "Ninguna")
+                Text(kind?.defaultName ?? String(localized: "Ninguna"))
                     .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
             }
@@ -654,8 +654,8 @@ struct SessionChoiceChip: View {
     }
 
     private var help: String {
-        guard let kind else { return "Sin sesión: solo crear la rama" }
-        return installed ? purpose ?? "Abrir una sesión de \(kind.label) al crear la rama"
-            : "\(kind.label) no está instalado. Instalalo desde la terminal: \(kind.installHint)"
+        guard let kind else { return String(localized: "Sin sesión: solo crear la rama") }
+        return installed ? purpose ?? String(localized: "Abrir una sesión de \(kind.label) al crear la rama")
+            : String(localized: "\(kind.label) no está instalado. Instalalo desde la terminal: \(kind.installHint)")
     }
 }

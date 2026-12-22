@@ -350,7 +350,7 @@ struct RailItem: View {
         .onHover { hovering = $0 }
         .accessibilityLabel(Self.accessibilityText(project: project, activity: activity, isActive: isActive))
         .accessibilityValue(ActivityBadge.projectAccessibilityValue(activity))
-        .accessibilityHint("Abre el proyecto" + (shortcut.map { " (\($0))" } ?? ""))
+        .accessibilityHint(shortcut.map { String(localized: "Abre el proyecto (\($0.description))") } ?? String(localized: "Abre el proyecto"))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             if project.isScratch, let branch = project.branches.first {
@@ -392,7 +392,7 @@ struct ProjectTabBar: View {
     /// La parte de la tira que se ve: no se mueve al desplazarla.
     private nonisolated static let visibleSpace = "tira"
     /// La tira entera, con las pestañas que quedaron afuera.
-    fileprivate nonisolated static let stripSpace = "pestañas"
+    fileprivate nonisolated static let stripSpace = String(localized: "pestañas")
 
     var body: some View {
         let (tabs, showBranch) = ProjectTabs.make(project)
@@ -596,8 +596,10 @@ struct AllTabsMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize(horizontal: true, vertical: false)
-        .help((waiting.map { "De las que no se ven, \($0). " } ?? "") + "Las \(tabs.count) sesiones de \(project.name)")
-        .accessibilityLabel("Todas las sesiones de \(project.name)" + (waiting.map { ". De las que no se ven, \($0)" } ?? ""))
+        .help(waiting.map { String(localized: "De las que no se ven, \($0). Las \(tabs.count) sesiones de \(project.name)") }
+              ?? String(localized: "Las \(tabs.count) sesiones de \(project.name)"))
+        .accessibilityLabel(waiting.map { String(localized: "Todas las sesiones de \(project.name). De las que no se ven, \($0)") }
+                            ?? String(localized: "Todas las sesiones de \(project.name)"))
     }
 
     private func items(_ tabs: [ProjectTabs.Tab]) -> some View {
@@ -896,7 +898,7 @@ struct SessionTab: View {
 
     /// El nombre entero, qué pasa y cómo llegar con el teclado, un renglón cada cosa.
     private func helpText(rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
-        let rename = "Doble clic para renombrar" + (side == nil && store.canViewBeside(session.id) ? " · ⌥ clic para verla al lado" : "")
+        let rename = side == nil && store.canViewBeside(session.id) ? String(localized: "Doble clic para renombrar · ⌥ clic para verla al lado") : String(localized: "Doble clic para renombrar")
         return [
             (project.isScratch ? names(rt) : names(rt) + [branch.name]).joined(separator: " · "),
             SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.headline, doing: doing,
@@ -913,7 +915,7 @@ struct SessionTab: View {
         var parts = names(rt)
         if let side { parts.append(side.paneName.lowercased()) }
         if !project.isScratch { parts.append("rama \(branch.name)") }
-        if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
+        if let drift { parts.append(String(localized: "el agente trabaja en \(drift.branchName)")) }
         if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.headline, kind: session.kind) ?? rt.status.label(for: session.kind)) }
         return parts.joined(separator: ", ")
     }
@@ -941,7 +943,7 @@ struct NewSessionButton: View {
     let project: Project
     let whole: Bool
 
-    nonisolated static func name(whole: Bool) -> String { whole ? "Nueva sesión" : "Nueva" }
+    nonisolated static func name(whole: Bool) -> String { whole ? String(localized: "Nueva sesión") : String(localized: "Nueva") }
     /// Fijo, para saber si el nombre entero entra sin tener que mostrarlo.
     nonisolated static func width(whole: Bool) -> CGFloat { whole ? 118 : 74 }
 

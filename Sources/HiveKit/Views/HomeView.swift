@@ -39,13 +39,13 @@ struct HomeSessionGroups {
 
         var title: String {
             switch self {
-            case .attention: "Necesitan permiso"
-            case .failed: "Se cortaron"
-            case .interrupted: "Quedaron a medias"
-            case .waiting: "Tu turno"
-            case .working: "Trabajando"
-            case .paused: "En pausa"
-            case .recent: "Recientes"
+            case .attention: String(localized: "Necesitan permiso")
+            case .failed: String(localized: "Se cortaron")
+            case .interrupted: String(localized: "Quedaron a medias")
+            case .waiting: String(localized: "Tu turno")
+            case .working: String(localized: "Trabajando")
+            case .paused: String(localized: "En pausa")
+            case .recent: String(localized: "Recientes")
             }
         }
 
@@ -156,21 +156,24 @@ struct HomeSessionGroups {
 
     /// La línea de arriba del Inicio: «2 sesiones te esperan y una está trabajando. 3 quedaron a medias.»
     static func summary(waiting: Int, working: Int, interrupted: Int) -> String {
-        let rest = switch interrupted {
-        case 0: ""
-        case 1: " Una quedó a medias."
-        default: " \(interrupted) quedaron a medias."
+        let rest: String? = switch interrupted {
+        case 0: nil
+        case 1: String(localized: "Una quedó a medias.")
+        default: String(localized: "\(interrupted) quedaron a medias.")
         }
+        let first: String
         switch (waiting, working) {
         case (0, 0):
-            if interrupted == 0 { return "Nada te espera por ahora." }
-            return interrupted == 1 ? "Una sesión quedó a medias." : "\(interrupted) sesiones quedaron a medias."
-        case (_, 0): return (waiting == 1 ? "Una sesión te espera." : "\(waiting) sesiones te esperan.") + rest
-        case (0, _): return (working == 1 ? "Una sesión está trabajando." : "\(working) sesiones están trabajando.") + rest
-        default:
-            let first = waiting == 1 ? "Una sesión te espera" : "\(waiting) sesiones te esperan"
-            return first + (working == 1 ? " y una está trabajando." : " y \(working) están trabajando.") + rest
+            if interrupted == 0 { return String(localized: "Nada te espera por ahora.") }
+            return interrupted == 1 ? String(localized: "Una sesión quedó a medias.") : String(localized: "\(interrupted) sesiones quedaron a medias.")
+        case (_, 0): first = waiting == 1 ? String(localized: "Una sesión te espera.") : "\(waiting) sesiones te esperan."
+        case (0, _): first = working == 1 ? String(localized: "Una sesión está trabajando.") : String(localized: "\(working) sesiones están trabajando.")
+        case (1, 1): first = String(localized: "Una sesión te espera y una está trabajando.")
+        case (1, _): first = String(localized: "Una sesión te espera y \(working) están trabajando.")
+        case (_, 1): first = String(localized: "\(waiting) sesiones te esperan y una está trabajando.")
+        default: first = String(localized: "\(waiting) sesiones te esperan y \(working) están trabajando.")
         }
+        return [first, rest].compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -338,8 +341,8 @@ private struct HomeGroupTitle: View {
                 .buttonStyle(.hiveProminent)
                 .controlSize(.small)
                 .padding(.leading, 5)
-                .help("Siguen trabajando sin que tengas que abrirlas." + (group.items.contains { $0.session.pendingWork?.onlyIfAsked == true }
-                    ? "" : " También podés abrir una sola: sigue al abrirla."))
+                .help(group.items.contains { $0.session.pendingWork?.onlyIfAsked == true } ? "Siguen trabajando sin que tengas que abrirlas."
+                      : "Siguen trabajando sin que tengas que abrirlas. También podés abrir una sola: sigue al abrirla.")
             Text(ready.count == 1 ? "Sigue donde quedó y gasta de tu límite." : "Cada una sigue donde quedó y gasta de tu límite.")
                 .font(HiveFont.meta)
                 .foregroundStyle(Theme.secondaryText)

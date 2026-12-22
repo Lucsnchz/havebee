@@ -325,7 +325,7 @@ struct RailLabelView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let drag = rail.drag, drag.slot.pinned != drag.home.pinned, let name = store.project(drag.id)?.name {
-                bubble(name, drag.slot.pinned ? "Soltalo para fijarlo" : "Soltalo para dejar de fijarlo", at: rail.dragFrame)
+                bubble(name, drag.slot.pinned ? String(localized: "Soltalo para fijarlo") : String(localized: "Soltalo para dejar de fijarlo"), at: rail.dragFrame)
             } else if let label = rail.label, let (name, status, shortcut) = text(label.item) {
                 bubble(name, status, shortcut: shortcut, at: label.frame)
             }
@@ -368,7 +368,7 @@ struct RailLabelView: View {
         switch item {
         case .home:
             let activity = store.activity(of: store.projects.flatMap(\.activeSessions))
-            return ("Inicio", ActivityBadge.statusLine(activity), HiveCommands.Shortcut.home.description)
+            return (String(localized: "Inicio"), ActivityBadge.statusLine(activity), HiveCommands.Shortcut.home.description)
         case .project(let id):
             let items = store.visibleProjects
             guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }

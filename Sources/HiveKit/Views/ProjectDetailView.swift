@@ -19,9 +19,9 @@ struct ProjectDetailView: View {
 
                     if !head.isEmpty && !project.branches.contains(where: { $0.mode == .main && $0.name == head }) {
                         Callout(icon: "info.circle.fill", color: Theme.info,
-                                title: "«\(head)» no está en Havebee",
-                                text: "Es la rama que tiene ahora la carpeta principal.",
-                                action: ("Agregar", {
+                                title: String(localized: "«\(head)» no está en Havebee"),
+                                text: String(localized: "Es la rama que tiene ahora la carpeta principal."),
+                                action: (String(localized: "Agregar"), {
                                     Task {
                                         _ = await store.createBranch(NewBranchRequest(projectId: project.id, name: head, isNew: false,
                                                                                       base: "", mode: .main, firstSession: nil))
@@ -29,7 +29,7 @@ struct ProjectDetailView: View {
                                 }))
                     }
 
-                    DetailSection("Carpeta principal y worktrees") {
+                    DetailSection(String(localized: "Carpeta principal y worktrees")) {
                         LazyVGrid(columns: HiveCard.gridColumns, alignment: .leading, spacing: 12) {
                             ForEach(project.branches.filter { $0.mode == .worktree || $0.name == head }) { branch in
                                 BranchCard(project: project, branch: branch)
@@ -46,26 +46,26 @@ struct ProjectDetailView: View {
 
                     if let catalog = store.repositoryBranches[project.id] {
                         if !catalog.withoutWorktree.isEmpty {
-                            DetailSection("Ramas sin worktree") {
+                            DetailSection(String(localized: "Ramas sin worktree")) {
                                 branchList(catalog.withoutWorktree, project: project, remote: false)
                             }
                         }
                         if !catalog.remoteOnly.isEmpty {
-                            DetailSection("Ramas remotas") {
+                            DetailSection(String(localized: "Ramas remotas")) {
                                 branchList(catalog.remoteOnly, project: project, remote: true)
                             }
                         }
                     }
 
                     if LaravelKitSection.isLaravel(project.path) {
-                        DetailSection("Laravel y agentes") {
+                        DetailSection(String(localized: "Laravel y agentes")) {
                             LaravelKitSection(project: project)
                                 .id(project.id)
                         }
                     }
 
-                    DetailSection("Comandos", trailing: {
-                        SectionAddButton(help: "Agregar un comando") {
+                    DetailSection(String(localized: "Comandos"), trailing: {
+                        SectionAddButton(help: String(localized: "Agregar un comando")) {
                             store.commandEditor = CommandEditorTarget(projectId: project.id, commandId: nil)
                         }
                     }) {
@@ -74,7 +74,7 @@ struct ProjectDetailView: View {
                     }
 
                     DetailSection("MCP", trailing: {
-                        SectionAddButton(help: "Agregar un servidor MCP") {
+                        SectionAddButton(help: String(localized: "Agregar un servidor MCP")) {
                             store.mcpEditor = MCPEditorTarget(projectId: project.id, serverName: nil)
                         }
                     }) {
@@ -127,7 +127,7 @@ struct ProjectDetailView: View {
               project.branches.contains(where: {
                   $0.mode == .worktree && merged.marks[$0.name] == nil && !MainBranch.isProtected($0.name, main: merged.main)
               }) else { return nil }
-        return "Última vez que trajiste cambios: \(RelativeTime.string(date, relativeTo: now)). Lo que se mergeó en \(merged.main) después todavía no figura acá."
+        return String(localized: "Última vez que trajiste cambios: \(RelativeTime.string(date, relativeTo: now)). Lo que se mergeó en \(merged.main) después todavía no figura acá.")
     }
 
     private func branchList(_ refs: [String], project: Project, remote: Bool) -> some View {
@@ -167,7 +167,7 @@ private struct ProjectHeader: View {
                     .padding(4)
             }
             .buttonStyle(.plain)
-            .help(ActivityBadge.help(activity, action: "Personalizar color e ícono"))
+            .help(ActivityBadge.help(activity, action: String(localized: "Personalizar color e ícono")))
             .accessibilityLabel("Personalizar color e ícono de \(project.name)")
             VStack(alignment: .leading, spacing: 4) {
                 Text(project.name)
@@ -184,7 +184,7 @@ private struct ProjectHeader: View {
 
 /// «+ Agregar» chico, para el encabezado de una sección.
 struct SectionAddButton: View {
-    var title = "Agregar"
+    var title = String(localized: "Agregar")
     var help = ""
     let action: () -> Void
 
@@ -283,11 +283,11 @@ struct BranchCard: View {
     }
 
     private func accessibilityText(active: Bool, status: GitStatus?, mark: MergedMark?) -> String {
-        var parts = ["Rama \(branch.name)", modeLabel(active: active)]
+        var parts = [String(localized: "Rama \(branch.name)"), modeLabel(active: active)]
         if let mark { parts.append(mark.text) }
-        if let status { parts.append(status.isClean ? "sin cambios" : GitCounters.description(status)) }
+        if let status { parts.append(status.isClean ? String(localized: "sin cambios") : GitCounters.description(status)) }
         let sessions = branch.activeSessions.count
-        if sessions > 0 { parts.append(sessions == 1 ? "1 sesión" : "\(sessions) sesiones") }
+        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : "\(sessions) sesiones") }
         let ring = store.activity(of: branch.activeSessions).ring
         if let text = ring.accessibilityText { parts.append(text) }
         return parts.joined(separator: ", ")
@@ -303,17 +303,17 @@ struct MergedMark {
     init(_ mark: MergedBranches.Mark, main: String) {
         switch mark {
         case .merged:
-            text = "Ya está en \(main)"
+            text = String(localized: "Ya está en \(main)")
             symbol = "checkmark.circle"
-            help = "Todos sus commits están en \(main). Si no la usás más, podés terminarla."
+            help = String(localized: "Todos sus commits están en \(main). Si no la usás más, podés terminarla.")
         case .mergedLocally:
-            text = "Ya está en tu \(main), sin publicar"
+            text = String(localized: "Ya está en tu \(main), sin publicar")
             symbol = "checkmark.circle"
-            help = "Todos sus commits están en tu copia de \(main), que tiene cosas que el remoto todavía no."
+            help = String(localized: "Todos sus commits están en tu copia de \(main), que tiene cosas que el remoto todavía no.")
         case .unverified:
-            text = "No pude comprobar si está en \(main)"
+            text = String(localized: "No pude comprobar si está en \(main)")
             symbol = "questionmark.circle"
-            help = "Su rama remota ya no existe, pero sus commits no figuran en \(main). Pasa cuando el MR los junta en uno (squash), o si se cerró sin mergear."
+            help = String(localized: "Su rama remota ya no existe, pero sus commits no figuran en \(main). Pasa cuando el MR los junta en uno (squash), o si se cerró sin mergear.")
         }
     }
 }

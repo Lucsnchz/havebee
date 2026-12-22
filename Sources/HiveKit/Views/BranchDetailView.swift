@@ -33,11 +33,11 @@ struct BranchDetailView: View {
                         let run = store.preparationRuns[branchId].flatMap { id in store.commandRuns.first { $0.id == id } }
                         Callout(icon: run?.running == true ? "gearshape.2.fill" : "exclamationmark.triangle.fill",
                                 color: run?.running == true ? Theme.info : Theme.danger,
-                                title: run?.running == true ? "Preparando el worktree…" : "Preparación pendiente",
+                                title: run?.running == true ? String(localized: "Preparando el worktree…") : String(localized: "Preparación pendiente"),
                                 text: run?.running == true
-                                    ? "Instalando dependencias y configurando el entorno. La primera sesión se abre cuando termine."
-                                    : "La rama y sus archivos están guardados. Podés revisar la salida y volver a intentar.",
-                                action: (run?.running == true ? "Ver progreso" : "Reintentar", {
+                                    ? String(localized: "Instalando dependencias y configurando el entorno. La primera sesión se abre cuando termine.")
+                                    : String(localized: "La rama y sus archivos están guardados. Podés revisar la salida y volver a intentar."),
+                                action: (run?.running == true ? String(localized: "Ver progreso") : String(localized: "Reintentar"), {
                                     store.retryPreparation(branchId)
                                 }))
                     }
@@ -46,11 +46,11 @@ struct BranchDetailView: View {
                         // Sin nada corriendo, la próxima revisión de git la saca sola: el aviso queda para
                         // las que todavía tienen una sesión o un comando andando.
                         Callout(icon: "exclamationmark.triangle.fill", color: Theme.danger,
-                                title: "No encuentro la carpeta de este worktree",
+                                title: String(localized: "No encuentro la carpeta de este worktree"),
                                 text: store.hasRunningWork(ctx.branch)
-                                    ? "Se borró o se movió por fuera de Havebee. Como todavía hay algo corriendo acá, la rama se va sola de Havebee cuando termine. La rama de git no se borra."
-                                    : "Se borró o se movió por fuera de Havebee. Si ya no la usás, quitá la rama de Havebee (la rama de git no se borra).",
-                                action: ("Quitar de Havebee…", { store.requestRemoval(.branch(branchId)) }))
+                                    ? String(localized: "Se borró o se movió por fuera de Havebee. Como todavía hay algo corriendo acá, la rama se va sola de Havebee cuando termine. La rama de git no se borra.")
+                                    : String(localized: "Se borró o se movió por fuera de Havebee. Si ya no la usás, quitá la rama de Havebee (la rama de git no se borra)."),
+                                action: (String(localized: "Quitar de Havebee…"), { store.requestRemoval(.branch(branchId)) }))
                     }
 
                     if !active {
@@ -58,28 +58,28 @@ struct BranchDetailView: View {
                         if let operation = mainStatus?.operation {
                             // Con un rebase o un merge a medias, git no deja cambiar de rama.
                             Callout(icon: "pause.circle.fill", color: Theme.danger,
-                                    title: "Rama inactiva",
-                                    text: "La carpeta principal está en «\(head)» con un \(operation.noun) a medias. Terminalo o cancelalo antes de hacer checkout.")
+                                    title: String(localized: "Rama inactiva"),
+                                    text: String(localized: "La carpeta principal está en «\(head)» con un \(operation.noun) a medias. Terminalo o cancelalo antes de hacer checkout."))
                         } else {
                             Callout(icon: "pause.circle.fill", color: Theme.info,
-                                    title: "Rama inactiva",
-                                    text: "La carpeta principal está en «\(head)». Para trabajar acá hay que hacer checkout.",
-                                    action: ("Hacer checkout", { store.requestCheckout(branchId: branchId) }))
+                                    title: String(localized: "Rama inactiva"),
+                                    text: String(localized: "La carpeta principal está en «\(head)». Para trabajar acá hay que hacer checkout."),
+                                    action: (String(localized: "Hacer checkout"), { store.requestCheckout(branchId: branchId) }))
                         }
                     }
 
                     if status?.isUnborn == true {
                         Callout(icon: "sparkles", color: Theme.info,
-                                title: "Este repo todavía no tiene commits",
-                                text: "Git necesita un primer commit para crear ramas y mostrar el historial. Podés crear uno vacío y seguir.",
-                                action: ("Crear primer commit", { Task { await store.createFirstCommit(projectId: ctx.project.id) } }))
+                                title: String(localized: "Este repo todavía no tiene commits"),
+                                text: String(localized: "Git necesita un primer commit para crear ramas y mostrar el historial. Podés crear uno vacío y seguir."),
+                                action: (String(localized: "Crear primer commit"), { Task { await store.createFirstCommit(projectId: ctx.project.id) } }))
                     }
 
                     if sessions.isEmpty {
                         // Sin carpeta o con un rebase a medias, una sesión nueva no podría arrancar: el aviso
                         // de arriba dice qué hacer.
                         if situation.canStartSessions && ctx.branch.setupCommand == nil {
-                            DetailSection("Nueva sesión") {
+                            DetailSection(String(localized: "Nueva sesión")) {
                                 HStack(spacing: 10) {
                                     ForEach(SessionKind.allCases) { kind in
                                         NewSessionCard(kind: kind) { store.requestNewSession(branchId: branchId, kind: kind) }
@@ -90,7 +90,7 @@ struct BranchDetailView: View {
                             }
                         }
                     } else {
-                        DetailSection("Sesiones", trailing: {
+                        DetailSection(String(localized: "Sesiones"), trailing: {
                             if situation.canStartSessions {
                                 HStack(spacing: 6) {
                                     ForEach(SessionKind.allCases) { kind in
@@ -111,7 +111,7 @@ struct BranchDetailView: View {
                     // ofrece lanzarlos, pero los que siguen corriendo acá se ven, con su salida y para detenerlos.
                     let commands = situation.shownCommands(ctx.project.commands) { store.runningRun(commandId: $0.id, branchId: branchId) != nil }
                     if !commands.isEmpty && !ctx.project.isScratch {
-                        DetailSection("Comandos") {
+                        DetailSection(String(localized: "Comandos")) {
                             CommandsSection(project: ctx.project, branch: ctx.branch, editable: false, commands: commands)
                         }
                     }
@@ -171,7 +171,7 @@ private struct GitSections: View {
 
     var body: some View {
         let count = status?.changes.count ?? 0
-        DetailSection(count > 0 ? "Cambios · \(count)" : "Cambios") {
+        DetailSection(count > 0 ? String(localized: "Cambios · \(count)") : String(localized: "Cambios")) {
             Group {
                 if let status {
                     ChangesList(status: status, directory: directory, showsHeaderWhenAlone: false)
@@ -187,7 +187,7 @@ private struct GitSections: View {
             .hiveCard()
         }
 
-        DetailSection("Últimos commits") {
+        DetailSection(String(localized: "Últimos commits")) {
             Group {
                 if active {
                     RecentCommits(git: git, directory: directory, refreshKey: RecentCommits.refreshKey(status))
@@ -267,10 +267,10 @@ private struct BranchHeader: View {
 
     private var situationHelp: String {
         switch situation {
-        case .worktree: "Worktree en su propia carpeta"
-        case .main: "Tiene el checkout en la carpeta principal"
-        case .inactive, .blocked: "La carpeta principal está en otra rama"
-        case .missing: "La carpeta de este worktree ya no está"
+        case .worktree: String(localized: "Worktree en su propia carpeta")
+        case .main: String(localized: "Tiene el checkout en la carpeta principal")
+        case .inactive, .blocked: String(localized: "La carpeta principal está en otra rama")
+        case .missing: String(localized: "La carpeta de este worktree ya no está")
         }
     }
 }
@@ -289,14 +289,14 @@ enum BranchGitBadges {
         guard let status else { return [] }
         var badges: [Badge] = []
         if let operation = status.operation {
-            badges.append(Badge(text: operation.label, help: "Terminalo o cancelalo desde la terminal (o resolvé los conflictos en Cambios)",
+            badges.append(Badge(text: operation.label, help: String(localized: "Terminalo o cancelalo desde la terminal (o resolvé los conflictos en Cambios)"),
                                 warning: true))
         }
         if status.upstreamGone {
-            badges.append(Badge(text: "Remota borrada", help: "La rama remota que seguía ya no existe (¿se mergeó el MR?)", warning: true))
+            badges.append(Badge(text: String(localized: "Remota borrada"), help: String(localized: "La rama remota que seguía ya no existe (¿se mergeó el MR?)"), warning: true))
         }
-        if status.ahead > 0 { badges.append(Badge(text: "↑ \(status.ahead)", help: "Commits sin pushear")) }
-        if status.behind > 0 { badges.append(Badge(text: "↓ \(status.behind)", help: "Commits sin traer")) }
+        if status.ahead > 0 { badges.append(Badge(text: "↑ \(status.ahead)", help: String(localized: "Commits sin pushear"))) }
+        if status.behind > 0 { badges.append(Badge(text: "↓ \(status.behind)", help: String(localized: "Commits sin traer"))) }
         return badges
     }
 }

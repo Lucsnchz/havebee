@@ -116,7 +116,7 @@ struct SessionAgentMenu: View {
                         store.requestSwitchAgent(session.id, to: kind)
                     } label: {
                         Label {
-                            Text(availability.isInstalled(kind) ? kind.label : "\(kind.label) (no instalado)")
+                            Text(availability.isInstalled(kind) ? kind.label : String(localized: "\(kind.label) (no instalado)"))
                         } icon: {
                             Image(nsImage: AgentLogo.menuImage(kind))
                         }

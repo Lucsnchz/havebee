@@ -8,7 +8,7 @@ enum HiveLayout: String {
     case compact
 
     var other: HiveLayout { self == .tree ? .compact : .tree }
-    var name: String { self == .tree ? "Vista de árbol" : "Vista compacta" }
+    var name: String { self == .tree ? String(localized: "Vista de árbol") : String(localized: "Vista compacta") }
     var symbol: String { self == .tree ? "list.bullet.indent" : "rectangle.split.3x1" }
 }
 
@@ -75,7 +75,7 @@ struct ContentView: View {
                         Label(layout.other.name, systemImage: layout.other.symbol)
                     }
                     .labelStyle(.bar)
-                    .help("Cambiar a la \(layout.other.name.lowercased())" + (layout == .tree ? " (proyectos y pestañas)" : ""))
+                    .help(layout == .tree ? "Cambiar a la vista compacta (proyectos y pestañas)" : "Cambiar a la vista de árbol")
                 }
                 .hidesFirst()
             }
@@ -166,7 +166,7 @@ private struct StoreDialogs: ViewModifier {
                 if let title = alert.actionTitle {
                     // Si la acción abre otra alerta, se encola y aparece cuando se cierra esta.
                     Button(title, role: alert.isDestructive ? .destructive : nil) { alert.action?() }
-                    Button(alert.cancelTitle ?? "Cancelar", role: .cancel) {}
+                    Button(alert.cancelTitle ?? String(localized: "Cancelar"), role: .cancel) {}
                 } else {
                     Button(alert.cancelTitle ?? "OK", role: .cancel) {}
                 }

@@ -215,8 +215,8 @@ private struct MCPRow: View {
             Spacer()
             Chip(text: server.isRemote ? "remoto" : "local",
                  help: server.isRemote
-                    ? "Se conecta a una URL. Lo usan Claude, Codex y Gemini."
-                    : "Corre un comando en tu Mac. Lo usan Claude, Codex y Gemini.")
+                    ? String(localized: "Se conecta a una URL. Lo usan Claude, Codex y Gemini.")
+                    : String(localized: "Corre un comando en tu Mac. Lo usan Claude, Codex y Gemini."))
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12)
@@ -477,10 +477,10 @@ struct MCPEditorSheet: View {
 
     /// Por qué no se puede guardar, si hay algo para explicar.
     private var problem: String? {
-        if loadError != nil { return ".mcp.json tiene un error de sintaxis: corregilo antes de editar los MCP." }
-        if nameIsTaken { return "Ya hay un MCP con ese nombre en este proyecto." }
+        if loadError != nil { return String(localized: ".mcp.json tiene un error de sintaxis: corregilo antes de editar los MCP.") }
+        if nameIsTaken { return String(localized: "Ya hay un MCP con ese nombre en este proyecto.") }
         if form.remote && !form.url.trimmingCharacters(in: .whitespaces).isEmpty && !form.isValidURL {
-            return "Escribí una URL completa, como https://ejemplo.com/mcp."
+            return String(localized: "Escribí una URL completa, como https://ejemplo.com/mcp.")
         }
         return nil
     }
@@ -586,7 +586,7 @@ private struct MCPTypePicker: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            option("Comando local", symbol: "terminal", value: false)
+            option(String(localized: "Comando local"), symbol: "terminal", value: false)
             option("URL remota", symbol: "globe", value: true)
         }
     }

@@ -186,8 +186,8 @@ struct UsageBadge: View {
     static func helpText(_ percent: Double) -> String {
         let value = Int(percent.rounded())
         return percent >= UsageMonitor.highPercent
-            ? "\(value) % del contexto ocupado. Conviene usar /compact."
-            : "\(value) % del contexto ocupado"
+            ? String(localized: "\(value) % del contexto ocupado. Conviene usar /compact.")
+            : String(localized: "\(value) % del contexto ocupado")
     }
 }
 
@@ -411,7 +411,7 @@ private struct OpenSessionUsageRow: View {
     }
 
     private var missing: String {
-        [.claude, .codex].contains(session.item.session.kind) ? "Sin datos todavía" : "Havebee todavía no lee sus datos"
+        [.claude, .codex].contains(session.item.session.kind) ? String(localized: "Sin datos todavía") : String(localized: "Havebee todavía no lee sus datos")
     }
 }
 
@@ -565,14 +565,14 @@ struct UsageAccountRow: View {
     /// ventana conocida (Codex no siempre la manda), «El límite». Antes era «La semanal», sin decir de qué.
     static func windowName(_ minutes: Int?) -> String {
         switch minutes {
-        case 10080?: "El límite semanal"
-        case 1440?: "El límite diario"
-        case 60?: "El límite de una hora"
-        case 1?: "El límite de un minuto"
-        case let minutes? where minutes > 0 && minutes % 1440 == 0: "El límite de \(minutes / 1440) días"
-        case let minutes? where minutes > 60 && minutes % 60 == 0: "El límite de \(minutes / 60) horas"
-        case let minutes? where minutes > 0: "El límite de \(minutes) minutos"
-        default: "El límite"
+        case 10080?: String(localized: "El límite semanal")
+        case 1440?: String(localized: "El límite diario")
+        case 60?: String(localized: "El límite de una hora")
+        case 1?: String(localized: "El límite de un minuto")
+        case let minutes? where minutes > 0 && minutes % 1440 == 0: String(localized: "El límite de \(minutes / 1440) días")
+        case let minutes? where minutes > 60 && minutes % 60 == 0: String(localized: "El límite de \(minutes / 60) horas")
+        case let minutes? where minutes > 0: String(localized: "El límite de \(minutes) minutos")
+        default: String(localized: "El límite")
         }
     }
 

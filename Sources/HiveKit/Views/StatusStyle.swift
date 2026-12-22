@@ -60,7 +60,7 @@ struct StatusStyle: Equatable {
         }
     }
 
-    static let backgroundText = "En segundo plano…"
+    static let backgroundText = String(localized: "En segundo plano…")
 
     /// Lo que se destaca de un grupo de sesiones (proyecto, rama, títulos del Inicio).
     static func of(ring: Activity.Ring) -> StatusStyle {
@@ -98,10 +98,10 @@ extension Activity.Ring {
     var accessibilityText: String? {
         switch self {
         case .none: nil
-        case .working: "Trabajando"
-        case .pending: "Te espera"
-        case .failed: "Se cortó"
-        case .attention: "Necesita permiso"
+        case .working: String(localized: "Trabajando")
+        case .pending: String(localized: "Te espera")
+        case .failed: String(localized: "Se cortó")
+        case .attention: String(localized: "Necesita permiso")
         }
     }
 }

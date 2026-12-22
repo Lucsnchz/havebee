@@ -31,7 +31,7 @@ struct DiffLineGutter: View {
                 .onEnded { _ in finish() }))
         .help("Comentar esta línea. Arrastrá para elegir varias, o ⇧clic para llegar hasta acá.")
         .accessibilityElement()
-        .accessibilityLabel("Comentar " + DiffComment.place([line]))
+        .accessibilityLabel("Comentar \(DiffComment.place([line]))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
             pick(line.id, nil, false)
@@ -79,7 +79,7 @@ struct DiffCommentComposer: View {
                 .font(HiveFont.meta.weight(.semibold))
                 .foregroundStyle(Theme.secondaryText)
             ZStack(alignment: .topLeading) {
-                MCPPlainTextEditor(text: $review.note, font: .systemFont(ofSize: HiveFont.Size.body), label: "Comentario, " + DiffComment.place(draft.lines),
+                MCPPlainTextEditor(text: $review.note, font: .systemFont(ofSize: HiveFont.Size.body), label: String(localized: "Comentario, \(DiffComment.place(draft.lines))"),
                                    takesFocus: true)
                 if review.note.isEmpty {
                     Text("Qué hay que cambiar o explicar")
@@ -218,7 +218,7 @@ struct DiffCommentBar: View {
                 if let recipient {
                     if let warning = warning(recipient) { notice(warning) }
                 } else if !recipients.isEmpty {
-                    notice(Warning(text: "\(chosenName) ya no trabaja en esta carpeta. Elegí a quién mandarlos."))
+                    notice(Warning(text: String(localized: "\(chosenName) ya no trabaja en esta carpeta. Elegí a quién mandarlos.")))
                 } else {
                     Text("No hay ninguna sesión de Claude, Codex o Grok en esta carpeta. Podés copiar los comentarios, o cerrar y guardarlos para después.")
                         .foregroundStyle(Theme.secondaryText)
@@ -261,7 +261,7 @@ struct DiffCommentBar: View {
                 // Mientras escribís uno, ⌘↩ lo agrega.
                 .keyboardShortcut(review.draft == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
                 .disabled(recipient.map { ReplySender.obstacle(to: $0.id, store: store) != nil } ?? true)
-                .help("Van todos juntos, en un solo mensaje" + (review.draft == nil ? " (⌘↩)" : ""))
+                .help(review.draft == nil ? "Van todos juntos, en un solo mensaje (⌘↩)" : "Van todos juntos, en un solo mensaje")
         }
     }
 
@@ -314,46 +314,45 @@ struct DiffCommentBar: View {
 
     private func warning(_ session: Session) -> Warning? {
         let name = "«\(session.name)»"
-        let goThere = ("Ir a la sesión", "Guardar los comentarios, cerrar el diff y abrir la sesión", { saveAndDismiss(); HiveNavigator.reveal(store, session: session.id) })
+        let goThere = (String(localized: "Ir a la sesión"), String(localized: "Guardar los comentarios, cerrar el diff y abrir la sesión"), { saveAndDismiss(); HiveNavigator.reveal(store, session: session.id) })
         let obstacle = ReplySender.obstacle(to: session.id, store: store)
         let hasDraft = store.runtimes[session.id]?.draft.hasText == true
         // Primero esto: con un permiso pendiente, «después mandá los comentarios» haría que lleguen dos veces.
         if let written = review.written, written.session == session.id, obstacle != .closed {
             return Warning(text: Self.writtenText(in: name, obstacle: obstacle, isThere: hasDraft),
-                           action: hasDraft ? goThere : ("Borrarlos", "Sacar esos comentarios de acá", { review.remove(written.comments) }))
+                           action: hasDraft ? goThere : (String(localized: "Borrarlos"), String(localized: "Sacar esos comentarios de acá"), { review.remove(written.comments) }))
         }
         switch obstacle {
-        case .permission: return Warning(text: "\(name) está pidiendo permiso. Contestale primero y después mandá los comentarios.", action: goThere)
-        case .limit: return Warning(text: "\(name) está en pausa por el límite de uso. Mandalos cuando se libere.", action: goThere)
+        case .permission: return Warning(text: String(localized: "\(name) está pidiendo permiso. Contestale primero y después mandá los comentarios."), action: goThere)
+        case .limit: return Warning(text: String(localized: "\(name) está en pausa por el límite de uso. Mandalos cuando se libere."), action: goThere)
         case .closed, .missing:
-            if store.runtimes[session.id]?.status.isStopping == true { return Warning(text: "\(name) se está cerrando.") }
-            return Warning(text: "\(name) está cerrada.", action: ("Abrirla", "Abrir la sesión de fondo, sin salir del diff", { launch(session.id) }))
+            if store.runtimes[session.id]?.status.isStopping == true { return Warning(text: String(localized: "\(name) se está cerrando.")) }
+            return Warning(text: String(localized: "\(name) está cerrada."), action: (String(localized: "Abrirla"), String(localized: "Abrir la sesión de fondo, sin salir del diff"), { launch(session.id) }))
         case .starting, .silent, nil: break
         }
         if let notReady, notReady.session == session.id {
-            guard notReady.obstacle == .silent else { return Warning(text: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.") }
-            return Warning(text: "\(name) no avisó que arrancó. Fijate si está preguntando algo: mandarlos podría contestarlo.",
+            guard notReady.obstacle == .silent else { return Warning(text: String(localized: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.")) }
+            return Warning(text: String(localized: "\(name) no avisó que arrancó. Fijate si está preguntando algo: mandarlos podría contestarlo."),
                            action: goThere, offersSending: true)
         }
         if hasDraft {
-            return Warning(text: "\(name) tiene algo escrito sin mandar: va a ir junto con los comentarios.", action: goThere)
+            return Warning(text: String(localized: "\(name) tiene algo escrito sin mandar: va a ir junto con los comentarios."), action: goThere)
         }
         return nil
     }
 
     /// `isThere`: el texto sigue en la sesión. Si no, lo mandaste o lo borraste desde ahí.
     static func writtenText(in name: String, obstacle: ReplySender.Obstacle?, isThere: Bool) -> String {
-        let written = "Los comentarios ya quedaron escritos en \(name)"
-        guard isThere else { return "\(written) la vez anterior. Si los mandaste desde ahí, borralos." }
+        guard isThere else { return String(localized: "Los comentarios ya quedaron escritos en \(name) la vez anterior. Si los mandaste desde ahí, borralos.") }
         return switch obstacle {
-        case .permission: "\(written), sin mandar, y ahora pide permiso. Contestale y mandalos desde ahí."
-        case .limit: "\(written), sin mandar, y está en pausa por el límite de uso. Mandalos desde ahí cuando se libere."
-        default: "\(written), sin mandar. Mandalos desde ahí: si los mandás de nuevo, llegan dos veces."
+        case .permission: String(localized: "Los comentarios ya quedaron escritos en \(name), sin mandar, y ahora pide permiso. Contestale y mandalos desde ahí.")
+        case .limit: String(localized: "Los comentarios ya quedaron escritos en \(name), sin mandar, y está en pausa por el límite de uso. Mandalos desde ahí cuando se libere.")
+        default: String(localized: "Los comentarios ya quedaron escritos en \(name), sin mandar. Mandalos desde ahí: si los mandás de nuevo, llegan dos veces.")
         }
     }
 
     private var chosenName: String {
-        review.recipient.flatMap { store.sessionContext($0)?.session.name }.map { "«\($0)»" } ?? "La sesión que elegiste"
+        review.recipient.flatMap { store.sessionContext($0)?.session.name }.map { "«\($0)»" } ?? String(localized: "La sesión que elegiste")
     }
 
     private func notice(_ warning: Warning) -> some View {
@@ -385,7 +384,7 @@ struct DiffCommentBar: View {
             switch delivery {
             case .sent:
                 review.remove(Set(comments.map(\.id)))
-                store.showNotice("Le mandé \(comments.count == 1 ? "el comentario" : "\(comments.count) comentarios") a «\(session.name)»")
+                store.showNotice(comments.count == 1 ? String(localized: "Le mandé el comentario a «\(session.name)»") : String(localized: "Le mandé \(comments.count) comentarios a «\(session.name)»"))
                 dismiss()
             case .unsubmitted(.permission), .unsubmitted(.limit): review.markWritten(in: session.id)
             case .blocked(let obstacle) where obstacle == .starting || obstacle == .silent: notReady = (session.id, obstacle)
@@ -400,7 +399,8 @@ struct DiffCommentBar: View {
 
     private func saveAndDismiss() {
         review.saveDraft()
-        store.showNotice("Guardé \(review.comments.count == 1 ? "el comentario" : "los comentarios"): vas a encontrarlos al abrir un diff de esta carpeta")
+        store.showNotice(review.comments.count == 1 ? String(localized: "Guardé el comentario: vas a encontrarlo al abrir un diff de esta carpeta")
+                         : String(localized: "Guardé los comentarios: vas a encontrarlos al abrir un diff de esta carpeta"))
         dismiss()
     }
 
@@ -419,7 +419,7 @@ struct DiffCommentBar: View {
     static func summary(_ comments: [DiffComment]) -> String {
         let files = Set(comments.map(\.path)).count
         let count = comments.count == 1 ? "1 comentario" : "\(comments.count) comentarios"
-        return files == 1 ? count : "\(count) en \(files) archivos"
+        return files == 1 ? count : String(localized: "\(count) en \(files) archivos")
     }
 
     /// El nombre de la sesión y, si no lo dice, qué IA es.

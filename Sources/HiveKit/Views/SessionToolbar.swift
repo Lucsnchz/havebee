@@ -101,17 +101,17 @@ struct SessionToolbar: ToolbarContent {
     /// Lo que puede pasar a «Acciones», si esta sesión lo tiene.
     private var widths: [SessionBar.Item: CGFloat] {
         let metrics = BarMetrics(isTree: isTree)
-        var widths = [SessionBar.Item.history: metrics.button("Historial")]
+        var widths = [SessionBar.Item.history: metrics.button(String(localized: "Historial"))]
         if context != nil { widths[.context] = 60 }
         // En la vista compacta ya están en las pestañas: el estado y el +.
         if isTree {
             widths[.status] = BarMetrics.status
-            widths[.newSession] = metrics.split("Nueva sesión")
+            widths[.newSession] = metrics.split(String(localized: "Nueva sesión"))
         }
         guard !project.isScratch else { return widths }
-        widths[.changes] = metrics.button("Cambios")
-        widths[.commands] = metrics.menu("Comandos")
-        if site != nil { widths[.site] = metrics.split("Abrir sitio") }
+        widths[.changes] = metrics.button(String(localized: "Cambios"))
+        widths[.commands] = metrics.menu(String(localized: "Comandos"))
+        if site != nil { widths[.site] = metrics.split(String(localized: "Abrir sitio")) }
         if let remote { widths[.remote] = metrics.menu(remote.name) + (isRemoteBusy ? 48 : 0) }
         return widths
     }
@@ -119,7 +119,7 @@ struct SessionToolbar: ToolbarContent {
     /// Lo que está siempre.
     private var fixed: CGFloat {
         let metrics = BarMetrics(isTree: isTree)
-        var width = metrics.button("Buscar") + metrics.menu(session.kind.defaultName) + metrics.menu("Acciones") + BarMetrics.gap * 2
+        var width = metrics.button(String(localized: "Buscar")) + metrics.menu(session.kind.defaultName) + metrics.menu(String(localized: "Acciones")) + BarMetrics.gap * 2
         if isTree {
             width += BarMetrics.title
         } else if side != nil {
@@ -297,7 +297,7 @@ private struct NewSessionMenu: View {
         Menu {
             NewSessionItems(branchId: branchId)
         } label: {
-            Label(BarLabelStyle.splitTitle("Nueva sesión"), systemImage: "plus")
+            Label(BarLabelStyle.splitTitle(String(localized: "Nueva sesión")), systemImage: "plus")
         } primaryAction: {
             HiveNavigator.requestNewSession(store, branchId: branchId, kind: kind)
         }
@@ -435,7 +435,7 @@ struct SessionMoreItems: View {
         Button("Archivar") { store.requestArchive(session.id) }
             .hiveShortcut(.archive)
         Divider()
-        Button("Cambiar a la \(layout.other.name.lowercased())") { layout = layout.other }
+        Button(layout == .tree ? "Cambiar a la vista compacta" : "Cambiar a la vista de árbol") { layout = layout.other }
     }
 
     /// En el orden de la barra.
@@ -472,12 +472,12 @@ struct SessionMoreItems: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "\(session.name).txt"
-        panel.prompt = "Guardar"
+        panel.prompt = String(localized: "Guardar")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            store.alert = AppAlert(title: "No pude guardar el texto", message: error.localizedDescription)
+            store.alert = AppAlert(title: String(localized: "No pude guardar el texto"), message: error.localizedDescription)
         }
     }
 }

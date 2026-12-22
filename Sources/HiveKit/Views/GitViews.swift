@@ -18,7 +18,7 @@ struct ChangesList: View {
         let unstaged = status.changes.filter(\.isUnstaged)
         LazyVStack(alignment: .leading, spacing: 0) {
             if !staged.isEmpty {
-                ListHeader(title: "Preparados", count: staged.count, expanded: $showStaged)
+                ListHeader(title: String(localized: "Preparados"), count: staged.count, expanded: $showStaged)
                 if showStaged {
                     ForEach(staged, id: \.stagedRowID) { change in
                         ChangeRow(change: change, staged: true, directory: directory) {
@@ -67,7 +67,7 @@ extension GitChange {
 
 extension ChangesList {
     /// Título del grupo de lo que no está preparado: «Sin preparar» al lado de «Preparados», si no «Cambios».
-    static func unstagedTitle(hasStaged: Bool) -> String { hasStaged ? "Sin preparar" : "Cambios" }
+    static func unstagedTitle(hasStaged: Bool) -> String { hasStaged ? String(localized: "Sin preparar") : String(localized: "Cambios") }
 }
 
 private struct ListHeader: View {
@@ -176,12 +176,12 @@ enum ChangeColors {
         switch badge {
         case "M": "modificado"
         case "A": "agregado"
-        case "U": "sin seguimiento"
+        case "U": String(localized: "sin seguimiento")
         case "R": "renombrado"
         case "C": "copiado"
         case "D": "borrado"
-        case "!": "en conflicto"
-        case "T": "cambió de tipo"
+        case "!": String(localized: "en conflicto")
+        case "T": String(localized: "cambió de tipo")
         default: "cambiado"
         }
     }
@@ -228,9 +228,9 @@ struct GitCounters: View {
     static func description(_ status: GitStatus) -> String {
         var parts: [String] = []
         let n = status.changes.count
-        if n > 0 { parts.append(n == 1 ? "1 archivo con cambios" : "\(n) archivos con cambios") }
-        if status.ahead > 0 { parts.append(status.ahead == 1 ? "1 commit sin pushear" : "\(status.ahead) commits sin pushear") }
-        if status.behind > 0 { parts.append(status.behind == 1 ? "1 commit sin traer" : "\(status.behind) commits sin traer") }
+        if n > 0 { parts.append(n == 1 ? String(localized: "1 archivo con cambios") : String(localized: "\(n) archivos con cambios")) }
+        if status.ahead > 0 { parts.append(status.ahead == 1 ? String(localized: "1 commit sin pushear") : String(localized: "\(status.ahead) commits sin pushear")) }
+        if status.behind > 0 { parts.append(status.behind == 1 ? String(localized: "1 commit sin traer") : String(localized: "\(status.behind) commits sin traer")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -251,15 +251,15 @@ struct UpstreamSummary: View {
                     .font(HiveFont.panelTitle)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(status?.upstream ?? "Sin rama remota")
+                Text(status?.upstream ?? String(localized: "Sin rama remota"))
                     .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
             if let status {
-                if status.ahead > 0 { Chip(text: "↑ \(status.ahead)", help: "Commits sin pushear") }
-                if status.behind > 0 { Chip(text: "↓ \(status.behind)", help: "Commits sin traer") }
+                if status.ahead > 0 { Chip(text: "↑ \(status.ahead)", help: String(localized: "Commits sin pushear")) }
+                if status.behind > 0 { Chip(text: "↓ \(status.behind)", help: String(localized: "Commits sin traer")) }
             }
             Button {
                 store.refreshGit()

@@ -13,7 +13,7 @@ struct RemoteInfo: Equatable, Sendable {
         switch remote?.kind {
         case .gitlab: "GitLab"
         case .github: "GitHub"
-        default: "Remoto"
+        default: String(localized: "Remoto")
         }
     }
 
@@ -95,7 +95,7 @@ struct RemoteActionsMenu: View {
     @ViewBuilder private var menuItems: some View {
         let active = store.isActive(branch, in: project)
         Button {
-            perform("Trayendo cambios…", title: "No pude traer los cambios", cancelled: "Cancelaste «Traer cambios»") { git, dir, _ in
+            perform(String(localized: "Trayendo cambios…"), title: String(localized: "No pude traer los cambios"), cancelled: String(localized: "Cancelaste «Traer cambios»")) { git, dir, _ in
                 git.pull(ffOnly: true, in: dir)
             }
         } label: {
@@ -104,7 +104,7 @@ struct RemoteActionsMenu: View {
         .disabled(!active)
         .help(active ? "git pull --ff-only" : "Hacé checkout de la rama para traer sus cambios")
         Button {
-            perform("Publicando…", title: "No pude publicar la rama", cancelled: "Cancelaste la publicación de «\(branch.name)»") { git, dir, name in
+            perform(String(localized: "Publicando…"), title: String(localized: "No pude publicar la rama"), cancelled: String(localized: "Cancelaste la publicación de «\(branch.name)»")) { git, dir, name in
                 git.push(branch: name, setUpstream: true, in: dir)
             }
         } label: {
@@ -155,7 +155,7 @@ struct RemoteActionsMenu: View {
             BrowserLink.open(url)
             return
         }
-        perform("Publicando…", title: "No pude publicar la rama", cancelled: "Cancelaste la publicación de «\(branch.name)»", { git, dir, name in
+        perform(String(localized: "Publicando…"), title: String(localized: "No pude publicar la rama"), cancelled: String(localized: "Cancelaste la publicación de «\(branch.name)»"), { git, dir, name in
             git.push(branch: name, setUpstream: true, in: dir)
         }, then: { BrowserLink.open(url) })
     }

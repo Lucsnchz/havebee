@@ -10,7 +10,7 @@ struct GitProblemBanner: View {
 
     /// `places`: los proyectos donde falla, o vacío si falla en todos.
     static func title(in places: [String]) -> String {
-        places.isEmpty ? "git no responde" : "git no responde en \(NameList.text(places))"
+        places.isEmpty ? String(localized: "git no responde") : String(localized: "git no responde en \(NameList.text(places))")
     }
 
     var body: some View {

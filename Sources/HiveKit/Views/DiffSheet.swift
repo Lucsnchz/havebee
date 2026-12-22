@@ -145,7 +145,7 @@ struct DiffSheet: View {
     /// Título de cada grupo de la lista, con los mismos nombres que el panel de cambios: «Preparados» y
     /// «Sin preparar», o «Cambios» si no hay nada preparado.
     static func sectionTitle(staged: Bool, hasStaged: Bool) -> String {
-        staged ? "Preparados" : ChangesList.unstagedTitle(hasStaged: hasStaged)
+        staged ? String(localized: "Preparados") : ChangesList.unstagedTitle(hasStaged: hasStaged)
     }
 
     private func header(_ file: DiffTarget.File) -> some View {
@@ -160,7 +160,7 @@ struct DiffSheet: View {
                 Text(badge)
                     .font(HiveFont.mono.weight(.semibold))
                     .foregroundStyle(ChangeColors.color(for: badge))
-                if file.staged { Chip(text: "Preparado") }
+                if file.staged { Chip(text: String(localized: "Preparado")) }
                 Spacer(minLength: 0)
                 if let diff, !diff.lines.isEmpty {
                     Text("+\(diff.addedCount)").foregroundStyle(ChangeColors.color(for: "A"))
@@ -214,7 +214,7 @@ struct DiffSheet: View {
                 .foregroundStyle(Theme.danger)
             } else {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(done ?? "Archivo en conflicto" + (operation.map { " · \($0.label)" } ?? ""))
+                    Text(done ?? operation.map { String(localized: "Archivo en conflicto · \($0.label)") } ?? String(localized: "Archivo en conflicto"))
                         .font(HiveFont.secondary.weight(.medium))
                         .lineLimit(1)
                     if done == nil, let resolveError {
@@ -300,9 +300,9 @@ struct DiffSheet: View {
             } else if let message = diff.message {
                 placeholder(message, below: outdated)
             } else if diff.isBinary && diff.lines.isEmpty {
-                placeholder("Archivo binario: no se puede mostrar el diff.", below: outdated)
+                placeholder(String(localized: "Archivo binario: no se puede mostrar el diff."), below: outdated)
             } else if diff.lines.isEmpty {
-                placeholder("Sin diferencias para mostrar.", below: outdated)
+                placeholder(String(localized: "Sin diferencias para mostrar."), below: outdated)
             } else {
                 let picked = picked(in: diff, draft: draftAnchor == nil ? nil : draft)
                 ScrollView {
@@ -423,9 +423,9 @@ struct DiffSheet: View {
     private func perform(_ choice: ConflictChoice, file: DiffTarget.File, operation: GitOperation?) {
         let resolution = ConflictPrompt.resolution(for: choice, swapsOursAndTheirs: operation?.swapsOursAndTheirs == true)
         let message = switch choice {
-        case .mine: "Te quedaste con tu versión."
-        case .theirs: "Te quedaste con la versión de ellos."
-        case .markResolved: "Marcado como resuelto: quedó preparado para el commit."
+        case .mine: String(localized: "Te quedaste con tu versión.")
+        case .theirs: String(localized: "Te quedaste con la versión de ellos.")
+        case .markResolved: String(localized: "Marcado como resuelto: quedó preparado para el commit.")
         }
         resolve(file, resolution: resolution, message: message)
     }
@@ -442,8 +442,8 @@ struct DiffSheet: View {
             if r.ok {
                 resolved[path] = message
             } else {
-                let detail = r.errorMessage.isEmpty ? "git terminó con el código \(r.status)." : r.errorMessage
-                resolveError = "No pude resolverlo: \(detail)"
+                let detail = r.errorMessage.isEmpty ? String(localized: "git terminó con el código \(r.status).") : r.errorMessage
+                resolveError = String(localized: "No pude resolverlo: \(detail)")
             }
             store.refreshGit()
             await load()

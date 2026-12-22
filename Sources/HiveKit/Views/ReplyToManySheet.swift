@@ -23,7 +23,7 @@ struct ReplyToManySheet: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             VStack(alignment: .leading, spacing: 8) {
-                ReplyField(text: $replies.manyText, placeholder: "Qué les respondés…", label: "Respuesta para varias sesiones",
+                ReplyField(text: $replies.manyText, placeholder: String(localized: "Qué les respondés…"), label: String(localized: "Respuesta para varias sesiones"),
                            onSend: { store.sendToMany(targets) }, onCancel: { replies.showsMany = false })
                     .replyBox()
                 SavedRepliesButton(text: $replies.manyText)
@@ -31,18 +31,18 @@ struct ReplyToManySheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    section("La pueden recibir", note: ready.isEmpty ? "Ninguna sesión puede recibir una respuesta ahora." : nil) {
+                    section(String(localized: "La pueden recibir"), note: ready.isEmpty ? String(localized: "Ninguna sesión puede recibir una respuesta ahora.") : nil) {
                         ForEach(ready) { candidate in
                             Toggle(isOn: Binding(get: { chosen.contains(candidate.id) }, set: { on in
                                 self.chosen = on ? chosen.union([candidate.id]) : chosen.subtracting([candidate.id])
                             })) {
-                                row(candidate, detail: candidate.failed ? "Se cortó por un error" : nil)
+                                row(candidate, detail: candidate.failed ? String(localized: "Se cortó por un error") : nil)
                             }
                             .toggleStyle(.checkbox)
                         }
                     }
                     if !busy.isEmpty {
-                        section("Ahora no la pueden recibir") {
+                        section(String(localized: "Ahora no la pueden recibir")) {
                             ForEach(busy) { row($0, detail: $0.gate.reason) }
                         }
                     }

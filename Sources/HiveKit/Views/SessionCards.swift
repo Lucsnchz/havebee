@@ -152,11 +152,11 @@ struct SessionCard: View {
         if let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty {
             return Summary(text: notice, isNotice: true)
         }
-        if working { return Summary(text: doing ?? "Trabajando en lo que le pediste.", isNotice: false) }
+        if working { return Summary(text: doing ?? String(localized: "Trabajando en lo que le pediste."), isNotice: false) }
         if let message = session.lastMessage, !message.isEmpty { return Summary(text: message, isNotice: false) }
         let title = (title ?? "").trimmingCharacters(in: .whitespaces)
         if !title.isEmpty { return Summary(text: title, isNotice: false) }
-        return Summary(text: session.kind.isAgent ? "Todavía sin respuestas." : "Terminal en \(branchName).", isNotice: false)
+        return Summary(text: session.kind.isAgent ? String(localized: "Todavía sin respuestas.") : String(localized: "Terminal en \(branchName)."), isNotice: false)
     }
 
     private func accessibilityText(status: SessionStatus, unseen: Bool) -> String {
@@ -188,7 +188,7 @@ struct NewSessionCard: View {
                 // Abajo y no en una esquina: con la ventana angosta, la esquina tapaba el logo.
                 // Las tarjetas igualan su alto en la fila (ver BranchDetailView).
                 if !installed {
-                    Chip(text: "No instalado")
+                    Chip(text: String(localized: "No instalado"))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity)
@@ -250,7 +250,7 @@ struct ArchivedSessions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DisclosureHeader(title: "Archivadas", count: sessions.count, expanded: $expanded, fillsWidth: false)
+            DisclosureHeader(title: String(localized: "Archivadas"), count: sessions.count, expanded: $expanded, fillsWidth: false)
             if expanded {
                 VStack(spacing: 0) {
                     ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
@@ -272,7 +272,7 @@ struct ArchivedSessions: View {
             AgentLogo(kind: session.kind, size: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.name).font(HiveFont.name)
-                Text(session.recoveredDraft.map { "Borrador sin mandar: \($0)" } ?? session.lastMessage ?? "Sin respuestas guardadas.")
+                Text(session.recoveredDraft.map { String(localized: "Borrador sin mandar: \($0)") } ?? session.lastMessage ?? String(localized: "Sin respuestas guardadas."))
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)

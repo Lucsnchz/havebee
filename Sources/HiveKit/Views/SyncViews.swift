@@ -216,14 +216,15 @@ struct AwayProjectActions: View {
     }
 
     private var summary: String {
-        let sessions = switch project.sessions {
-        case 0: ""
-        case 1: " Tiene 1 sesión."
-        default: " Tiene \(project.sessions) sesiones."
+        let sessions: String? = switch project.sessions {
+        case 0: nil
+        case 1: String(localized: "Tiene 1 sesión.")
+        default: String(localized: "Tiene \(project.sessions) sesiones.")
         }
-        return project.remote == nil
-            ? "Está en otra de tus computadoras, sin remoto de git: elegí la carpeta donde lo tenés acá." + sessions
-            : "Está en otra de tus computadoras. Clonalo, elegí la carpeta donde ya lo tenés u ocultalo acá." + sessions
+        let place = project.remote == nil
+            ? String(localized: "Está en otra de tus computadoras, sin remoto de git: elegí la carpeta donde lo tenés acá.")
+            : String(localized: "Está en otra de tus computadoras. Clonalo, elegí la carpeta donde ya lo tenés u ocultalo acá.")
+        return [place, sessions].compactMap { $0 }.joined(separator: " ")
     }
 
 }
@@ -256,8 +257,8 @@ extension AppStore {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Elegir"
-        panel.message = "Elegí la carpeta donde tenés «\(away.name)» en esta computadora"
+        panel.prompt = String(localized: "Elegir")
+        panel.message = String(localized: "Elegí la carpeta donde tenés «\(away.name)» en esta computadora")
         panel.directoryURL = URL(fileURLWithPath: (away.folder as NSString).deletingLastPathComponent)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await linkAwayProject(id, at: url.path) }

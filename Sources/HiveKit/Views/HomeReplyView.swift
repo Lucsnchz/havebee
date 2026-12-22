@@ -22,11 +22,11 @@ struct HomeReplyView: View {
             Divider()
             answer(replies)
             if writes {
-                ReplyField(text: $replies.text, placeholder: "Responder…", label: "Responder a \(session.name)",
+                ReplyField(text: $replies.text, placeholder: String(localized: "Responder…"), label: String(localized: "Responder a \(session.name)"),
                            onSend: store.sendHomeReply, onCancel: replies.close)
                     .replyBox()
             }
-            if let reason = gate.reason { hold(reason + (replies.hasDraft(session.id) ? ". Lo que escribiste queda acá." : ".")) }
+            if let reason = gate.reason { hold(replies.hasDraft(session.id) ? String(localized: "\(reason). Lo que escribiste queda acá.") : "\(reason).") }
             // En una sola columna de una ventana chica, en dos renglones: los nombres van enteros.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
