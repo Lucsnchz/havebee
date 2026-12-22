@@ -29,6 +29,22 @@ private final class SheetWindow {
         return find(host)
     }
 
+    /// Lo que dice la ayuda en el medio del pedido, como lo pide macOS al mostrarla.
+    func promptHelp() -> String? {
+        typealias Ask = @convention(c) (AnyObject, Selector, NSPoint, UnsafeMutablePointer<NSRect>) -> Unmanaged<NSString>?
+        let selector = NSSelectorFromString("dynamicToolTipStringAtPoint:trackingRect:")
+        guard let editor else { return nil }
+        let point = editor.convert(NSPoint(x: editor.bounds.midX, y: editor.bounds.midY), to: host)
+        for area in host.trackingAreas {
+            guard let owner = area.owner as? NSObject, owner.responds(to: selector) else { continue }
+            var rect = NSRect.zero
+            if let text = unsafeBitCast(owner.method(for: selector), to: Ask.self)(owner, selector, point, &rect) {
+                return text.takeUnretainedValue() as String
+            }
+        }
+        return nil
+    }
+
     func key(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
                                       context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
@@ -96,6 +112,24 @@ struct NewSessionViewTests {
         let preferences = SnapshotDefaults()
         await check(NewBranchSheet(projectId: project.id).environment(store), size: CGSize(width: 500, height: 760),
                     name: "w1-04-nueva-rama-con-pedido", defaults: preferences.defaults, settle: 0.8)
+    }
+
+    @Test("La ayuda del cuadro del pedido avisa que no pongas claves, en las dos hojas")
+    func promptHelp() async throws {
+        let store = world.makeStore()
+        let repo = GitRepo(name: "tienda")
+        await store.addProject(at: repo.path)
+        let project = try #require(store.repoProjects.first)
+        let defaults = SnapshotDefaults().defaults
+        let sheets = [SheetWindow(NewSessionSheet(target: NewSessionTarget(branchId: project.branches[0].id, kind: .claude)).environment(store), defaults: defaults),
+                      SheetWindow(NewBranchSheet(projectId: project.id).environment(store), defaults: defaults)]
+        for sheet in sheets {
+            #expect(await waitUntil {
+                sheet.host.layoutSubtreeIfNeeded()
+                return sheet.promptHelp() == "No pongas claves acá: otros programas de esta Mac pueden ver el pedido"
+            })
+            sheet.close()
+        }
     }
 
     @Test("La sesión que se cerró sin confirmar el pedido lo muestra para copiarlo, con el nombre de su agente")

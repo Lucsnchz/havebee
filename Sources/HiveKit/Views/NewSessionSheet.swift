@@ -136,6 +136,8 @@ struct SessionPromptField: View {
             .frame(height: height)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.15)))
+            // Va en los argumentos del agente, y esos los lee cualquiera con `ps`.
+            .help("No pongas claves acá: otros programas de esta Mac pueden ver el pedido")
             if SessionStart(prompt: prompt).isPromptTooLong {
                 Text("Es muy largo para mandarlo al arrancar. Guardalo en un archivo y pedile que lo lea.")
                     .font(HiveFont.meta)
