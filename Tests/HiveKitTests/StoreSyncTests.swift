@@ -772,6 +772,65 @@ struct StoreFollowTests {
         #expect(c.officeStore.sessionContext(id)?.session.recoveredDraft == draft)
     }
 
+    @Test("Si quitás en otra computadora la sesión o su proyecto, el borrador que quedó acá se guarda en una archivada, con un aviso", arguments: [false, true])
+    func draftSurvivesRemoval(wholeProject: Bool) async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id, draft = "Borrá las tablas viejas"
+        c.officeStore.projects.updateSession(id) { $0.start = SessionStart(prompt: draft) }
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        await c.sync()
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == c.houseDevice)
+        let name = try #require(c.officeStore.sessionContext(id)?.session.name)
+
+        #expect(await c.houseStore.performRemove(wholeProject ? .project(w.project.id) : .session(id)))
+        await c.sync()
+        await c.sync()
+        #expect(c.officeStore.sessionContext(id) == nil)
+        let place = try #require(wholeProject ? c.officeStore.scratchProject : c.officeStore.project(w.project.id))
+        let kept = try #require(place.allSessions.first { $0.recoveredDraft != nil })
+        #expect(kept.isArchived && kept.name == name && kept.recoveredDraft == draft && kept.agentSessionId == nil)
+        let post = try #require(c.office.notifier.posts.last)
+        #expect(post.title == "Guardé un borrador que no se envió" && post.body.contains("«\(wholeProject ? place.name : "main")»"))
+        c.officeStore.openFromNotification(post.sessionId)
+        #expect(c.officeStore.selection == .branch(place.branches[0].id))
+
+        // Restaurada, abre una conversación nueva con el borrador a la vista: no se manda solo.
+        let launches = c.office.processes.launches.count
+        c.officeStore.unarchive(kept.id)
+        c.officeStore.activate(kept.id)
+        #expect(c.office.processes.launches.count == launches + 1)
+        #expect(c.office.processes.launches.last?.args.contains { $0.contains(draft) } == false)
+        #expect(c.officeStore.sessionContext(kept.id)?.session.recoveredDraft == draft)
+    }
+
+    @Test("Al quitar en la otra la archivada que guardaba el borrador, se va: no aparece otra")
+    func draftDoesNotComeBack() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        c.officeStore.projects.updateSession(w.session.id) { $0.recoveredDraft = "Hola" }
+        #expect(await c.houseStore.performRemove(.session(w.session.id)))
+        await c.sync()
+        await c.sync()
+        let kept = try #require(c.officeStore.project(w.project.id)?.allSessions.first)
+        #expect(kept.recoveredDraft == "Hola" && c.houseStore.sessionContext(kept.id)?.session.recoveredDraft == nil)
+        #expect(await c.houseStore.performRemove(.session(kept.id)))
+        await c.sync()
+        await c.sync()
+        #expect(c.officeStore.project(w.project.id)?.allSessions.isEmpty == true)
+    }
+
+    @Test("Al salir de la cuenta, el borrador que escribiste acá en una sesión que sigue en otra computadora no se pierde")
+    func draftSurvivesSignOut() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        c.houseStore.projects.updateSession(w.session.id) { $0.recoveredDraft = "Hola" }
+        await c.houseStore.account.signOut()
+        let sessions = try #require(c.houseStore.project(w.project.id)?.allSessions)
+        #expect(sessions.map(\.recoveredDraft) == ["Hola"] && sessions[0].isArchived && sessions[0].id != w.session.id)
+    }
+
     @Test("Una computadora que se actualiza después de que llegó una segunda opinión la abre en solo lectura desde la primera vez")
     func secondOpinionAfterUpdate() async throws {
         let c = try await TwoComputers()

@@ -274,6 +274,7 @@ extension AppStore {
                 for index in project.branches.indices { project.branches[index].sessions.removeAll { gone.contains($0.id) } }
                 project.branches.removeAll { $0.absent == true && $0.sessions.isEmpty }
             }
+            keepDrafts(of: project, gone: gone)
             if let updated = self.project(project.id) {
                 sync.state.known[Self.ref(project.id)] = ProjectSync.entities(in: localValues(updated, sync))
             }
@@ -561,6 +562,7 @@ extension AppStore {
         }
         let survivor = besideSurvivor(removing: goneSessions)
         projects.updateProject(new.id) { $0 = new }
+        keepDrafts(of: old, gone: Set(goneSessions))
         switch selection {
         case .session(let id)? where goneSessions.contains(id): select(survivor.map { .session($0) } ?? .project(new.id))
         case .branch(let id)? where goneBranches.contains(id): select(.project(new.id))
@@ -586,8 +588,34 @@ extension AppStore {
         discardRemoteOperations { branchIds.contains($0) }
         let selectionWasInside = projects.contains(selection, inProject: id)
         projects.remove(at: index)
+        keepDrafts(of: project, gone: Set(project.allSessions.map(\.id)))
         if selectionWasInside { select(nil) }
         scheduleSave()
+    }
+
+    /// Lo que escribiste acá y el agente no recibió, en sesiones que se fueron sin que las quitaras en esta
+    /// computadora: queda en una archivada nueva, sin la conversación, en su rama (o en «Terminales» si el proyecto
+    /// tampoco está). Es de fondo, así que lo cuenta un aviso.
+    private func keepDrafts(of project: Project, gone: Set<UUID>) {
+        for branch in project.branches {
+            for var session in branch.sessions where gone.contains(session.id) {
+                session.keepPromptAsDraft()
+                let left = self.project(project.id)?.branches
+                // Una archivada que nunca se abrió ya era solo el borrador: si la quitás, no vuelve.
+                guard let draft = session.recoveredDraft, !session.isArchived || session.lastLaunchedAt != nil,
+                      let place = left?.first(where: { $0.id == branch.id }) ?? left?.first ?? projects.scratch?.branches.first,
+                      let home = branchContext(place.id)?.project else { continue }
+                let now = environment.now()
+                let kept = Session(name: session.name, kind: session.kind, createdAt: now, archivedAt: now, autoNamed: session.autoNamed,
+                                   recoveredDraft: draft, tabOrder: projects.takeTabOrder(in: home.id), start: session.start)
+                projects.updateBranch(place.id) { $0.sessions.append(kept) }
+                runtimes[kept.id] = SessionRuntime(sessionId: kept.id, kind: kept.kind)
+                // Con el id de la rama: al tocarlo se abre ahí, donde están las archivadas.
+                environment.notifier.post(sessionId: place.id, title: "Guardé un borrador que no se envió", subtitle: home.name,
+                                          body: "«\(session.name)» ya no está en esta computadora. Lo que habías escrito quedó en las archivadas de «\(home.isScratch ? home.name : place.name)».",
+                                          kind: .info)
+            }
+        }
     }
 
     // MARK: - Subir
