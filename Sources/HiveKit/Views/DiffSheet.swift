@@ -153,22 +153,15 @@ struct DiffSheet: View {
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 FileIcon(path: file.change.path, size: 18)
-                Group {
-                    if let original = file.change.originalPath {
-                        Text(original).foregroundStyle(.secondary) + Text("  →  ").foregroundStyle(.tertiary) + Text(file.change.path)
-                    } else {
-                        Text(file.change.path)
-                    }
-                }
-                .font(HiveFont.heading)
-                .lineLimit(1)
-                .truncationMode(.head)
-                .textSelection(.enabled)
+                title(file.change)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .textSelection(.enabled)
                 Text(badge)
                     .font(HiveFont.mono.weight(.semibold))
                     .foregroundStyle(ChangeColors.color(for: badge))
                 if file.staged { Chip(text: "Preparado") }
-                Spacer()
+                Spacer(minLength: 0)
                 if let diff, !diff.lines.isEmpty {
                     Text("+\(diff.addedCount)").foregroundStyle(ChangeColors.color(for: "A"))
                     Text("−\(diff.removedCount)").foregroundStyle(ChangeColors.color(for: "D"))
@@ -186,6 +179,14 @@ struct DiffSheet: View {
                 conflictBar(file)
             }
         }
+    }
+
+    /// La ruta, con el nombre más grande que la carpeta: entera en esa letra se cortaba mucho antes.
+    private func title(_ change: GitChange) -> Text {
+        let name = change.fileName + (change.path.hasSuffix("/") ? "/" : "")
+        let path = Text(change.path.dropLast(name.count)).foregroundStyle(.secondary) + Text(name).font(HiveFont.panelTitle)
+        guard let original = change.originalPath else { return path }
+        return Text(original).foregroundStyle(.secondary) + Text("  →  ").foregroundStyle(.tertiary) + path
     }
 
     /// Barra para resolver un conflicto sin salir de la hoja. «Usar la mía» y «Usar la de ellos» (y

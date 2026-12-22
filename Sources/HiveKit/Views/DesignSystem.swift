@@ -143,7 +143,9 @@ enum HiveFont {
     static let title = Font.system(size: Size.title, weight: .bold)
     /// La frase debajo del saludo y lo que escribís en el buscador.
     static let lead = Font.system(size: 15)
-    /// El título de una sección, de un panel o de un aviso.
+    /// La rama del panel de cambios y el archivo del diff: un paso arriba de «Cambios», la sección que tienen al lado.
+    static let panelTitle = Font.system(size: 15, weight: .semibold)
+    /// El título de una sección o de un aviso.
     static let heading = Font.system(size: Size.body, weight: .semibold)
     /// El nombre de una tarjeta o de una fila: más fino que el título de la sección en la que está.
     static let name = Font.system(size: Size.body, weight: .medium)

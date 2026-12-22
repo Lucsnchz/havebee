@@ -248,7 +248,7 @@ struct UpstreamSummary: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(status?.branch ?? branchName)
-                    .font(HiveFont.heading)
+                    .font(HiveFont.panelTitle)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(status?.upstream ?? "Sin rama remota")

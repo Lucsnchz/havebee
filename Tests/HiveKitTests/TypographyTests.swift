@@ -73,6 +73,37 @@ struct TypographyTests {
         #expect(sizes.allSatisfy { HiveFont.initials("WM", in: $0) == "WM" && HiveFont.initials("🚀🚀", in: $0) == "🚀" })
     }
 
+    /// Lo que ocupan las letras de un texto con esa letra, para compararlo con lo que dibuja una vista.
+    private static func ink(_ text: String, _ font: Font) async throws -> CGSize {
+        let sample = Text(text).font(font).fixedSize().padding(20)
+        let rep = try #require(await Snapshot.render(sample, size: CGSize(width: 480, height: 60), name: "letra-muestra",
+                                                     defaults: SnapshotDefaults().defaults, settle: 0.05).first)
+        return ink(rep, in: CGRect(x: 0, y: 0, width: 480, height: 60)) { _ in WindowBench.color(rep, 1, 1) }.size
+    }
+
+    /// Las letras de una zona de la imagen son las de ese texto con esa letra.
+    private static func expect(_ text: String, _ font: Font, in rep: NSBitmapImageRep, _ area: CGRect,
+                               at location: SourceLocation = #_sourceLocation) async throws {
+        let drawn = ink(rep, in: area) { _ in WindowBench.color(rep, area.minX, area.minY) }.size
+        let expected = try await ink(text, font)
+        #expect(abs(drawn.width - expected.width) <= 1 && abs(drawn.height - expected.height) <= 1, "\(text): \(drawn), y va \(expected)",
+                sourceLocation: location)
+    }
+
+    @Test("El nombre de la rama y el del archivo pesan más que «Cambios», la sección que tienen al lado")
+    func panelTitles() async throws {
+        let f = try await DiffCommentSheetTests.Fixture(), defaults = SnapshotDefaults().defaults
+        let project = try #require(f.store.repoProjects.first), branch = try #require(project.branches.first)
+        let panel = try #require(await Snapshot.render(ChangesPanel(project: project, branch: branch).environment(f.store),
+                                                       size: CGSize(width: 320, height: 300), name: "letra-02-cambios", defaults: defaults).first)
+        try await Self.expect(branch.name, HiveFont.panelTitle, in: panel, CGRect(x: 32, y: 4, width: 120, height: 25))
+        try await Self.expect("Cambios", HiveFont.heading, in: panel, CGRect(x: 24, y: 58, width: 120, height: 24))
+        let sheet = try #require(await Snapshot.render(DiffSheet(target: f.target).environment(f.store),
+                                                       size: CGSize(width: 1060, height: 680), name: "letra-03-diff", defaults: defaults).first)
+        try await Self.expect("Cambios", HiveFont.heading, in: sheet, CGRect(x: 4, y: 4, width: 120, height: 24))
+        try await Self.expect("Order.php", HiveFont.panelTitle, in: sheet, CGRect(x: 327, y: 4, width: 78, height: 36))
+    }
+
     // MARK: - Que no vuelvan los tamaños sueltos
 
     /// Lo que no puede estar en una vista: un tamaño escrito a mano, un estilo del sistema (`.caption` mide 10 puntos) o
