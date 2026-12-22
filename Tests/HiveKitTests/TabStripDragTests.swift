@@ -154,6 +154,19 @@ final class TabBarBench {
         try await pause()
     }
 
+    /// Escape. `false`: la tira lo dejó seguir hasta la terminal. (En los tests no hay una ventana activa que lo
+    /// reciba, y el orden de los monitores del sistema no es fijo: se le pregunta a la tira.)
+    @discardableResult
+    func escape() throws -> Bool {
+        (strip.anchor as? TabStripAnchor.AnchorView)?.handle(try escapeKey()) ?? false
+    }
+
+    func escapeKey() throws -> NSEvent {
+        try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                      windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                                      charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+    }
+
     /// La rueda del mouse o el trackpad (`phase`) en un punto de la ventana. Devuelve cuánto corrió la tira.
     func scroll(_ dy: CGFloat, dx: CGFloat = 0, at point: NSPoint, precise: Bool = false, phase: NSEvent.Phase = [],
                 momentum: NSEvent.Phase = []) -> CGFloat {
@@ -369,10 +382,7 @@ struct TabStripDragTests {
         let front = try b.point("A", along: 0.05)
         try await b.press(b.point("Y"), moveTo: front)
         #expect(b.strip.drag?.target == 0)
-        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                                windowNumber: b.window.windowNumber, context: nil, characters: "\u{1b}",
-                                                charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-        NSApp.sendEvent(key)
+        NSApp.sendEvent(try b.escapeKey())
         #expect(b.strip.drag == nil)
         try b.mouse(.leftMouseDragged, NSPoint(x: front.x + 20, y: 20))
         #expect(b.strip.drag == nil)
@@ -381,6 +391,36 @@ struct TabStripDragTests {
         #expect(b.tabs.tabs == "A B C X Y")
         try await b.drag("Y", to: b.point("A", along: 0.05))
         #expect(b.tabs.tabs == "Y A B C X")
+        // Cancelar sin haberla sacado de su lugar tampoco la elige.
+        let c = try b.point("C")
+        try await b.press(c, moveTo: NSPoint(x: c.x + 10, y: 20), steps: 3)
+        try b.escape()
+        try b.mouse(.leftMouseUp, c)
+        try await b.settle()
+        #expect(b.tabs.store.selection == .project(b.tabs.projectId))
+    }
+
+    @Test("Después de cancelar, otro Escape no llega a la terminal hasta que soltás el botón")
+    func escapeAgain() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        #expect(try !b.escape())
+        let front = try b.point("A", along: 0.05)
+        try await b.press(b.point("Y"), moveTo: front)
+        for _ in 1...3 {
+            #expect(try b.escape())
+            try b.mouse(.leftMouseDragged, front)
+        }
+        #expect(b.strip.drag == nil)
+        try b.mouse(.leftMouseUp, front)
+        try await b.settle()
+        #expect(try !b.escape() && b.tabs.tabs == "A B C X Y")
+        // Si la pestaña se va mientras la arrastrás, tampoco queda tomado.
+        try await b.press(b.point("Y"), moveTo: front)
+        b.tabs.store.archive(b.tabs.id("Y"))
+        try await b.pause()
+        try b.mouse(.leftMouseUp, front)
+        try await b.settle()
+        #expect(try !b.escape() && b.strip.drag == nil)
     }
 
     @Test("Si mientras arrastrás se abre o se cierra otra, cae donde se ve; si se va la que arrastrás, no pasa nada")

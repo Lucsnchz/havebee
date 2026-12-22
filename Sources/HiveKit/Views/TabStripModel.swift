@@ -64,7 +64,6 @@ final class TabStripModel {
     @ObservationIgnored private var tabs: [TabStrip.Tab] = []
     /// Cancelaste con Escape: lo que queda del gesto, hasta soltar el botón, no hace nada.
     @ObservationIgnored private var isCancelled = false
-    @ObservationIgnored private var escapeMonitor: Any?
     @ObservationIgnored private var edgeScroll: Task<Void, Never>?
     @ObservationIgnored private var revealing: Task<Void, Never>?
 
@@ -154,11 +153,6 @@ final class TabStripModel {
             let cross = crosses[id].flatMap { $0.contains(inStrip(start)) ? $0 : nil }
             drag = TabDrag(id: id, home: frame, cross: cross, grab: inStrip(start).x - frame.minX, start: start.x,
                            widths: frames.mapValues(\.width), labels: labels, pointer: pointer.x)
-            escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard event.keyCode == 53 else { return event }
-                MainActor.assumeIsolated { self?.cancelDrag() }
-                return nil
-            }
         }
         drag?.pointer = pointer.x
         follow()
@@ -190,7 +184,15 @@ final class TabStripModel {
         CGPoint(x: visible.lowerBound + point.x, y: point.y - strip.minY)
     }
 
-    /// Escape, o el sistema cortó el gesto: todo queda como estaba.
+    /// Escape cancela. Devuelve true si se ocupó: desde que empezás a arrastrar hasta que soltás el botón, así
+    /// apretarlo de nuevo no sigue hasta la terminal, donde frenaría al agente.
+    func escape() -> Bool {
+        guard drag != nil || isCancelled else { return false }
+        cancelDrag()
+        return true
+    }
+
+    /// Escape, o se fue la pestaña: todo queda como estaba.
     func cancelDrag() {
         guard drag != nil else { return }
         isCancelled = true
@@ -207,8 +209,6 @@ final class TabStripModel {
         drag = nil
         edgeScroll?.cancel()
         edgeScroll = nil
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
     }
 
     /// Pone la pestaña debajo del puntero, sin salirse de lo que se ve, y busca dónde caería.
@@ -269,7 +269,8 @@ final class TabStripModel {
 }
 
 /// Va detrás de las pestañas, con su mismo tamaño: le da a `TabStripModel` el desplazamiento de la tira y
-/// hace que la rueda del mouse la mueva de costado y que apretarla sobre una pestaña cuente como un clic.
+/// hace que la rueda del mouse la mueva de costado, que apretarla sobre una pestaña cuente como un clic y que
+/// Escape cancele un arrastre.
 struct TabStripAnchor: NSViewRepresentable {
     let strip: TabStripModel
 
@@ -283,27 +284,29 @@ struct TabStripAnchor: NSViewRepresentable {
     final class AnchorView: NSView {
         weak var strip: TabStripModel?
         private var observer: NSObjectProtocol?
-        private var mouseMonitor: Any?
+        private var monitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let observer { NotificationCenter.default.removeObserver(observer) }
-            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            if let monitor { NSEvent.removeMonitor(monitor) }
             observer = nil
-            mouseMonitor = nil
+            monitor = nil
             guard window != nil, let clip = enclosingScrollView?.contentView else { return }
             clip.postsBoundsChangedNotifications = true
             observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip,
                                                               queue: nil) { [weak self] _ in
                 MainActor.assumeIsolated { self?.strip?.scrolled() }
             }
-            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseDown, .otherMouseUp]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .otherMouseDown, .otherMouseUp]) { [weak self] event in
                 MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
             }
         }
 
-        /// Solo lo que pasa sobre la tira de esta ventana, sin una hoja encima. Devuelve true si se ocupó.
+        /// Escape, y del mouse solo lo que pasa sobre la tira de esta ventana, sin una hoja encima. Devuelve
+        /// true si se ocupó.
         func handle(_ event: NSEvent) -> Bool {
+            if event.type == .keyDown { return event.keyCode == 53 && strip?.escape() == true }
             guard event.window === window, window?.attachedSheet == nil, let scroll = enclosingScrollView,
                   scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
             if event.type == .scrollWheel { return wheel(event, visible: scroll.bounds.width) }
