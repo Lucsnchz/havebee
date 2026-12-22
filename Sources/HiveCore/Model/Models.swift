@@ -340,14 +340,17 @@ public struct HiveState: Codable, Equatable, Sendable {
     /// Rama que tenía la carpeta principal de cada repo ("" si HEAD estaba desacoplado), para no
     /// leer git al arrancar. Los estados viejos no la tienen.
     public var mainHeads: [UUID: String]?
+    /// Las dos sesiones que se ven una al lado de la otra en cada proyecto. Los estados viejos no las tienen.
+    public var pairs: [UUID: SessionPair]?
 
     public init(projects: [Project], selection: SidebarItem? = nil, expanded: [UUID] = [], lastSessions: [UUID: UUID]? = nil,
-                mainHeads: [UUID: String]? = nil) {
+                mainHeads: [UUID: String]? = nil, pairs: [UUID: SessionPair]? = nil) {
         self.projects = projects
         self.selection = selection
         self.expanded = expanded
         self.lastSessions = lastSessions
         self.mainHeads = mainHeads
+        self.pairs = pairs
     }
 }
 

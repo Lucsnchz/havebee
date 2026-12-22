@@ -74,7 +74,7 @@ extension AppStore {
         guard let session = addSession(to: branch.id, kind: kind, start: start) else { return }
         launch(session.id) { [weak self] result in
             // Mientras arrancaba la pudiste abrir: ya la estás viendo.
-            guard let self, let rt = runtimes[session.id], !isFocused(session.id) else { return }
+            guard let self, let rt = runtimes[session.id], !isOnScreen(session.id) else { return }
             // Con un pedido ya está trabajando: queda sin ver cuando termine.
             let isWorking = result == .started && rt.status == .working
             rt.unseen = !isWorking
@@ -614,7 +614,9 @@ extension AppStore {
         }
         environment.notifier.clear(id)
         updateBadge()
-        let neighbor = ctx.project.neighborSession(of: id)
+        // Con otra al lado, queda ella a todo el ancho.
+        let neighbor = openPair?.other(than: id) ?? ctx.project.neighborSession(of: id)
+        let pair = pairs[ctx.project.id].flatMap { $0.contains(id) ? $0 : nil }
         let now = environment.now()
         projects.updateSession(id) { $0.archivedAt = now }
         scheduleSave()
@@ -622,18 +624,24 @@ extension AppStore {
         if wasOpen {
             select(neighbor.map { .session($0) } ?? .branch(ctx.branch.id))
         }
-        offerUndo("Archivaste «\(ctx.session.name)»") { [weak self] in self?.restoreArchived(id, select: wasOpen) }
+        offerUndo("Archivaste «\(ctx.session.name)»") { [weak self] in self?.restoreArchived(id, select: wasOpen, beside: pair) }
     }
 
     public func unarchive(_ id: UUID) {
         restoreArchived(id, select: true)
     }
 
-    /// Saca una sesión del archivo; `select`: abrirla (si era la que estabas mirando).
-    func restoreArchived(_ id: UUID, select reopen: Bool) {
+    /// Saca una sesión del archivo; `select`: abrirla (si era la que estabas mirando). `beside`: el par en el que
+    /// estaba, que vuelve si la otra sigue abierta sola.
+    func restoreArchived(_ id: UUID, select reopen: Bool, beside pair: SessionPair? = nil) {
         guard sessionContext(id)?.session.isArchived == true else { return }
         projects.updateSession(id) { $0.archivedAt = nil }
-        if let ctx = sessionContext(id) { expanded.formUnion([ctx.project.id, ctx.branch.id]) }
+        if let ctx = sessionContext(id) {
+            expanded.formUnion([ctx.project.id, ctx.branch.id])
+            if let pair, let other = pair.other(than: id), selection == .session(other), pairs[ctx.project.id] == nil {
+                pairs[ctx.project.id] = pair
+            }
+        }
         scheduleSave()
         if reopen { select(.session(id)) }
     }

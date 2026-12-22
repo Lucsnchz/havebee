@@ -505,6 +505,7 @@ extension AppStore {
         for (a, b) in zip(old.branches, new.branches) where a.id != b.id { ids[a.id] = b.id }
         var commands: [UUID: UUID] = [:]
         for (a, b) in zip(old.commands, new.commands) where a.id != b.id { commands[a.id] = b.id }
+        pairs[new.id] = pairs[old.id]
         projects[index] = new
         func map(_ item: SidebarItem?) -> SidebarItem? {
             switch item {
@@ -547,9 +548,10 @@ extension AppStore {
         for session in new.allSessions where runtimes[session.id] == nil {
             runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: session.kind)
         }
+        let survivor = besideSurvivor(removing: goneSessions)
         projects.updateProject(new.id) { $0 = new }
         switch selection {
-        case .session(let id)? where goneSessions.contains(id): select(.project(new.id))
+        case .session(let id)? where goneSessions.contains(id): select(survivor.map { .session($0) } ?? .project(new.id))
         case .branch(let id)? where goneBranches.contains(id): select(.project(new.id))
         default: break
         }

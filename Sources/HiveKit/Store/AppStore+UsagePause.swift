@@ -64,7 +64,7 @@ extension AppStore {
         // Si sigue sola no hay nada que hacer: se ve «En pausa» y listo. Si no, que lo sepas, una vez.
         guard !pause.resumesAlone, !rt.pauseTold else { return }
         rt.pauseTold = true
-        if !isFocused(rt.sessionId) { postNotification(rt.sessionId, body: text, status: .paused) }
+        if !isOnScreen(rt.sessionId) { postNotification(rt.sessionId, body: text, status: .paused) }
     }
 
     /// Ahora te toca a vos. La tarea sigue a medias: si salís sin seguirla, se retoma al reabrir.

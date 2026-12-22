@@ -252,7 +252,7 @@ extension AppStore {
 
     /// Te espera: si no la estás mirando, queda sin ver y avisa con `body`.
     private func markUnseen(_ rt: SessionRuntime, notify body: String?) {
-        if !isFocused(rt.sessionId) {
+        if !isOnScreen(rt.sessionId) {
             // Si ya había algo sin ver (una respuesta, por ejemplo), no es solo el pedido.
             rt.unseenByPermission = rt.status == .attention && (!rt.unseen || rt.unseenByPermission)
             rt.unseen = true
@@ -269,7 +269,7 @@ extension AppStore {
         guard let answeredAt = rt.answeredAt, now.timeIntervalSince(answeredAt) >= Self.answerGrace else { return }
         rt.answeredAt = nil
         // Si la estás mirando, ya lo ves.
-        guard !isFocused(rt.sessionId) else { return }
+        guard !isOnScreen(rt.sessionId) else { return }
         let text = "Sigue esperando que le respondas"
         rt.statusNotice = text
         markUnseen(rt, notify: text)

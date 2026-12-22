@@ -9,7 +9,9 @@ import Observation
 public final class AppStore {
     public static let shared = AppStore(environment: .live())
 
-    public internal(set) var projects: [Project] = []
+    public internal(set) var projects: [Project] = [] {
+        didSet { dropBrokenPairs() }
+    }
     /// Lo elegido en el sidebar o el riel. Observation avisa de un cambio antes de guardarlo, y si el
     /// aviso le llega a SwiftUI en medio de una actualización (la acción de un botón), redibuja ahí
     /// mismo y lee la selección anterior: las pestañas y la terminal se quedaban en el proyecto
@@ -20,6 +22,17 @@ public final class AppStore {
         set { storedSelection = newValue; navigationVersion &+= 1 }
     }
     private var storedSelection: SidebarItem?
+    /// Las dos sesiones que se ven una al lado de la otra en cada proyecto (ver `openPair`). Leerlas también lee
+    /// `navigationVersion`: al elegir una sesión pueden cambiar junto con la selección, en un solo aviso.
+    var pairs: [UUID: SessionPair] {
+        get { _ = navigationVersion; return storedPairs }
+        set { storedPairs = newValue; navigationVersion &+= 1 }
+    }
+    @ObservationIgnored private var storedPairs: [UUID: SessionPair] = [:]
+    /// El último panel que cerraste en cada proyecto: ⌘D lo vuelve a abrir igual.
+    @ObservationIgnored var closedPairs: [UUID: SessionPair] = [:]
+    /// Si en la ventana entran los dos paneles. Si no, se ve solo el que tiene el teclado (lo dice la vista).
+    var pairFits = true
     /// Sube con cada cambio de selección y al volver a elegir lo que ya estaba elegido, que así
     /// redibuja todo lo que depende de ella.
     private(set) var navigationVersion = 0
@@ -352,10 +365,21 @@ public final class AppStore {
             navigationVersion &+= 1
             return
         }
-        selection = item
-        if case .session(let id)? = item, let ctx = sessionContext(id) {
-            lastSessionByProject[ctx.project.id] = id
+        var pairs = pairs
+        if case .session(let id)? = item, let project = sessionContext(id)?.project {
+            pairs[project.id] = pairSeating(id, in: project)
+            lastSessionByProject[project.id] = id
         }
+        navigate(to: item, pairs: pairs)
+    }
+
+    /// Cambia lo elegido y los pares en un solo aviso: con dos, la vista mostraría un instante la sesión nueva
+    /// sola, a todo el ancho, y su agente redibujaría la pantalla dos veces.
+    func navigate(to item: SidebarItem?, pairs: [UUID: SessionPair]) {
+        // Quien se entere de este cambio todavía lee lo anterior, las dos cosas (ver `selection`).
+        storedSelection = item
+        storedPairs = pairs
+        navigationVersion &+= 1
         scheduleSave()
     }
 
@@ -399,7 +423,7 @@ public final class AppStore {
     }
 
     public func appBecameActive() {
-        if case .session(let id)? = selection, let rt = runtimes[id] { markSeen(rt) }
+        for id in shownSessions { if let rt = runtimes[id] { markSeen(rt) } }
         refreshGitChanges()
         checkIncomingHandoffs()
         syncSoon()
@@ -447,11 +471,12 @@ public final class AppStore {
         if focusTerminalRequest == id { focusTerminalRequest = nil }
     }
 
-    func isFocused(_ id: UUID) -> Bool {
-        environment.isAppActive() && selection == .session(id)
+    /// Si la tenés a la vista con la app adelante, tenga o no el teclado: no hace falta avisarte.
+    func isOnScreen(_ id: UUID) -> Bool {
+        environment.isAppActive() && shownSessions.contains(id)
     }
 
-    /// Si estás en esa rama o en una de sus sesiones, con la app adelante.
+    /// Si estás en esa rama o en una de sus sesiones (la del teclado), con la app adelante.
     func isViewing(_ branch: Branch) -> Bool {
         guard environment.isAppActive() else { return false }
         return selection == .branch(branch.id) || branch.sessions.contains { selection == .session($0.id) }

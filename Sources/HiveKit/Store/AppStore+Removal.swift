@@ -86,11 +86,12 @@ extension AppStore {
         switch item {
         case .session(let id):
             guard let ctx = sessionContext(id) else { return false }
+            let survivor = besideSurvivor(removing: [id])
             terminate([id])
             history.delete(id)
             projects.updateBranch(ctx.branch.id) { $0.sessions.removeAll { $0.id == id } }
             scheduleSave()
-            if selection == item { select(.branch(ctx.branch.id)) }
+            if selection == item { select(survivor.map { .session($0) } ?? .branch(ctx.branch.id)) }
             return true
         case .branch(let id):
             guard let ctx = branchContext(id) else { return false }
@@ -293,10 +294,11 @@ extension AppStore {
         preparationRuns[id] = nil
         discardRemoteOperations { $0 == id }
         let selectionWasInside = selection == .branch(id) || ctx.branch.sessions.contains(where: { selection == .session($0.id) })
+        let survivor = besideSurvivor(removing: ctx.branch.sessions.map(\.id))
         projects.updateProject(ctx.project.id) { $0.branches.removeAll { $0.id == id } }
         gitGeneration += 1
         scheduleSave()
-        if selectionWasInside { select(.project(ctx.project.id)) }
+        if selectionWasInside { select(survivor.map { .session($0) } ?? .project(ctx.project.id)) }
         refreshGit()
     }
 

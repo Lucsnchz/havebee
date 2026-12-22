@@ -10,6 +10,8 @@ extension AppStore {
         case .loaded(let state):
             projects = state.projects
             selection = state.selection
+            pairs = state.pairs ?? [:]
+            dropBrokenPairs()
             lastSessionByProject = state.lastSessions ?? [:]
             expanded = Set(state.expanded)
             // La rama de cada carpeta principal se guarda para no leer git al arrancar; la primera
@@ -61,7 +63,7 @@ extension AppStore {
         saveWork?.cancel()
         guard !persistenceBlocked else { return }
         let state = HiveState(projects: projects, selection: selection, expanded: Array(expanded), lastSessions: lastSessionByProject,
-                              mainHeads: mainHeads)
+                              mainHeads: mainHeads, pairs: pairs.isEmpty ? nil : pairs)
         do {
             try stateStore.save(state)
             saveFailed = false

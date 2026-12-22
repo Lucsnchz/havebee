@@ -16,7 +16,7 @@ extension AppStore {
             rt.longCommand = LongCommandRule()
             return
         }
-        if let finished = rt.longCommand.observe(current, now: now, isWatched: isFocused(rt.sessionId), lastKey: rt.lastKey,
+        if let finished = rt.longCommand.observe(current, now: now, isWatched: isOnScreen(rt.sessionId), lastKey: rt.lastKey,
                                                  lastInterrupt: rt.lastInterrupt, watch: environment.watchExit),
            environment.settings().notifiesLongCommands {
             commandFinished(finished, in: rt)

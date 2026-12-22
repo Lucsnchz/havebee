@@ -118,14 +118,16 @@ extension AppStore {
         let selectionWasInside = gone.contains { branch in
             selection == .branch(branch.id) || branch.sessions.contains { selection == .session($0.id) }
         }
-        terminate(gone.flatMap { $0.sessions.map(\.id) })
+        let goneSessions = gone.flatMap { $0.sessions.map(\.id) }
+        let survivor = besideSurvivor(removing: goneSessions)
+        terminate(goneSessions)
         // Los comandos que quedan ya terminaron (si no, la rama no se iba): se cierran con su rama.
         stopRuns { run in gone.contains { $0.id == run.branchId } }
         projects.updateProject(projectId) { $0 = result.project }
         expanded.formUnion(result.added)
         expanded.subtract(result.removed)
         missingWorktrees.subtract(gone.compactMap(\.worktreePath))
-        if selectionWasInside { select(.project(projectId)) }
+        if selectionWasInside { select(survivor.map { .session($0) } ?? .project(projectId)) }
         scheduleSave()
         return true
     }
@@ -398,8 +400,8 @@ extension AppStore {
     private func applyHeads(_ read: [UUID: GitHead]) {
         noteGitProblems(read)
         let heads = read.filter { $0.value.problem == nil }.mapValues { $0.branch ?? "" }
-        // La sesión abierta dormida porque su rama no estaba activa: si ahora lo está, se lanza.
-        let selected = selectedDormantSession()
+        // Las sesiones a la vista dormidas porque su rama no estaba activa: si ahora lo está, se lanzan.
+        let dormant = shownDormantSessions()
         confirmedHeads.formUnion(heads.keys)
         var merged = mainHeads
         for (id, head) in heads where project(id) != nil { merged[id] = head }
@@ -408,14 +410,14 @@ extension AppStore {
             mainHeads = merged
             scheduleSave()
         }
-        if let selected, let ctx = sessionContext(selected), isActive(ctx.branch, in: ctx.project) {
-            activate(selected)
+        for id in dormant {
+            if let ctx = sessionContext(id), isActive(ctx.branch, in: ctx.project) { activate(id) }
         }
         // Las que abriste antes de saber la rama de su carpeta: si las seguís mirando, ahora sí se
         // lanzan (o quedan dormidas, si resultó que la carpeta está en otra rama).
         let waiting = awaitingHead
         awaitingHead = []
-        for id in waiting where selection == .session(id) { activate(id) }
+        for id in shownSessions where waiting.contains(id) { activate(id) }
         continueResuming()
     }
 
@@ -469,6 +471,8 @@ extension AppStore {
         guard let ctx = branchContext(branchId) else { return }
         if let target = ctx.project.branches.first(where: { $0.name == name && $0.id != branchId }) {
             let moving = Set(ctx.branch.sessions.filter { runtimes[$0.id]?.isRunning == true }.map(\.id))
+            // Si una sola del par cambia de rama, ya no van juntas.
+            if let pair = pairs[ctx.project.id], moving.contains(pair.left) != moving.contains(pair.right) { pairs[ctx.project.id] = nil }
             projects.updateProject(ctx.project.id) { p in
                 guard let from = p.branches.firstIndex(where: { $0.id == branchId }),
                       let to = p.branches.firstIndex(where: { $0.id == target.id }) else { return }
@@ -483,11 +487,12 @@ extension AppStore {
         scheduleSave()
     }
 
-    /// La sesión abierta, si está dormida porque su rama no está activa.
-    private func selectedDormantSession() -> UUID? {
-        guard case .session(let id)? = selection, let ctx = sessionContext(id), runtimes[id]?.status == .dormant,
-              !isActive(ctx.branch, in: ctx.project) else { return nil }
-        return id
+    /// Las sesiones a la vista que están dormidas porque su rama no está activa.
+    private func shownDormantSessions() -> [UUID] {
+        shownSessions.filter { id in
+            guard let ctx = sessionContext(id) else { return false }
+            return runtimes[id]?.status == .dormant && !isActive(ctx.branch, in: ctx.project)
+        }
     }
 
     /// Carpetas con algún agente trabajando.
