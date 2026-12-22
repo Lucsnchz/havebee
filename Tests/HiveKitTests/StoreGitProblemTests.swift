@@ -29,7 +29,7 @@ struct StoreGitProblemTests {
         #expect(store.isActive(project.branches[0], in: project))
         #expect(store.repositoryBranches[project.id] == branches)
         // Falló en los dos proyectos y se dice una sola vez, sin alertas ni cambiar de pantalla.
-        #expect(store.gitProblem == GitProblem(message: BreakableGit.license))
+        #expect(store.gitProblem == GitProblem(message: BreakableGit.license) && store.gitProblemPlaces.isEmpty)
         #expect(store.alert == nil)
         // Una sesión nueva no pide cambiar de rama.
         store.requestNewSession(branchId: project.branches[0].id, kind: .claude)
@@ -84,14 +84,16 @@ struct StoreGitProblemTests {
         first.write(".git/config", "esto no es git")
         await store.refreshGitNow()
         let broken = try #require(store.gitProblem)
+        // El mensaje dice «.git/config», sin decir de quién.
+        #expect(store.gitProblemPlaces == ["tienda"])
         store.hideGitProblem()
-        #expect(store.gitProblem == nil)
+        #expect(store.gitProblem == nil && store.gitProblemPlaces.isEmpty)
 
         // Después falla otra cosa, en el otro proyecto.
         second.write(".git/config", "[core]\n\trepositoryformatversion = 99\n")
         await store.refreshGitNow()
         let other = try #require(store.gitProblem)
-        #expect(other != broken)
+        #expect(other != broken && store.gitProblemPlaces == ["panel"])
         store.hideGitProblem()
         await store.refreshGitNow()
         #expect(store.gitProblem == nil, "ninguna de las dos vuelve")
@@ -176,6 +178,9 @@ struct StoreGitProblemTests {
 
     @Test("La franja se ve en las dos vistas, en oscuro y en claro", arguments: ["tree", "compact"])
     func banner(layout: String) async throws {
+        #expect(GitProblemBanner.title(in: []) == "git no responde")
+        #expect(GitProblemBanner.title(in: ["panel"]) == "git no responde en «panel»")
+        #expect(GitProblemBanner.title(in: ["a", "b", "c", "d"]) == "git no responde en «a», «b», «c» y 1 más")
         let demo = try await DemoData()
         demo.defaults.set(layout, forKey: "layout")
         demo.store.select(.session(demo.claude.id))

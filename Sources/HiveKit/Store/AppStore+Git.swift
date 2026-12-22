@@ -411,6 +411,13 @@ extension AppStore {
         repoProjects.lazy.compactMap { self.gitProblems[$0.id] }.first { !self.hiddenGitProblems.contains($0) }
     }
 
+    /// En qué proyectos pasa, porque el mensaje de git trae rutas relativas. Vacío si pasa en todos.
+    var gitProblemPlaces: [String] {
+        guard let gitProblem else { return [] }
+        let places = repoProjects.filter { gitProblems[$0.id] == gitProblem }
+        return places.count == repoProjects.count ? [] : places.map(\.name)
+    }
+
     public func hideGitProblem() {
         if let gitProblem { hiddenGitProblems.insert(gitProblem) }
     }

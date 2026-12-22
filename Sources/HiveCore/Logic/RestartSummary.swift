@@ -51,13 +51,7 @@ public struct RestartSummary: Equatable, Sendable {
         return lines
     }
 
-    /// «A», «B», «C» y 2 más.
-    static func list(_ names: [String], limit: Int = 3, quoted: Bool = true) -> String {
-        let shown = names.prefix(limit).map { quoted ? "«\($0)»" : $0 }
-        if names.count > limit { return shown.joined(separator: ", ") + " y \(names.count - limit) más." }
-        guard let last = shown.last, shown.count > 1 else { return shown.joined() + "." }
-        return shown.dropLast().joined(separator: ", ") + " y " + last + "."
-    }
+    static func list(_ names: [String], quoted: Bool = true) -> String { NameList.text(names, quoted: quoted) + "." }
 }
 
 /// Cuándo hubo un rato seguido sin nada corriendo.

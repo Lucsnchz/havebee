@@ -8,6 +8,11 @@ struct GitProblemBanner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = false
 
+    /// `places`: los proyectos donde falla, o vacío si falla en todos.
+    static func title(in places: [String]) -> String {
+        places.isEmpty ? "git no responde" : "git no responde en \(NameList.text(places))"
+    }
+
     var body: some View {
         ZStack {
             if let problem = store.gitProblem {
@@ -16,7 +21,7 @@ struct GitProblemBanner: View {
                         .foregroundStyle(Theme.danger)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("git no responde")
+                        Text(Self.title(in: store.gitProblemPlaces))
                             .font(.system(size: 12.5, weight: .semibold))
                         Text(problem.message)
                             .foregroundStyle(Color.primary.opacity(0.75))
