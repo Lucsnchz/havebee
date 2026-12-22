@@ -555,9 +555,10 @@ extension AppStore {
             } else if rt.status == .attention {
                 summary.cut.append(session.name)
             } else if rt.status == .working || rt.status == .paused || rt.backgroundCommands > 0 {
-                // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman. En
-                // pausa por el límite, el pedido quedó pendiente y reiniciar perdería la espera de Claude.
-                if rt.kind == .gemini || rt.manuallyInterrupted {
+                // Lo mismo que decide `recordPendingWork`: Gemini y lo que interrumpiste no se retoman, y un
+                // pedido que el agente todavía no confirmó vuelve como borrador. En pausa por el límite, el
+                // pedido quedó pendiente y reiniciar perdería la espera de Claude.
+                if rt.kind == .gemini || rt.manuallyInterrupted || session.start?.promptSent == true {
                     summary.cut.append(session.name)
                 } else {
                     summary.resuming.append(session.name)

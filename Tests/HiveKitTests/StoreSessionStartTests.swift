@@ -52,6 +52,7 @@ struct StoreSessionStartTests {
         try f.event("claude", "UserPromptSubmit", ["prompt": .string(StartFixture.prompt)])
         #expect(try f.session.start == SessionStart(model: "opus", permissions: .edits))
         #expect(try f.session.pendingWork != nil && f.session.recoveredDraft == nil)
+        #expect(f.store.restartSummary() == RestartSummary(resuming: [try f.session.name]))
 
         f.store.relaunch(f.id)
         #expect(f.world.processes.launches.count == 2 && f.sent == 1)
@@ -116,6 +117,9 @@ struct StoreSessionStartTests {
     @Test("Si Havebee se cierra antes de la confirmación, al reabrir queda como borrador")
     func reopened() throws {
         let f = try StartFixture()
+        // El reinicio no promete retomarla.
+        let name = try f.session.name
+        #expect(f.store.restartSummary() == RestartSummary(cut: [name]))
         f.store.shutdown()
         let reopened = f.world.makeStore()
         reopened.activate(f.id)
