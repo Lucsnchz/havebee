@@ -4,6 +4,10 @@
 
 Gestor de sesiones de IA para programar en macOS. Organiza todo en **Proyectos → Ramas → Sesiones** y cada sesión es una terminal real con Claude Code, Codex, Gemini, Grok o tu shell.
 
+![Inicio: una sesión pide permiso, tres te esperan y dos están trabajando](images/home-es.png)
+
+![Claude Code y Codex trabajando a la vez en el mismo proyecto](images/side-by-side-es.png)
+
 Qué se decidió y qué cambió en la 0.2: [docs/specs/mejoras-0.2.md](specs/mejoras-0.2.md). El registro de la ronda anterior, de octubre de 2026: [docs/MEJORAS.md](MEJORAS.md).
 
 ## Instalar

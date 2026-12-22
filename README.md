@@ -17,6 +17,11 @@ publishes the official versions.
 
 Canonical repository: [github.com/Lucsnchz/havebee](https://github.com/Lucsnchz/havebee).
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/home-en-light.png">
+  <img src="docs/images/home-en.png" alt="Home: one session needs permission, three are waiting for you and two are working">
+</picture>
+
 ## What it does
 
 - **Projects → branches → sessions.** Work on several branches at once without
@@ -34,6 +39,18 @@ Canonical repository: [github.com/Lucsnchz/havebee](https://github.com/Lucsnchz/
   commits, and choose separately whether to remove the local branch.
 - **Use your existing tools.** Project commands and MCP configuration stay tied
   to the worktree. AI CLIs are installed separately and use your own accounts.
+
+Two agents side by side, and a session next to its changes:
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/side-by-side-en-light.png">
+  <img src="docs/images/side-by-side-en.png" alt="Claude Code and Codex working side by side in the same project">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/session-en-light.png">
+  <img src="docs/images/session-en.png" alt="A Claude Code session next to the changed files of its branch">
+</picture>
 
 The app speaks English and Spanish: it follows your Mac's language, or the one
 you choose in Settings → General. What it writes to your agents goes in that
@@ -104,6 +121,8 @@ inside the app bundle. Build with the checked-in `Package.resolved`.
 scripts/test.sh                         # complete test suite
 scripts/test.sh HiveCoreTests           # core tests only
 scripts/test.sh --snapshots /tmp/hive-ui # tests and rendered UI snapshots
+scripts/textos.sh --check               # every text has its translation
+scripts/imagenes.sh /tmp/havebee-images # the images above, with made-up projects
 ```
 
 The tests use temporary projects and fake agent processes. UI tests need macOS
