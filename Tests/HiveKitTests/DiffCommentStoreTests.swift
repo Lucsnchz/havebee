@@ -117,7 +117,7 @@ struct DiffCommentStoreTests {
 
     // MARK: - A quién
 
-    @Test("Se ofrecen las IA que trabajan en esa carpeta: la abierta primero, y nunca una terminal")
+    @Test("Se ofrecen las IA que trabajan en esa carpeta: la abierta primero, y nunca una terminal ni Gemini, que no avisa si pide permiso")
     func recipients() async throws {
         let world = TestWorld(), repo = GitRepo()
         let store = world.makeStore()
@@ -133,6 +133,9 @@ struct DiffCommentStoreTests {
         }
         let claude = try add(main, .claude), codex = try add(main, .codex)
         _ = try add(main, .shell)
+        let gemini = try add(main, .gemini)
+        store.activate(gemini)
+        #expect(store.runtimes[gemini]?.isRunning == true)
         let other = try add(pagos, .claude)
         store.select(nil)
         #expect(Set(store.diffRecipients(in: repo.path).map(\.id)) == [claude, codex])

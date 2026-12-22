@@ -220,7 +220,7 @@ struct DiffCommentBar: View {
                 } else if !recipients.isEmpty {
                     notice(Warning(text: "\(chosenName) ya no trabaja en esta carpeta. Elegí a quién mandarlos."))
                 } else {
-                    Text("No hay ninguna sesión de IA en esta carpeta. Podés copiar los comentarios, o cerrar y guardarlos para después.")
+                    Text("No hay ninguna sesión de Claude, Codex o Grok en esta carpeta. Podés copiar los comentarios, o cerrar y guardarlos para después.")
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }

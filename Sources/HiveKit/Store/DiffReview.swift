@@ -92,11 +92,12 @@ extension AppStore {
 
     /// Las IA a las que se les puede mandar un comentario sobre los cambios de una carpeta: las que trabajan ahí,
     /// aunque estén cerradas. Primero la que tenés abierta, después las que corren y, entre esas, la más reciente.
+    /// Gemini no: no avisa cuando pide permiso, y el Enter podría aprobarlo.
     func diffRecipients(in directory: String) -> [Session] {
         var found: [(session: Session, rank: Int)] = []
         for project in projects {
             for branch in project.branches {
-                for session in branch.activeSessions where session.kind.isAgent && session.sentAway == nil && session.elsewhere == nil {
+                for session in branch.activeSessions where session.kind.reportsConversation && session.sentAway == nil && session.elsewhere == nil {
                     let runs = runtimes[session.id]?.isRunning == true
                     guard runs || isActive(branch, in: project),
                           samePath(agentDrift(session.id)?.directory ?? project.directory(for: branch), directory) else { continue }
