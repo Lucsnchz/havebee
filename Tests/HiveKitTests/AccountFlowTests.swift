@@ -10,8 +10,8 @@ struct AccountFlowTests {
 
     func signIn() async throws -> (AccountAPI, AccountLogin) {
         let api = AccountAPI(server: URL(string: "https://api.test")!, transport: server)
-        try await api.requestCode(email: email)
-        let login = try await api.verify(email: email, code: try #require(server.code(for: email)))
+        let request = try await api.requestCode(email: email)
+        let login = try await api.verify(email: email, code: try #require(server.code(for: email)), request: request)
         return (AccountAPI(server: api.server, token: login.token, transport: server), login)
     }
 
@@ -121,9 +121,9 @@ struct AccountFlowTests {
     @Test("Errores: código equivocado, sin conexión y una computadora que sacaron")
     func errors() async throws {
         let api = AccountAPI(server: URL(string: "https://api.test")!, transport: server)
-        try await api.requestCode(email: email)
+        let request = try await api.requestCode(email: email)
         await #expect(throws: AccountAPIError.server(status: 422, code: "invalid_code")) {
-            try await api.verify(email: email, code: "000000x")
+            try await api.verify(email: email, code: "000000x", request: request)
         }
         let (signedIn, login) = try await signIn()
         _ = try await AccountFlows.createKey(api: signedIn, accountId: login.accountId)

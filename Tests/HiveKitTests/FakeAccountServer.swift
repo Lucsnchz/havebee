@@ -75,6 +75,10 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
     var now = Date(timeIntervalSince1970: 1_800_000_000)
     func setNow(_ date: Date) { lock.withLock { now = date } }
 
+    static func request(for email: String) -> String {
+        SHA256.hash(data: Data(email.lowercased().utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
     func code(for email: String) -> String? { lock.withLock { mailbox[email.lowercased()] } }
     func device(_ id: UUID) -> Device? { lock.withLock { devices[id] } }
     func account(email: String) -> Account? { lock.withLock { accounts.values.first { $0.email.lowercased() == email.lowercased() } } }
@@ -135,12 +139,14 @@ final class FakeAccountServer: HTTPTransport, @unchecked Sendable {
         case ("POST", "auth/code"):
             let email = json["email"]!.lowercased()
             let code = String(format: "%06d", Int.random(in: 0...999_999))
+            let request = Self.request(for: email)
             codes[email] = (code, "login")
             mailbox[email] = code
-            return (202, ["sent": true])
+            return (202, ["sent": true, "request": request])
         case ("POST", "auth/verify"):
             let email = json["email"]!.lowercased()
-            guard let stored = codes[email], stored.purpose == "login", stored.code == json["code"] else { return error(422, "invalid_code") }
+            guard let stored = codes[email], stored.purpose == "login", stored.code == json["code"],
+                  json["request"] == Self.request(for: email) else { return error(422, "invalid_code") }
             codes[email] = nil
             let account = accounts.values.first { $0.email == email } ?? Account(id: UUID(), email: email)
             accounts[account.id] = account

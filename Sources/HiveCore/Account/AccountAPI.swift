@@ -192,12 +192,15 @@ public struct AccountAPI: Sendable {
 
     // MARK: - Entrar
 
-    public func requestCode(email: String) async throws {
-        _ = try await send("POST", "auth/code", json: ["email": email])
+    /// Devuelve el pedido, que va junto con el código: sin él el código no sirve, así quien sabe tu mail no te
+    /// gasta los intentos.
+    public func requestCode(email: String) async throws -> String {
+        struct Body: Decodable { let request: String }
+        return try decode(try await send("POST", "auth/code", json: ["email": email]), as: Body.self).request
     }
 
-    public func verify(email: String, code: String) async throws -> AccountLogin {
-        try decode(try await send("POST", "auth/verify", json: ["email": email, "code": code]))
+    public func verify(email: String, code: String, request: String) async throws -> AccountLogin {
+        try decode(try await send("POST", "auth/verify", json: ["email": email, "code": code, "request": request]))
     }
 
     // MARK: - Cuenta

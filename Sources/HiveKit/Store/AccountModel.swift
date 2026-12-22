@@ -51,6 +51,8 @@ public final class AccountModel {
     public var notice: String?
     /// Cómo va la sincronización, para Ajustes › Cuenta. Lo escribe el store.
     public internal(set) var syncStatus: SyncStatus = .starting
+    /// Cuántas cosas de la cuenta no se usan porque no pasaron la verificación.
+    public internal(set) var rejectedItems = 0
 
     public enum SyncStatus: Equatable, Sendable {
         case starting
@@ -138,7 +140,14 @@ public final class AccountModel {
         if case AccountAPIError.signedOut = failure { handle(failure) }
     }
 
+    /// El servidor contestó bien con el token de esta computadora: sigue en la cuenta. Así, para borrar la clave
+    /// tienen que ser rechazos seguidos y no dos sueltos.
+    func syncAnswered() { signedOutSince = nil }
+
     // MARK: - Entrar
+
+    /// El pedido del último código (ver `AccountAPI.requestCode`).
+    private var codeRequest = ""
 
     public func sendCode(to email: String) async {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -148,7 +157,7 @@ public final class AccountModel {
         }
         notice = nil
         await perform {
-            try await self.api.requestCode(email: email)
+            self.codeRequest = try await self.api.requestCode(email: email)
             self.phase = .awaitingCode(email: email)
         }
     }
@@ -162,7 +171,7 @@ public final class AccountModel {
         }
         await perform {
             let login = try await AccountAPI(server: self.environment.server, transport: self.environment.transport)
-                .verify(email: email, code: code)
+                .verify(email: email, code: code, request: self.codeRequest)
             try self.store(AccountCredentials(server: self.environment.server, email: email, accountId: login.accountId,
                                               deviceId: login.deviceId, token: login.token))
             try await self.continueAfterSignIn(hasKey: login.hasKey)
@@ -476,6 +485,7 @@ public final class AccountModel {
 
     private func clear(notice: String?) {
         approvalTask?.cancel()
+        rejectedItems = 0
         signedOutSince = nil
         try? environment.secrets.delete()
         credentials = nil

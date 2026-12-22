@@ -134,8 +134,8 @@ struct StoreAccountTests {
     @Test("Si se cerró la app después del código y antes de la clave, la crea al volver")
     func resumesBeforeKey() async throws {
         let api = AccountAPI(server: URL(string: "https://api.test")!, transport: server)
-        try await api.requestCode(email: email)
-        let login = try await api.verify(email: email, code: try #require(server.code(for: email)))
+        let request = try await api.requestCode(email: email)
+        let login = try await api.verify(email: email, code: try #require(server.code(for: email)), request: request)
         let secrets = MemoryAccountSecrets(AccountCredentials(server: api.server, email: email, accountId: login.accountId,
                                                               deviceId: login.deviceId, token: login.token))
         let first = model(secrets)
@@ -233,6 +233,12 @@ struct StoreAccountTests {
         server.unauthorized = true
         await second.refresh()
         #expect(second.phase == .ready, "se volvió a empezar a contar")
+
+        // Dos rechazos separados, con la sincronización andando en el medio: tampoco.
+        second.syncAnswered()
+        clock.now += 600
+        await second.refresh()
+        #expect(second.phase == .ready, "no fueron seguidos")
 
         // Si de verdad la sacaron, a los 5 minutos de seguir así se sale y borra la clave.
         server.unauthorized = false

@@ -20,8 +20,8 @@ struct AccountLiveServerTests {
 
     func signIn() async throws -> (AccountAPI, AccountLogin) {
         let api = AccountAPI(server: server)
-        try await api.requestCode(email: email)
-        let login = try await api.verify(email: email, code: try mailedCode(intro: "Tu código para entrar a Havebee es:"))
+        let request = try await api.requestCode(email: email)
+        let login = try await api.verify(email: email, code: try mailedCode(intro: "Tu código para entrar a Havebee es:"), request: request)
         return (AccountAPI(server: server, token: login.token), login)
     }
 
