@@ -671,6 +671,26 @@
         }
       }
     },
+    "%@: te espera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: waiting for you"
+          }
+        }
+      }
+    },
+    "%@: trabajando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: working"
+          }
+        }
+      }
+    },
     "%@: usaste el %lld %% del %@, %@.": {
       "comment": "Claude: usaste el 92 % del límite de 5 horas, se reinicia hoy 15:45.",
       "localizations": {
@@ -1649,6 +1669,16 @@
         }
       }
     },
+    "Abrir Havebee": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Havebee"
+          }
+        }
+      }
+    },
     "Abrir archivos con": {
       "localizations": {
         "en": {
@@ -2159,6 +2189,16 @@
         }
       }
     },
+    "Al actualizarla o cerrarla, los agentes, las terminales y los comandos no se cortan. Vale para lo que abras o reinicies desde ahora. Si apagás la Mac, se cortan igual.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating or quitting Havebee doesn’t stop your agents, terminals or commands. It applies to what you open or restart from now on. Shutting down the Mac still stops them."
+          }
+        }
+      }
+    },
     "Al borrar el worktree se pierden estos cambios.": {
       "localizations": {
         "en": {
@@ -2175,6 +2215,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "On Quit"
+          }
+        }
+      }
+    },
+    "Al cerrar con algo trabajando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When quitting with something running"
           }
         }
       }
@@ -4469,6 +4519,26 @@
         }
       }
     },
+    "Cortar todo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Everything"
+          }
+        }
+      }
+    },
+    "Cortar todo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Everything…"
+          }
+        }
+      }
+    },
     "Crear MR en GitLab": {
       "localizations": {
         "en": {
@@ -4795,6 +4865,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unpin"
+          }
+        }
+      }
+    },
+    "Dejarlo trabajando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave it running"
+          }
+        }
+      }
+    },
+    "Dejarlos trabajando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave Them Running"
           }
         }
       }
@@ -7090,6 +7180,16 @@
         }
       }
     },
+    "Hacer siempre esto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always do this"
+          }
+        }
+      }
+    },
     "Hacé checkout de la rama para traer sus cambios": {
       "localizations": {
         "en": {
@@ -8806,6 +8906,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Logo"
+          }
+        }
+      }
+    },
+    "Los agentes guardan la conversación antes de cerrarse. Los comandos hay que volver a arrancarlos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents save their conversation before closing. Commands have to be started again."
           }
         }
       }
@@ -11480,6 +11590,16 @@
         }
       }
     },
+    "Preguntar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask"
+          }
+        }
+      }
+    },
     "Preguntar antes de cada cambio": {
       "localizations": {
         "en": {
@@ -11786,6 +11906,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blinking"
+          }
+        }
+      }
+    },
+    "Que sigan trabajando sin Havebee": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep working without Havebee"
           }
         }
       }
@@ -13480,6 +13610,16 @@
         }
       }
     },
+    "Si los dejás, siguen sin Havebee: quedan a la vista en la barra de menú y siguen gastando tu límite de uso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you leave them, they keep going without Havebee: you’ll see them in the menu bar, and they keep using up your limit."
+          }
+        }
+      }
+    },
     "Si no hacés nada, se instala cuando cierres Havebee.": {
       "localizations": {
         "en": {
@@ -13630,12 +13770,32 @@
         }
       }
     },
+    "Sigue trabajando mientras tanto: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps working in the meantime: %@"
+          }
+        }
+      }
+    },
     "Siguen en «%@». No te vuelvo a preguntar por este cambio.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "They stay on “%@”. You won't be asked about this change again."
+          }
+        }
+      }
+    },
+    "Siguen trabajando mientras tanto: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep working in the meantime: %@"
           }
         }
       }
@@ -17571,6 +17731,16 @@
         }
       }
     },
+    "y %lld más": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
     "«%@»": {
       "comment": "Un nombre entre comillas",
       "localizations": {
@@ -17781,6 +17951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete your account?"
+          }
+        }
+      }
+    },
+    "¿Cortar todo lo que está corriendo?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop everything that’s running?"
           }
         }
       }

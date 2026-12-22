@@ -111,6 +111,8 @@ struct TerminalSessionViewTests {
         for dark in [true, false] {
             let suffix = dark ? "oscuro" : "claro"
             await check(SettingsGeneralPane(), size: CGSize(width: 540, height: 540), name: "ts-ajustes-general-\(suffix)", dark: dark)
+            await check(SettingsGeneralPane(canKeepRunning: true), size: CGSize(width: 540, height: 720), name: "ts-ajustes-sin-havebee-\(suffix)", dark: dark,
+                        defaults: [AppSettings.keepsAgentsRunningKey: true])
             await check(SettingsTerminalPane(), size: CGSize(width: 540, height: 560), name: "ts-ajustes-terminal-\(suffix)", dark: dark, settle: 0.8)
             await check(SettingsNotificationsPane(), size: CGSize(width: 540, height: 480), name: "ts-ajustes-avisos-\(suffix)", dark: dark)
         }

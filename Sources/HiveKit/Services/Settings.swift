@@ -61,21 +61,24 @@ public struct SettingsView: View {
     private let dataFolder: URL
     private let agents: AgentStorage?
     private let account: AccountModel?
+    private let canKeepRunning: Bool
 
     /// - Parameter agents: dónde guardan su configuración los agentes, para revisarla (por ejemplo, el
     ///   notify de Codex). Sin él no se revisa nada.
     /// - Parameter account: la cuenta de Havebee. La pestaña aparece solo si su servidor está disponible.
-    public init(dataFolder: URL, agents: AgentStorage? = nil, account: AccountModel? = nil) {
+    /// - Parameter canKeepRunning: si esta app trae al guardián, que cuida las terminales cuando se cierra.
+    public init(dataFolder: URL, agents: AgentStorage? = nil, account: AccountModel? = nil, canKeepRunning: Bool = false) {
         self.dataFolder = dataFolder
         self.agents = agents
         self.account = account
+        self.canKeepRunning = canKeepRunning
     }
 
     @AppStorage(SettingsTab.key) private var tab: SettingsTab = .general
 
     public var body: some View {
         TabView(selection: $tab) {
-            SettingsGeneralPane(agents: agents)
+            SettingsGeneralPane(agents: agents, canKeepRunning: canKeepRunning)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             SettingsTerminalPane()
@@ -109,8 +112,12 @@ struct SettingsGeneralPane: View {
     @AppStorage(AppSettings.claudeInlineKey) private var claudeInline = true
     @AppStorage(AppSettings.historyHintKey) private var historyHint = true
     @AppStorage(AppSettings.showClaudeUsageKey) private var showClaudeUsage = true
+    @AppStorage(AppSettings.keepsAgentsRunningKey) private var keepsAgentsRunning = false
+    @AppStorage(AppSettings.quitChoiceKey) private var quitChoice = ""
     private let updates = AppUpdates.shared
     var agents: AgentStorage?
+    /// Si esta app trae al guardián (con `swift run`, no).
+    var canKeepRunning = false
     /// El aviso de que el notify de Codex no se pudo leer (nil si está bien o no hay).
     @State private var codexNotifyWarning: String?
     static let historyHintText = String(localized: "Claude, Codex y Grok saben dónde está el historial completo de la sesión (incluido lo anterior a cada /clear) y lo leen solo si hace falta.")
@@ -142,6 +149,19 @@ struct SettingsGeneralPane: View {
                 SettingsFooter(String(localized: "Los cambios se aplican al abrir o reiniciar cada sesión."))
             }
             Section("Agentes") {
+                if canKeepRunning {
+                    Toggle(isOn: $keepsAgentsRunning) {
+                        Text("Que sigan trabajando sin Havebee")
+                        Text("Al actualizarla o cerrarla, los agentes, las terminales y los comandos no se cortan. Vale para lo que abras o reinicies desde ahora. Si apagás la Mac, se cortan igual.")
+                    }
+                    if keepsAgentsRunning {
+                        Picker("Al cerrar con algo trabajando", selection: $quitChoice) {
+                            Text("Preguntar").tag("")
+                            Text("Dejarlo trabajando").tag(QuitChoice.leave.rawValue)
+                            Text("Cortar todo").tag(QuitChoice.cut.rawValue)
+                        }
+                    }
+                }
                 Toggle(isOn: $showClaudeUsage) {
                     Text("Mostrar uso de Claude en su barra")
                     Text("La barra de estado de Claude muestra cuánto usaste de tu límite. Si lo apagás, tampoco se ven el modelo, el contexto y los límites de Claude en Havebee, ni avisa al llegar al 90 %. Se aplica al abrir o reiniciar la sesión.")

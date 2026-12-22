@@ -206,3 +206,13 @@ Aa
 
 HiveKit/Views/RailModel.swift
 compacta
+
+HiveCore/Guardian/GuardianProgram.swift
+hive-host: lo abre Havebee, no hace nada solo.\n
+
+HiveKit/Terminal/HiveTerminalView.swift
+El guardián no pudo abrir la terminal: \(error.rawValue)
+
+HiveMenu/MenuApp.swift
+Havebee: \(summary)
+Havebee

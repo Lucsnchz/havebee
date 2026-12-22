@@ -225,6 +225,11 @@ struct StoreGuardianTests {
         let name = try #require(w.store.sessionContext(ids.busy)?.session.name)
         #expect(w.store.restartSummary() == RestartSummary(continuing: [name]) && !w.store.isBusyForRestart)
         #expect(w.store.restartSummary().lines.map(\.text) == ["Sigue trabajando mientras tanto: «\(name)»."])
+        if restart == .now {
+            let popover = UpdateReadyPopover(version: "0.4.0", updates: AppUpdates()) {}.environment(w.store)
+            let reps = await Snapshot.render(popover, size: CGSize(width: 300, height: 260), name: "version-lista-sin-cortar", defaults: .standard)
+            #expect(reps.allSatisfy { Snapshot.distinctColors($0) > 3 })
+        }
         // Desde el menú tampoco hay nada que avisar.
         #expect(quit(w, restart: restart, reopens: restart == nil))
         w.reopen()
