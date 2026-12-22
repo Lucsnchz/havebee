@@ -277,6 +277,51 @@ struct ProjectOrderingTests {
         #expect(ys(a1, [a1, a2]) == [0, 73, 137])
     }
 
+    /// Por dónde va cayendo un proyecto del riel al arrastrarlo de a un punto, y a qué distancia cambia.
+    private func drag(_ project: Project, by distance: CGFloat, in projects: [Project]) throws -> [(slot: String, at: CGFloat)] {
+        let places = RailList.places(for: project.id, in: projects, by: ordering())
+        let home = try #require(ordering().slot(of: project.id, in: projects)), shift = RailList.shift(home: home, among: places)
+        let start = try #require(places.first { $0.slot == home }).y - shift
+        var current = home, seen: [(slot: String, at: CGFloat)] = []
+        for step in 0...Int(abs(distance)) {
+            let moved = distance < 0 ? -CGFloat(step) : CGFloat(step)
+            let slot = RailList.slot(at: start + moved, home: home, current: current, shift: shift, among: places)
+            if slot != current || step == 0 { seen.append(("\(slot.pinned ? "fijado" : "suelto") \(slot.index)", moved)) }
+            current = slot
+        }
+        return seen
+    }
+
+    @Test("Cambia de lugar recién a medio lugar de donde estaba, y pasa por todos en orden, con y sin fijados", arguments: [0, 1, 2])
+    func railSlots(pinned: Int) throws {
+        let projects = (0..<pinned).map { rielProject("p\($0)", pinned: true) } + (0..<5).map { rielProject("a\($0)", used: today) }
+        #expect(RailList.shift(home: .init(pinned: false, index: 0), among: RailList.places(for: projects[pinned].id, in: projects, by: ordering()))
+            == (pinned == 0 ? 73 : 0))
+        for index in 0..<5 {
+            let up = try drag(projects[pinned + index], by: -600, in: projects), down = try drag(projects[pinned + index], by: 600, in: projects)
+            #expect(up.map(\.slot) == (0...index).reversed().map { "suelto \($0)" } + (0...pinned).reversed().map { "fijado \($0)" }, "\(up)")
+            #expect(down.map(\.slot) == (index..<5).map { "suelto \($0)" }, "\(down)")
+            for steps in [up, down] where steps.count > 1 { #expect(abs(steps[1].at) >= 32, "\(index): \(steps)") }
+        }
+        // Con «Fijar acá» arriba, alcanza con que el ícono la tape por la mitad.
+        if pinned == 0 { #expect(try drag(projects[3], by: -600, in: projects).last!.at > -192) }
+    }
+
+    @Test("Lo fija o lo desfija el lado del divisor, no el lugar más cercano: sobre los activos nunca queda fijado")
+    func railDividerDecides() throws {
+        let pinned = rielProject("fijado", pinned: true), idle = rielProject("apagado")
+        let projects = [pinned] + (0..<8).map { rielProject("a\($0)", used: today) } + [idle]
+        // Los activos empiezan en 73 (en 137 mientras el de arriba sigue contando como fijado).
+        let out = try drag(pinned, by: 700, in: projects)
+        #expect(out.map(\.slot) == ["fijado 0", "suelto 0", "suelto 1"] && (28...64).contains(out[1].at), "\(out)")
+        let start: CGFloat = 73 + 8 * 64
+        let up = try drag(idle, by: -600, in: projects)
+        #expect(up.map(\.slot) == ["suelto 0", "fijado 1", "fijado 0"], "\(up)")
+        #expect(start + up[1].at < 64 - 28, "\(up)")
+        // El último fijado baja, y el primero de los activos sube: los dos piden el mismo movimiento.
+        #expect(try drag(projects[1], by: -600, in: projects)[1].at == -38)
+    }
+
     @Test("Fijar lo deja último de los fijados; desfijarlo, primero de su grupo")
     func pinAndUnpin() throws {
         let p1 = rielProject("p1", pinned: true)

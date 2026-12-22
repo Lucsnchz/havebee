@@ -6,6 +6,8 @@ public enum RailList {
     public static let rowHeight: CGFloat = 56
     static let spacing: CGFloat = 8
     static let dividerHeight: CGFloat = 1
+    /// De un proyecto al siguiente.
+    private static let step = rowHeight + spacing
 
     public struct Placement: Equatable, Sendable {
         /// Dónde empieza cada proyecto, en el orden en que se ven.
@@ -46,5 +48,33 @@ public enum RailList {
             let pinned = items.filter { $0.group == .pinned }.count
             return Place(slot: slot, y: place(pinned: pinned, others: items.count - pinned, dragging: true).rows[row])
         }
+    }
+
+    /// Cuánto baja la lista al aparecer «Fijar acá», si sale de `home`.
+    public static func shift(home: ProjectOrdering.Slot, among places: [Place]) -> CGFloat {
+        guard !home.pinned, places.filter(\.slot.pinned).count == 1 else { return 0 }
+        return place(pinned: 0, others: 1, dragging: true).rows[0] - place(pinned: 0, others: 1, dragging: false).rows[0]
+    }
+
+    /// Dónde cae el ícono que se arrastra. `y`: a qué altura lo tenés; `current`: dónde caía hasta recién;
+    /// `shift`: cuánto bajó la lista al empezar.
+    public static func slot(at y: CGFloat, home: ProjectOrdering.Slot, current: ProjectOrdering.Slot, shift: CGFloat,
+                            among places: [Place]) -> ProjectOrdering.Slot {
+        guard let from = places.first(where: { $0.slot == home })?.y, let last = places.map(\.y).max() else { return home }
+        // Menos de medio lugar es el pulso, no un arrastre.
+        let start = from - shift
+        guard abs(y - start) >= step / 2 else { return home }
+        var y = y
+        if shift > 0 {
+            // La lista bajó y el ícono quedó debajo del puntero, sobre otro proyecto: cuenta desde su lugar nuevo,
+            // y la diferencia se achica hasta que en las puntas cae donde lo ves.
+            let rest = y > start ? (last - y) / (last - start) : start > 0 ? y / start : 1
+            y += shift * max(0, rest)
+        }
+        // Primero, de qué lado del divisor está su centro. Al fijarlo, el divisor baja y le deja su lugar.
+        let others = places.filter(\.slot.pinned).count - 1
+        let divider = step * CGFloat(max(1, current.pinned ? others + 1 : others))
+        let pinned = y + rowHeight / 2 < divider
+        return places.filter { $0.slot.pinned == pinned }.min { abs($0.y - y) < abs($1.y - y) }?.slot ?? home
     }
 }

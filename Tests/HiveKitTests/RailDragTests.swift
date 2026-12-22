@@ -108,6 +108,40 @@ struct RailDragTests {
         #expect(pinned(b) == "bevo" && b.order.hasPrefix("bevo "))
     }
 
+    @Test("Moverlo menos de medio lugar es un clic: ni lo fija ni lo mueve, también sin ninguno fijado", arguments: [false, true])
+    func shakyClicks(pinned: Bool) async throws {
+        let daily = try DailyWorld()
+        if !pinned { for name in ["pagos", "plagas"] { daily.store.setPinned(false, project: daily.id(name)) } }
+        let b = try await RailBench(daily), state = b.daily.store.projects, order = b.order
+        for name in pinned ? ["plagas", "tienda"] : ["plagas", "pagos", "tienda"] {
+            for distance in [-20.0, -12, 11, 14] {
+                b.daily.store.select(nil)
+                let from = try b.point(name), to = NSPoint(x: from.x, y: from.y - distance)
+                try await b.press(from, moveTo: to, steps: 4)
+                try b.mouse(.leftMouseUp, to)
+                try await b.settle()
+                #expect(b.order == order && b.daily.store.currentProjectId == b.daily.id(name), "\(name) \(distance): \(b.order)")
+            }
+        }
+        #expect(b.daily.store.projects.map(\.pinned) == state.map(\.pinned) && b.daily.store.projects.map(\.id) == state.map(\.id))
+    }
+
+    @Test("Sobre los activos nunca queda fijado: ni uno apagado que soltás ahí, ni un fijado que sacás hasta el primero")
+    func overActives() async throws {
+        let b = try await RailBench(DailyWorld())
+        for name in ["bevo", "tienda"] {
+            try await b.press(b.point("facturador"), moveTo: b.point(name), steps: 20)
+            try b.mouse(.leftMouseUp, b.point(name))
+            try await b.settle()
+            #expect(b.order == Self.start && pinned(b) == "pagos plagas", "\(name): \(b.order)")
+        }
+        let tienda = try b.point("tienda")
+        try await b.press(b.point("pagos"), moveTo: tienda, steps: 20)
+        try b.mouse(.leftMouseUp, tienda)
+        try await b.settle()
+        #expect(b.order == "plagas tienda pagos bevo landing facturador" && pinned(b) == "plagas", "\(b.order)")
+    }
+
     @Test("El clic abre el proyecto, con el pulso tembloroso también; «Terminales» no se arrastra", arguments: [0, 4, 8, 14])
     func clicks(distance: CGFloat) async throws {
         let b = try await RailBench(DailyWorld())

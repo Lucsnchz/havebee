@@ -9,6 +9,8 @@ struct RailDrag: Equatable {
     /// El lugar de donde salió y todos los que puede ocupar.
     var home: ProjectOrdering.Slot
     var places: [RailList.Place]
+    /// Cuánto bajó la lista al aparecer «Fijar acá».
+    let shift: CGFloat
     /// Dónde estaba el ícono al empezar, en la vista, y dónde lo agarraste.
     let frame: CGRect
     let start: CGPoint
@@ -130,7 +132,8 @@ final class RailModel {
         guard !isCancelled else { return }
         if drag == nil {
             guard let frame = rows[.project(id)]?.frame, let (home, places) = places() else { return }
-            drag = RailDrag(id: id, home: home, places: places, frame: frame, start: start, pointer: pointer, slot: home)
+            drag = RailDrag(id: id, home: home, places: places, shift: RailList.shift(home: home, among: places),
+                            frame: frame, start: start, pointer: pointer, slot: home)
             hide()
         }
         drag?.pointer = pointer
@@ -205,11 +208,13 @@ final class RailModel {
         if next.isOutside {
             (next.y, next.slot) = (home.y, next.home)
         } else {
-            let visible = visible, grab = next.start.y - next.frame.minY
-            let last = next.places.map(\.y).max() ?? 0
-            next.y = max(0, visible.lowerBound,
-                         min(visible.lowerBound + next.pointer.y - viewport.minY - grab, visible.upperBound - RailList.rowHeight, last))
-            next.slot = next.places.min { abs($0.y - next.y) < abs($1.y - next.y) }?.slot ?? next.home
+            let visible = visible, last = next.places.map(\.y).max() ?? 0
+            // Pasarse de una punta de la lista cuenta; pasarse de lo que se ve, no.
+            let top = visible.lowerBound <= 0 ? -CGFloat.infinity : visible.lowerBound
+            let bottom = visible.upperBound >= (anchor?.bounds.height ?? 0) ? .infinity : visible.upperBound - RailList.rowHeight
+            let y = max(top, min(visible.lowerBound + next.pointer.y - viewport.minY - (next.start.y - next.frame.minY), bottom))
+            next.y = max(0, visible.lowerBound, min(y, visible.upperBound - RailList.rowHeight, last))
+            next.slot = RailList.slot(at: y, home: next.home, current: next.slot, shift: next.shift, among: next.places)
         }
         if next.slot != next.home { next.hasMoved = true }
         if next != drag { drag = next }
