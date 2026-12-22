@@ -166,7 +166,7 @@ struct HomeSessionGroups {
         case (0, 0):
             if interrupted == 0 { return String(localized: "Nada te espera por ahora.") }
             return interrupted == 1 ? String(localized: "Una sesión quedó a medias.") : String(localized: "\(interrupted) sesiones quedaron a medias.")
-        case (_, 0): first = waiting == 1 ? String(localized: "Una sesión te espera.") : "\(waiting) sesiones te esperan."
+        case (_, 0): first = waiting == 1 ? String(localized: "Una sesión te espera.") : String(localized: "\(waiting) sesiones te esperan.")
         case (0, _): first = working == 1 ? String(localized: "Una sesión está trabajando.") : String(localized: "\(working) sesiones están trabajando.")
         case (1, 1): first = String(localized: "Una sesión te espera y una está trabajando.")
         case (1, _): first = String(localized: "Una sesión te espera y \(working) están trabajando.")

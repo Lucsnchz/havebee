@@ -24,7 +24,7 @@ extension AppStore {
     }
 
     private func commandFinished(_ command: LongCommandRule.Finished, in rt: SessionRuntime) {
-        let name = command.label.map { "«\($0)»" } ?? String(localized: "Un comando")
+        let name = command.label.map(NameList.quoted) ?? String(localized: "Un comando")
         let time = RelativeTime.elapsed(command.duration)
         // `text`: lo mismo para la tarjeta y la ayuda de la pestaña, que no tienen subtítulo.
         let failed: Bool

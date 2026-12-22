@@ -74,7 +74,7 @@ public struct PendingCheckout: Identifiable {
 
     /// Texto del diálogo de confirmación.
     public var message: String {
-        let head = currentHead.isEmpty ? String(localized: "un commit suelto (HEAD desacoplado)") : "«\(currentHead)»"
+        let head = currentHead.isEmpty ? String(localized: "un commit suelto (HEAD desacoplado)") : NameList.quoted(currentHead)
         var text = String(localized: "La carpeta principal está en \(head). Esta rama no tiene worktree, así que para trabajar en ella hay que cambiar la carpeta principal.")
         if dirty {
             text += "\n\n" + String(localized: "Hay cambios sin commitear: git los lleva a la nueva rama, o cancela el checkout si chocan.")

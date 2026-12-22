@@ -27,9 +27,9 @@ extension AppStore {
 
     /// «Claude: usaste el 92 % del límite de 5 horas, se reinicia hoy 15:45.»
     static func usageWarning(_ limit: UsageLimit, of agent: SessionKind, now: Date, calendar: Calendar) -> String {
-        // «El límite semanal» → «del límite semanal».
-        let name = UsageAccountRow.windowName(limit.windowMinutes).dropFirst(3)
-        let reset = limit.resetsAt.map { ", " + UsageReader.resetText($0, now: now, calendar: calendar) } ?? ""
-        return String(localized: "\(agent.defaultName): usaste el \(Int(limit.usedPercent.rounded())) % del \(name)\(reset).")
+        let (used, name) = (Int(limit.usedPercent.rounded()), UsageAccountRow.limitName(limit.windowMinutes))
+        guard let resets = limit.resetsAt else { return String(localized: "\(agent.defaultName): usaste el \(used) % del \(name).") }
+        let reset = UsageReader.resetText(resets, now: now, calendar: calendar)
+        return String(localized: "\(agent.defaultName): usaste el \(used) % del \(name), \(reset).", comment: "Claude: usaste el 92 % del límite de 5 horas, se reinicia hoy 15:45.")
     }
 }

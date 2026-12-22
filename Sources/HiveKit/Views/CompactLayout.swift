@@ -914,7 +914,7 @@ struct SessionTab: View {
     private func accessibilityText(rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
         var parts = names(rt)
         if let side { parts.append(side.paneName.lowercased()) }
-        if !project.isScratch { parts.append("rama \(branch.name)") }
+        if !project.isScratch { parts.append(String(localized: "rama \(branch.name)")) }
         if let drift { parts.append(String(localized: "el agente trabaja en \(drift.branchName)")) }
         if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.headline, kind: session.kind) ?? rt.status.label(for: session.kind)) }
         return parts.joined(separator: ", ")

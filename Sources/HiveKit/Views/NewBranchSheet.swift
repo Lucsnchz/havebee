@@ -309,7 +309,7 @@ struct NewBranchSheet: View {
         if !branchName.isEmpty, project != nil {
             let place: String = {
                 if adoptedWorktree != nil { return "" }
-                if mode == .main { return " · carpeta principal" }
+                if mode == .main { return String(localized: " · carpeta principal") }
                 let path = location == .sibling ? siblingPath : nestedPath
                 return path.isEmpty ? "" : " · " + (path as NSString).abbreviatingWithTildeInPath
             }()
@@ -531,7 +531,7 @@ struct NewBranchSheet: View {
                     error = BranchError.invalidName(candidate).errorDescription
                 }
             }
-            let forPath = candidate.isEmpty ? "rama" : candidate
+            let forPath = candidate.isEmpty ? String(localized: "rama") : candidate
             let sibling = GitParsing.worktreePath(for: forPath, projectPath: projectPath, style: .sibling)
             let nested = GitParsing.worktreePath(for: forPath, projectPath: projectPath, style: .nested)
             let folder = ((currentLocation == .sibling ? sibling : nested) as NSString).lastPathComponent

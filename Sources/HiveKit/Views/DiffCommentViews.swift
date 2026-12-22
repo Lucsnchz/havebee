@@ -313,7 +313,7 @@ struct DiffCommentBar: View {
     }
 
     private func warning(_ session: Session) -> Warning? {
-        let name = "«\(session.name)»"
+        let name = NameList.quoted(session.name)
         let goThere = (String(localized: "Ir a la sesión"), String(localized: "Guardar los comentarios, cerrar el diff y abrir la sesión"), { saveAndDismiss(); HiveNavigator.reveal(store, session: session.id) })
         let obstacle = ReplySender.obstacle(to: session.id, store: store)
         let hasDraft = store.runtimes[session.id]?.draft.hasText == true
@@ -352,7 +352,7 @@ struct DiffCommentBar: View {
     }
 
     private var chosenName: String {
-        review.recipient.flatMap { store.sessionContext($0)?.session.name }.map { "«\($0)»" } ?? String(localized: "La sesión que elegiste")
+        review.recipient.flatMap { store.sessionContext($0)?.session.name }.map(NameList.quoted) ?? String(localized: "La sesión que elegiste")
     }
 
     private func notice(_ warning: Warning) -> some View {
@@ -418,7 +418,7 @@ struct DiffCommentBar: View {
     /// «3 comentarios en 2 archivos»
     static func summary(_ comments: [DiffComment]) -> String {
         let files = Set(comments.map(\.path)).count
-        let count = comments.count == 1 ? "1 comentario" : "\(comments.count) comentarios"
+        let count = comments.count == 1 ? String(localized: "1 comentario") : String(localized: "\(comments.count) comentarios")
         return files == 1 ? count : String(localized: "\(count) en \(files) archivos")
     }
 

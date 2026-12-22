@@ -51,7 +51,7 @@ private struct DockChip: View {
     var body: some View {
         let runs = store.commandRuns
         let running = runs.filter(\.running).count
-        let title = runs.count == 1 ? runs[0].name : (running > 0 ? "\(running) corriendo" : "\(runs.count) comandos")
+        let title = runs.count == 1 ? runs[0].name : (running > 0 ? String(localized: "\(running) corriendo") : String(localized: "\(runs.count) comandos"))
         Button {
             store.dockExpanded.toggle()
         } label: {

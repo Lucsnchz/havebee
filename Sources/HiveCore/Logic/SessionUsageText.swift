@@ -42,8 +42,8 @@ public struct SessionUsageText: Equatable, Sendable {
 
     private var spokenLines: String {
         let added = linesAdded == 1 ? String(localized: "1 línea agregada") : String(localized: "\(linesAdded) líneas agregadas")
-        let removed = linesRemoved == 1 ? "1 sacada" : "\(linesRemoved) sacadas"
-        return String(localized: "\(added) y \(removed)", comment: "120 líneas agregadas y 30 sacadas")
+        let removed = linesRemoved == 1 ? String(localized: "1 sacada") : String(localized: "\(linesRemoved) sacadas")
+        return String(localized: "\(added) y \(removed)", comment: "Una lista: tienda, panel y docs")
     }
 
     /// Sin lo que Claude le agrega entre paréntesis: «Opus 5.6 (1M context)».
@@ -54,10 +54,10 @@ public struct SessionUsageText: Equatable, Sendable {
 
     static func effortName(_ raw: String) -> String? {
         switch raw {
-        case "low": "bajo"
-        case "medium": "medio"
-        case "high": "alto"
-        case "xhigh": "muy alto"
+        case "low": String(localized: "bajo")
+        case "medium": String(localized: "medio")
+        case "high": String(localized: "alto")
+        case "xhigh": String(localized: "muy alto")
         case "max": String(localized: "máximo")
         // Uno nuevo se muestra con el nombre que le puso Claude.
         default: raw.isEmpty ? nil : raw

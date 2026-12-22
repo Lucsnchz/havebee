@@ -110,13 +110,13 @@ public enum SwitcherIndex {
             case .marker: who = String(localized: "Aviso")
             }
             let place = ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)"
-            let archived = ctx.session.isArchived ? " (archivada)" : ""
+            let session = ctx.session.isArchived ? String(localized: "\(ctx.session.name) (archivada)") : ctx.session.name
             let day = HistoryExport.dayLabel(hit.date, now: now, calendar: calendar)
             let clean = HistoryExport.withoutMarkdown(hit.snippet)
             let title = HistoryExport.snippet(clean, query: query, radius: 32) ?? clean
             return SwitcherItem(id: "h-\(hit.id)", target: .historyEntry(session: hit.sessionId, entry: hit.entryId),
                                 title: title,
-                                subtitle: "\(who) · \(ctx.session.name)\(archived) · \(place) · \(day)",
+                                subtitle: "\(who) · \(session) · \(place) · \(day)",
                                 haystack: hit.snippet, recency: hit.date)
         }
     }
@@ -146,7 +146,7 @@ public enum SwitcherIndex {
                     for session in branch.archivedSessions {
                         items.append(SwitcherItem(id: "a-\(session.id)", target: .archivedSession(session.id), title: session.name,
                                                   subtitle: String(localized: "Archivada · \(place)"),
-                                                  haystack: "\(session.name) \(session.kind.label) \(branch.name) \(project.name) archivada",
+                                                  haystack: "\(session.name) \(session.kind.label) \(branch.name) \(project.name) archivada archived",
                                                   recency: session.archivedAt ?? session.recency))
                     }
                 }
@@ -154,7 +154,7 @@ public enum SwitcherIndex {
             for command in project.commands {
                 items.append(SwitcherItem(id: "c-\(command.id)", target: .command(project: project.id, command: command.id),
                                           title: String(localized: "Ejecutar \(command.name)"), subtitle: "\(project.name) · \(command.command)",
-                                          haystack: "ejecutar correr \(command.name) \(command.command) \(project.name)",
+                                          haystack: "ejecutar correr run \(command.name) \(command.command) \(project.name)",
                                           recency: .distantPast))
             }
         }

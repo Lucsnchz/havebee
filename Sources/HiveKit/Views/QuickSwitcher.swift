@@ -204,12 +204,12 @@ struct QuickSwitcher: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            hint("↑↓", "navegar")
-            hint("↵", "abrir")
-            hint("esc", "cerrar")
+            hint("↑↓", String(localized: "navegar"))
+            hint("↵", String(localized: "abrir"))
+            hint("esc", String(localized: "cerrar"))
             Spacer()
-            hint(">", "acciones")
-            hint("?", "historial")
+            hint(">", String(localized: "acciones"))
+            hint("?", String(localized: "historial"))
         }
         .font(HiveFont.meta)
         .foregroundStyle(.secondary)

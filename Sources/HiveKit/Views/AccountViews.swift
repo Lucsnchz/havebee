@@ -71,7 +71,7 @@ private struct AccountSignInSection: View {
             }
             .padding(.vertical, 4)
             HStack {
-                TextField("Mail", text: $email, prompt: Text(verbatim: "nombre@ejemplo.com"))
+                TextField("Mail", text: $email, prompt: Text(verbatim: String(localized: "nombre@ejemplo.com")))
                     .textContentType(.emailAddress)
                     .onSubmit(send)
                 Button("Seguir", action: send)
@@ -96,7 +96,7 @@ private struct AccountCodeSection: View {
 
     var body: some View {
         Section {
-            (Text("Te mandé un código de 6 cifras a ") + Text(verbatim: email).bold() + Text(". Vence en 10 minutos."))
+            Text("Te mandé un código de 6 cifras a **\(email)**. Vence en 10 minutos.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 CodeField(label: String(localized: "Código"), text: $code, prompt: "123456", onSubmit: verify)

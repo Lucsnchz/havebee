@@ -42,7 +42,8 @@ struct WorktreeRemovalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if !review.changes.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(review.changes.count) \(review.changes.count == 1 ? "archivo" : "archivos") con cambios sin guardar en un commit.").fontWeight(.semibold)
+                        Text(review.changes.count == 1 ? "1 archivo con cambios sin guardar en un commit." : "\(review.changes.count) archivos con cambios sin guardar en un commit.")
+                            .fontWeight(.semibold)
                         ForEach(review.changes.prefix(5)) { change in
                             Text("\(change.code)  \(change.path)").font(HiveFont.monoMeta).lineLimit(1).truncationMode(.middle)
                         }

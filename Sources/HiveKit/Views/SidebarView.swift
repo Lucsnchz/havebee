@@ -344,7 +344,7 @@ private struct BranchRow: View {
 
     private func accessibilityText(active: Bool, missing: Bool, status: GitStatus?) -> String {
         var parts = [String(localized: "Rama \(branch.name)")]
-        if branch.mode == .worktree { parts.append("worktree") } else if !active { parts.append("inactiva") }
+        if branch.mode == .worktree { parts.append("worktree") } else if !active { parts.append(String(localized: "inactiva")) }
         if missing { parts.append(String(localized: "la carpeta ya no existe")) }
         if let status, !status.isClean { parts.append(GitCounters.description(status)) }
         if let text = store.activity(of: branch.activeSessions).ring.accessibilityText { parts.append(text) }
@@ -404,7 +404,7 @@ struct SessionRow: View {
     private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?, side: SessionPair.Side?) -> String {
         var parts = [session.name, session.kind.label]
         if let side { parts.append(side.paneName.lowercased()) }
-        if let command = rt?.runningCommand { parts.append("corriendo \(command)") }
+        if let command = rt?.runningCommand { parts.append(String(localized: "corriendo \(command)")) }
         if let drift { parts.append(String(localized: "el agente trabaja en \(drift.branchName)")) }
         if session.sentAway != nil { parts.append(String(localized: "en tu otro dispositivo")) }
         if let home = session.elsewhere { parts.append(String(localized: "en \(store.account.deviceName(for: home))")) }

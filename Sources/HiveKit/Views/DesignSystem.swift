@@ -1,4 +1,5 @@
 import AppKit
+import HiveCore
 import SwiftUI
 
 // MARK: - Colores
@@ -577,6 +578,7 @@ enum RelativeTime {
     /// «hace 5 minutos», «ayer»… relativo a `now`. `short`: «hace 5 min».
     static func string(_ date: Date, relativeTo now: Date, short: Bool = false) -> String {
         let formatter = RelativeDateTimeFormatter()
+        formatter.locale = AppLanguage.locale
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = short ? .short : .full
         return formatter.localizedString(for: date, relativeTo: now)

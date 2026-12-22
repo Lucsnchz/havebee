@@ -173,7 +173,7 @@ private struct ProjectHeader: View {
                 Text(project.name)
                     .font(HiveFont.title)
                     .textSelection(.enabled)
-                Text("Carpeta principal en «\(head.isEmpty ? "HEAD desacoplado" : head)»")
+                Text("Carpeta principal en «\(head.isEmpty ? String(localized: "HEAD desacoplado") : head)»")
                     .font(HiveFont.secondary)
                     .foregroundStyle(.secondary)
                 CopyablePath(path: project.path)
@@ -287,7 +287,7 @@ struct BranchCard: View {
         if let mark { parts.append(mark.text) }
         if let status { parts.append(status.isClean ? String(localized: "sin cambios") : GitCounters.description(status)) }
         let sessions = branch.activeSessions.count
-        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : "\(sessions) sesiones") }
+        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : String(localized: "\(sessions) sesiones")) }
         let ring = store.activity(of: branch.activeSessions).ring
         if let text = ring.accessibilityText { parts.append(text) }
         return parts.joined(separator: ", ")

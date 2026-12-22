@@ -39,14 +39,14 @@ struct ActivityBadge: View {
         let waiting = activity.waitingForYou
         guard waiting > 0 else { return nil }
         if activity.attention == waiting {
-            return waiting == 1 ? String(localized: "una sesión necesita permiso") : "\(waiting) sesiones necesitan permiso"
+            return waiting == 1 ? String(localized: "una sesión necesita permiso") : String(localized: "\(waiting) sesiones necesitan permiso")
         }
         if activity.failed == waiting {
             return waiting == 1 ? String(localized: "una sesión se cortó") : String(localized: "\(waiting) sesiones se cortaron")
         }
-        var parts = [waiting == 1 ? String(localized: "una sesión te espera") : "\(waiting) sesiones te esperan"]
+        var parts = [waiting == 1 ? String(localized: "una sesión te espera") : String(localized: "\(waiting) sesiones te esperan")]
         if activity.attention > 0 {
-            parts.append(activity.attention == 1 ? String(localized: "una necesita permiso") : "\(activity.attention) necesitan permiso")
+            parts.append(activity.attention == 1 ? String(localized: "una necesita permiso") : String(localized: "\(activity.attention) necesitan permiso"))
         }
         if activity.failed > 0 { parts.append(activity.failed == 1 ? String(localized: "una se cortó") : String(localized: "\(activity.failed) se cortaron")) }
         return parts.joined(separator: ", ")
@@ -65,7 +65,7 @@ struct ActivityBadge: View {
     /// van en `projectAccessibilityValue`.
     static func projectAccessibilityLabel(_ name: String, pinned: Bool, activity: Activity, isActive: Bool) -> String {
         var parts = [name]
-        if pinned { parts.append("fijado") }
+        if pinned { parts.append(String(localized: "fijado")) }
         if let waiting = accessibilityPhrase(activity) {
             parts.append(waiting)
         } else if !isActive && activity.working == 0 {
@@ -77,7 +77,7 @@ struct ActivityBadge: View {
     /// El detalle que VoiceOver lee después: cuántas sesiones están trabajando. Vacío si ninguna.
     static func projectAccessibilityValue(_ activity: Activity) -> String {
         guard activity.working > 0 else { return "" }
-        return activity.working == 1 ? String(localized: "una sesión trabajando") : "\(activity.working) sesiones trabajando"
+        return activity.working == 1 ? String(localized: "una sesión trabajando") : String(localized: "\(activity.working) sesiones trabajando")
     }
 
     /// Lo que está pasando, en una línea: «1 necesita permiso · 2 trabajando». Cuenta lo que no viste, así que sin nada
@@ -85,10 +85,10 @@ struct ActivityBadge: View {
     static func statusLine(_ activity: Activity, isActive: Bool = true) -> String {
         let (attention, failed, pending, working) = (activity.attention, activity.failed, activity.pending, activity.working)
         var parts: [String] = []
-        if attention > 0 { parts.append(attention == 1 ? "1 necesita permiso" : "\(attention) necesitan permiso") }
+        if attention > 0 { parts.append(attention == 1 ? String(localized: "1 necesita permiso") : String(localized: "\(attention) necesitan permiso")) }
         if failed > 0 { parts.append(failed == 1 ? String(localized: "1 se cortó") : String(localized: "\(failed) se cortaron")) }
-        if pending > 0 { parts.append(pending == 1 ? "1 te espera" : "\(pending) te esperan") }
-        if working > 0 { parts.append("\(working) trabajando") }
+        if pending > 0 { parts.append(pending == 1 ? String(localized: "1 te espera") : String(localized: "\(pending) te esperan")) }
+        if working > 0 { parts.append(String(localized: "\(working) trabajando")) }
         return parts.isEmpty ? (isActive ? String(localized: "Sin novedades") : String(localized: "Sin actividad hoy")) : parts.joined(separator: " · ")
     }
 

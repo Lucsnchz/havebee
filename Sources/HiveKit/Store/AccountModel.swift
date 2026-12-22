@@ -130,7 +130,7 @@ public final class AccountModel {
 
     /// El nombre de otra computadora de la cuenta (por el id que guardan las sesiones).
     public func deviceName(for id: String) -> String {
-        devices.first { $0.id.uuidString.lowercased() == id }?.name ?? "otra computadora"
+        devices.first { $0.id.uuidString.lowercased() == id }?.name ?? String(localized: "otra computadora")
     }
 
     /// Un error de la sincronización: si sacaron esta computadora, vuelve a empezar.

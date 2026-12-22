@@ -199,7 +199,7 @@ struct SessionOptionRows: View {
 
     /// Lo elegido, para cuando las opciones están plegadas.
     static func summary(_ start: SessionStart, kind: SessionKind) -> String {
-        let chosen = [start.model, start.effort.map { "esfuerzo \(AgentCatalog.effortLabel($0).lowercased())" },
+        let chosen = [start.model, start.effort.map { String(localized: "esfuerzo \(AgentCatalog.effortLabel($0).lowercased())") },
                       start.permissions?.label(for: kind)].compactMap(\.self)
         return chosen.isEmpty ? usual : chosen.joined(separator: " · ")
     }

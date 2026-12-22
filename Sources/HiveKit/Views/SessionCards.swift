@@ -160,7 +160,7 @@ struct SessionCard: View {
     }
 
     private func accessibilityText(status: SessionStatus, unseen: Bool) -> String {
-        let running = store.runtimes[session.id]?.runningCommand.map { ", corriendo \($0)" } ?? ""
+        let running = store.runtimes[session.id]?.runningCommand.map { String(localized: ", corriendo \($0)") } ?? ""
         return "\(session.name), \(session.kind.label)\(running), \(StatusIndicator.accessibilityText(status: status, unseen: unseen, kind: session.kind, background: inBackground))"
     }
 }

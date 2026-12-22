@@ -18,7 +18,7 @@ public struct UsageLimit: Equatable, Sendable {
     /// Al lado de la barrita: «5 h», «semana», «1 día». Sin abreviaturas que haya que adivinar («sem»).
     public var label: String {
         switch windowMinutes {
-        case 10080?: "semana"
+        case 10080?: String(localized: "semana")
         case let minutes? where minutes > 0 && minutes % 1440 == 0: Self.days(minutes)
         case let minutes? where minutes > 0 && minutes % 60 == 0: "\(minutes / 60) h"
         case let minutes? where minutes > 0: "\(minutes) min"
@@ -29,10 +29,10 @@ public struct UsageLimit: Equatable, Sendable {
     /// Para la ayuda y el detalle: «5 horas», «semana», «1 día».
     public var longLabel: String {
         switch windowMinutes {
-        case 10080?: "semana"
+        case 10080?: String(localized: "semana")
         case let minutes? where minutes > 0 && minutes % 1440 == 0: Self.days(minutes)
-        case let minutes? where minutes > 0 && minutes % 60 == 0: minutes == 60 ? "1 hora" : "\(minutes / 60) horas"
-        case let minutes? where minutes > 0: minutes == 1 ? "1 minuto" : "\(minutes) minutos"
+        case let minutes? where minutes > 0 && minutes % 60 == 0: minutes == 60 ? String(localized: "1 hora") : String(localized: "\(minutes / 60) horas")
+        case let minutes? where minutes > 0: minutes == 1 ? String(localized: "1 minuto") : String(localized: "\(minutes) minutos")
         default: String(localized: "límite")
         }
     }

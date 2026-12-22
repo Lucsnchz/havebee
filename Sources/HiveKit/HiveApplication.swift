@@ -230,7 +230,7 @@ enum QuitWarning {
     static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0,
                         texts: Int = 0, comments: Int = 0) -> String? {
         var parts: [String] = []
-        if working > 0 { parts.append(working == 1 ? String(localized: "una sesión trabajando") : "\(working) sesiones trabajando") }
+        if working > 0 { parts.append(working == 1 ? String(localized: "una sesión trabajando") : String(localized: "\(working) sesiones trabajando")) }
         if permission > 0 {
             parts.append(permission == 1 ? String(localized: "una sesión esperando tu permiso") : String(localized: "\(permission) sesiones esperando tu permiso"))
         }
@@ -240,7 +240,7 @@ enum QuitWarning {
         if processes > 0 {
             parts.append(processes == 1 ? String(localized: "un proceso corriendo en una terminal") : String(localized: "\(processes) procesos corriendo en terminales"))
         }
-        if commands > 0 { parts.append(commands == 1 ? String(localized: "un comando corriendo") : "\(commands) comandos corriendo") }
+        if commands > 0 { parts.append(commands == 1 ? String(localized: "un comando corriendo") : String(localized: "\(commands) comandos corriendo")) }
         if texts > 0 { parts.append(texts == 1 ? String(localized: "un texto sin mandar") : String(localized: "\(texts) textos sin mandar")) }
         if comments > 0 { parts.append(comments == 1 ? String(localized: "un comentario de un diff sin mandar") : String(localized: "\(comments) comentarios de un diff sin mandar")) }
         return parts.isEmpty ? nil : String(localized: "Hay \(NameList.text(parts, limit: parts.count, quoted: false))")

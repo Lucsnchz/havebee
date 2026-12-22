@@ -213,7 +213,7 @@ private struct MCPRow: View {
                 }
             }
             Spacer()
-            Chip(text: server.isRemote ? "remoto" : "local",
+            Chip(text: server.isRemote ? String(localized: "remoto") : String(localized: "local"),
                  help: server.isRemote
                     ? String(localized: "Se conecta a una URL. Lo usan Claude, Codex y Gemini.")
                     : String(localized: "Corre un comando en tu Mac. Lo usan Claude, Codex y Gemini."))
@@ -587,7 +587,7 @@ private struct MCPTypePicker: View {
     var body: some View {
         HStack(spacing: 6) {
             option(String(localized: "Comando local"), symbol: "terminal", value: false)
-            option("URL remota", symbol: "globe", value: true)
+            option(String(localized: "URL remota"), symbol: "globe", value: true)
         }
     }
 

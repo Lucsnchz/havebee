@@ -80,13 +80,13 @@ public struct LaravelWorktreeSetup: Equatable, Sendable {
         let php = herd == nil ? "php" : "herd php"
         let composer = herd == nil ? "composer" : "herd composer"
         // Composer puede ejecutar package:discover: .env y las carpetas ya tienen que existir.
-        steps.append(String(localized: "\(composer) install --no-interaction"))
+        steps.append("\(composer) install --no-interaction")
         // Solo cachés locales: optimize:clear también vacía el cache compartido con el proyecto principal.
-        steps.append(String(localized: "\(php) artisan config:clear --no-interaction"))
+        steps.append("\(php) artisan config:clear --no-interaction")
         // No rotar una clave copiada ni ejecutar migraciones contra la conexión del proyecto principal.
         steps.append("hive_needs_key=\"$(\(php) -r \(shellQuote("require 'vendor/autoload.php'; $env = Dotenv\\Dotenv::parse(file_get_contents('.env')); echo empty($env['APP_KEY']) ? '1' : '0';")))\"")
-        steps.append(String(localized: "if [ \"$hive_needs_key\" = 1 ]; then \(php) artisan key:generate --no-interaction; fi"))
-        steps.append(String(localized: "if [ ! -e public/storage ] && [ ! -L public/storage ]; then \(php) artisan storage:link --no-interaction; fi"))
+        steps.append("if [ \"$hive_needs_key\" = 1 ]; then \(php) artisan key:generate --no-interaction; fi")
+        steps.append("if [ ! -e public/storage ] && [ ! -L public/storage ]; then \(php) artisan storage:link --no-interaction; fi")
         if let database { steps += database.steps(php: php) }
         if let package = file("package.json").flatMap(JSONValue.parse) {
             let manager: String
@@ -198,13 +198,13 @@ public struct WorktreeDatabase: Equatable, Sendable {
                 "command -v mysql >/dev/null && command -v mysqldump >/dev/null || { printf '%s\\n' "
                     + "\(shellQuote(String(localized: "No encontré mysql y mysqldump para copiar la base. Instalá el cliente de MySQL o creá el worktree sin «Base de datos propia»."))) >&2; exit 1; }",
                 "if [ -n \"$(hive_mysql -N -e \(shellQuote("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '\(target)'")))\" ]; then",
-                String(localized: "  printf '%s\\n' \(shellQuote(String(localized: "Base propia: \(target) ya existe, la uso tal cual.")))"),
+                "  printf '%s\\n' \(shellQuote(String(localized: "Base propia: \(target) ya existe, la uso tal cual.")))",
                 "else",
                 "  hive_dump=\"$(mktemp -t havebee-db)\"",
                 "  if hive_mysqldump --single-transaction --quick --routines --triggers --no-tablespaces \(shellQuote(source)) > \"$hive_dump\" "
                     + "&& hive_mysql -e \(shellQuote("CREATE DATABASE `\(target)`")) && hive_mysql \(shellQuote(target)) < \"$hive_dump\"; then",
                 "    rm -f \"$hive_dump\"",
-                String(localized: "    printf '%s\\n' \(shellQuote(String(localized: "Base propia: copié \(source) a \(target).")))"),
+                "    printf '%s\\n' \(shellQuote(String(localized: "Base propia: copié \(source) a \(target).")))",
                 "  else",
                 "    rm -f \"$hive_dump\"",
                 "    hive_mysql -e \(shellQuote("DROP DATABASE IF EXISTS `\(target)`")) || true",

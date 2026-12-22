@@ -37,7 +37,7 @@ public struct ConflictPrompt: Equatable, Sendable {
     /// elegido borró el archivo, quedarse con él es borrarlo, y eso también se avisa.
     public static func make(_ choice: ConflictChoice, fileName: String, code: String, swapsOursAndTheirs: Bool = false,
                             hasMarkers: Bool) -> ConflictPrompt? {
-        let file = "«\(fileName)»"
+        let file = NameList.quoted(fileName)
         switch choice {
         case .markResolved:
             guard hasMarkers else { return nil }

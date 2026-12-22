@@ -133,7 +133,7 @@ public struct LaravelAgentKit: Equatable, Sendable {
     public func script(_ steps: Set<Step>) -> String? {
         var lines: [String] = []
         let packages = (steps.contains(.boost) && !hasBoost ? ["laravel/boost"] : []) + (steps.contains(.pao) ? ["laravel/pao"] : [])
-        if !packages.isEmpty { lines.append(String(localized: "composer require \(packages.joined(separator: " ")) --dev --no-interaction")) }
+        if !packages.isEmpty { lines.append("composer require \(packages.joined(separator: " ")) --dev --no-interaction") }
         // boost:install pregunta qué agentes y skills querés: corre en la terminal y contestás ahí.
         if steps.contains(.boost) && !hasBoost { lines.append("php artisan boost:install") }
         else if steps.contains(.guidelines) && hasBoost { lines.append("php artisan boost:update") }

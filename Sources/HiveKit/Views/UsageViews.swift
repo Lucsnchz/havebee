@@ -505,7 +505,7 @@ struct UsageRailRow: View {
     /// «Claude · 5 horas: 23 % usado · semana: 41 % usado, se reinicia el jueves 14:00».
     static func helpText(_ agent: SessionKind, limits: [UsageLimit], now: Date) -> String {
         let parts = limits.map { limit in
-            var text = "\(limit.longLabel): \(Int(min(max(limit.usedPercent, 0), 100).rounded())) % usado"
+            var text = String(localized: "\(limit.longLabel): \(Int(min(max(limit.usedPercent, 0), 100).rounded())) % usado")
             if let resets = limit.resetsAt { text += ", " + UsageReader.resetText(resets, now: now) }
             return text
         }
@@ -563,16 +563,19 @@ struct UsageAccountRow: View {
 
     /// El nombre de un límite según su ventana: «El límite semanal», «El límite de 5 horas»… Sin
     /// ventana conocida (Codex no siempre la manda), «El límite». Antes era «La semanal», sin decir de qué.
-    static func windowName(_ minutes: Int?) -> String {
+    static func windowName(_ minutes: Int?) -> String { String(localized: "El \(limitName(minutes))", comment: "El límite de 5 horas") }
+
+    /// Lo mismo, para el medio de una oración: «límite de 5 horas».
+    static func limitName(_ minutes: Int?) -> String {
         switch minutes {
-        case 10080?: String(localized: "El límite semanal")
-        case 1440?: String(localized: "El límite diario")
-        case 60?: String(localized: "El límite de una hora")
-        case 1?: String(localized: "El límite de un minuto")
-        case let minutes? where minutes > 0 && minutes % 1440 == 0: String(localized: "El límite de \(minutes / 1440) días")
-        case let minutes? where minutes > 60 && minutes % 60 == 0: String(localized: "El límite de \(minutes / 60) horas")
-        case let minutes? where minutes > 0: String(localized: "El límite de \(minutes) minutos")
-        default: String(localized: "El límite")
+        case 10080?: String(localized: "límite semanal")
+        case 1440?: String(localized: "límite diario")
+        case 60?: String(localized: "límite de una hora")
+        case 1?: String(localized: "límite de un minuto")
+        case let minutes? where minutes > 0 && minutes % 1440 == 0: String(localized: "límite de \(minutes / 1440) días")
+        case let minutes? where minutes > 60 && minutes % 60 == 0: String(localized: "límite de \(minutes / 60) horas")
+        case let minutes? where minutes > 0: String(localized: "límite de \(minutes) minutos")
+        default: String(localized: "límite")
         }
     }
 
@@ -624,7 +627,7 @@ private struct UsageLimitBar: View {
     }
 
     private func helpText(_ percent: Double) -> String {
-        var text = "\(agent.defaultName) · \(limit.longLabel): \(Int(percent.rounded())) % usado"
+        var text = String(localized: "\(agent.defaultName) · \(limit.longLabel): \(Int(percent.rounded())) % usado")
         if let resets = limit.resetsAt { text += " · " + UsageReader.resetText(resets, now: now) }
         return text
     }

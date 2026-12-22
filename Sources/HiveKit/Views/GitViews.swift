@@ -174,15 +174,15 @@ enum ChangeColors {
     /// Para VoiceOver: qué significa cada letra.
     static func description(for badge: String) -> String {
         switch badge {
-        case "M": "modificado"
-        case "A": "agregado"
+        case "M": String(localized: "modificado")
+        case "A": String(localized: "agregado")
         case "U": String(localized: "sin seguimiento")
-        case "R": "renombrado"
-        case "C": "copiado"
-        case "D": "borrado"
+        case "R": String(localized: "renombrado")
+        case "C": String(localized: "copiado")
+        case "D": String(localized: "borrado")
         case "!": String(localized: "en conflicto")
         case "T": String(localized: "cambió de tipo")
-        default: "cambiado"
+        default: String(localized: "cambiado")
         }
     }
 

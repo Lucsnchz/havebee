@@ -100,8 +100,8 @@ struct SessionStatusBar: View {
     static func changesLabel(_ count: Int) -> String {
         switch count {
         case 0: String(localized: "Sin cambios")
-        case 1: "1 cambio"
-        default: "\(count) cambios"
+        case 1: String(localized: "1 cambio")
+        default: String(localized: "\(count) cambios")
         }
     }
 

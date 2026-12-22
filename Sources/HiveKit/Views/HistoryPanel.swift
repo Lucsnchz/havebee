@@ -375,7 +375,7 @@ struct HistoryNewMessagesButton: View {
     let count: Int
     let action: () -> Void
 
-    static func text(_ count: Int) -> String { count == 1 ? "1 mensaje nuevo" : "\(count) mensajes nuevos" }
+    static func text(_ count: Int) -> String { count == 1 ? String(localized: "1 mensaje nuevo") : String(localized: "\(count) mensajes nuevos") }
 
     var body: some View {
         Button(action: action) {

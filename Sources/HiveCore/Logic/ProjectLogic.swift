@@ -257,7 +257,7 @@ public enum BranchPlanner {
             if let preparationError { setup = "printf '%s\\n' \(shellQuote(preparationError)) >&2; exit 1" }
             if !missingCopies.isEmpty {
                 let checks = missingCopies.map { file in
-                    String(localized: "test -f \(shellQuote(file)) || { printf '%s\\n' \(shellQuote(String(localized: "No pude copiar \(file). Copialo desde el proyecto principal y reintentá."))) >&2; exit 1; }")
+                    "test -f \(shellQuote(file)) || { printf '%s\\n' \(shellQuote(String(localized: "No pude copiar \(file). Copialo desde el proyecto principal y reintentá."))) >&2; exit 1; }"
                 }
                 setup = (checks + [setup ?? ""]).joined(separator: "\n")
             }

@@ -311,8 +311,8 @@ extension AppStore {
     /// «Se detienen 2 comandos y 1 sesión.» (nil si no corre nada).
     static func stoppingSummary(commands: Int, sessions: Int) -> String? {
         var parts: [String] = []
-        if commands > 0 { parts.append(commands == 1 ? "1 comando" : "\(commands) comandos") }
-        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : "\(sessions) sesiones") }
+        if commands > 0 { parts.append(commands == 1 ? String(localized: "1 comando") : String(localized: "\(commands) comandos")) }
+        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : String(localized: "\(sessions) sesiones")) }
         guard !parts.isEmpty else { return nil }
         let what = NameList.text(parts, quoted: false)
         return commands + sessions == 1 ? String(localized: "Se detiene \(what).") : String(localized: "Se detienen \(what).")
