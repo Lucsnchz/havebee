@@ -57,6 +57,8 @@ LABEL = re.compile(r"^[A-ZÁÉÍÓÚ¿¡][a-záéíóúñ]+( |$|:|,|\.)")
 
 def looks_like_text(literal):
     plain = re.sub(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", "0", literal.strip('"')).strip()
+    if re.fullmatch(r"-{1,2}[\w-]+(=\S*)?", plain):  # una opción de un comando: «--no-color»
+        return False
     return bool(re.search("[A-Za-zÁ-ú]{2}", plain)) and bool(SPANISH.search(plain) or LABEL.match(plain))
 
 
@@ -80,29 +82,28 @@ def used(folder):
 
 
 def loose(places, fixed):
-    """Lo que parece un texto para mostrar y no pasa por el catálogo."""
+    """Lo que parece un texto para mostrar y no pasa por el catálogo: (archivo, línea, texto, inicio, fin, está dentro de otro)."""
     for source in sorted(glob.glob(ROOT + "/Sources/**/*.swift", recursive=True)):
         text, name = open(source).read(), os.path.relpath(source, ROOT + "/Sources")
-        for start, end, _ in literals(text):
+        for start, end, nested in literals(text):
             line = text.count("\n", 0, start) + 1
             column = len(text[text.rfind("\n", 0, start) + 1:start].encode()) + 1
-            literal = text[start:end]
-            if (line, column) in places.get(source, {}) or not looks_like_text(literal):
+            if text[:start].endswith("comment: "):  # una nota para el que traduce
                 continue
-            if literal.strip('"').strip() not in fixed.get(name, ()):
-                yield f"{name}:{line}: {' '.join(literal.split())[:150]}"
+            if (line, column) in places.get(source, {}) or not looks_like_text(text[start:end]):
+                continue
+            plain = " ".join(text[start:end].strip('"').split())
+            if not any(plain == one or one == "*" or (one.endswith("…") and plain.startswith(one[:-1])) for one in fixed.get(name, ())):
+                yield name, line, plain, start, end, nested
 
 
 def fixed_texts():
     found, name = {}, None
-    for line in open(FIXED):
-        line = line.rstrip("\n")
-        if line.startswith("# ") or not line:
-            continue
+    for line in open(FIXED).read().splitlines():
         if line.endswith(".swift"):
             name = line
-        else:
-            found.setdefault(name, set()).add(line.strip().replace("\\n", "\n") if line.startswith("    ") else line)
+        elif line and not line.startswith("# "):
+            found.setdefault(name, set()).add(line)
     return found
 
 
@@ -154,10 +155,11 @@ def main():
     for kind, key in found:
         print(f"{kind}: {key!r}")
     outside = list(loose(places, fixed_texts()))
-    for line in outside:
-        print("sin traducir:", line)
+    for name, line, plain, *_ in outside:
+        print(f"sin traducir: {name}:{line}: {plain[:150]}")
     print(f"{len(catalog['strings'])} textos en el catálogo, {len(found)} con problemas, {len(outside)} fuera de él")
     sys.exit(1 if check and (found or outside) else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

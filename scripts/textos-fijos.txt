@@ -1,2 +1,171 @@
-# Textos del código que no se traducen: no se muestran, o son el formato de otro programa.
-# Debajo de cada archivo, uno por línea.
+# Textos del código que no se traducen: no se muestran, o son nombres o el formato de otro programa.
+# Debajo de cada archivo, uno por línea. Con «…» al final, los que empiezan así; con «*», todo el archivo.
+
+HiveCore/Account/AccountAPI.swift
+Accept
+Authorization
+Bearer \(token)
+
+HiveCore/Account/Vault.swift
+No hay bytes al azar del sistema
+
+HiveCore/Agents/AgentCatalog.swift
+Fable
+Opus
+Sonnet
+Haiku
+
+HiveCore/Agents/AgentEvents.swift
+Notification
+Stop
+Anthropic
+⚠︎ Se cortó:
+
+HiveCore/Agents/CodexInternalTurn.swift
+*
+
+HiveCore/Agents/CodexStartupFailure.swift
+Error: account/read failed during TUI bootstrap:
+
+HiveCore/Agents/InterruptedWork.swift
+Havebee retoma la tarea que quedó interrumpida
+Hive retoma la tarea que quedó interrumpida
+[Hive: reanudación de trabajo interrumpido] Esta…
+[Havebee: reanudación de trabajo interrumpido]\n
+[Havebee: resuming interrupted work]\n
+
+HiveCore/Agents/LaunchPlanner.swift
+Hive
+
+HiveCore/Agents/PermissionDetails.swift
+Bash
+Edit
+Write
+Read
+Task
+Agent
+
+HiveCore/Agents/ToolAction.swift
+Bash
+Bash: \($0)
+Shell
+Edit
+Write
+Read
+Grep
+Glob
+Task
+Agent
+Skill
+
+HiveCore/Git/BranchLog.swift
+Merge branch '
+Merge remote-tracking branch '
+
+HiveCore/Git/GitClient.swift
+ssh -o BatchMode=yes
+-o BatchMode=yes
+
+HiveCore/Git/GitHead.swift
+not a git repository
+
+HiveCore/Git/GitParsing.swift
+No commits yet on
+HEAD (no branch)
+Binary files
+
+HiveCore/Handoff/Handoff.swift
+Havebee
+Sesiones en camino
+
+HiveCore/Handoff/HandoffExporter.swift
+Havebee
+Havebee: cambios sin commitear
+
+HiveCore/Infrastructure/EventBridge.swift
+Notification
+Stop
+Edit
+Write
+
+HiveCore/Infrastructure/HistoryStore.swift
+Nueva conversación
+
+HiveCore/Infrastructure/HivePaths.swift
+Hive
+
+HiveCore/Logic/AgentHandoff.swift
+Cambio de IA:
+
+HiveCore/Logic/AppLanguage.swift
+es
+en
+
+HiveCore/Logic/CommandLabel.swift
+contraseña
+
+HiveCore/Logic/Discovery.swift
+Vite
+Tests
+Logs
+Pint
+Composer dev
+Docker
+Debug
+Lint
+
+HiveCore/Logic/HerdSites.swift
+Sites
+Certificates
+
+HiveCore/Logic/SessionTitle.swift
+*
+
+HiveCore/Logic/SwitcherIndex.swift
+es
+agregar proyecto repo…
+cambiar vista layout…
+ajustes preferencias…
+nueva rama crear…
+nueva sesion crear…
+
+HiveCore/Model/Models.swift
+Claude Code
+Claude
+Codex
+Gemini
+Grok
+Terminal
+
+HiveKit/HiveCommands.swift
+Emoji
+Emoji (oculto)
+
+HiveKit/Services/AccountSettings.swift
+Mac
+
+HiveKit/Services/HandoffSettings.swift
+Mac
+
+HiveKit/Services/Settings.swift
+Español
+English
+
+HiveKit/Services/Support.swift
+Cursor
+Zed
+Android Studio
+Sublime Text
+Xcode
+Warp
+Ghostty
+Terminal
+
+HiveKit/Terminal/HiveTerminalView.swift
+No se usa desde storyboards
+
+HiveKit/Terminal/TerminalScrollBar.swift
+No se usa desde storyboards
+
+HiveKit/Views/FileIcons.swift
+Aa
