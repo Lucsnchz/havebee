@@ -459,12 +459,30 @@ struct HomePermissionViewTests {
     @Test("Con el mouse: recién aparecida no cuenta, ni un doble clic, ni Enter, ni Espacio; un clic solo, sí")
     func clicks() async throws {
         let (w, bench) = try await bench()
-        let hook = try await w.ask(push, HomeWorld.payload(Self.short))
-        // Con el mouse justo ahí cuando aparece.
-        try await bench.pause(60)
-        try await bench.click(Self.allow.x, Self.allow.y)
-        try await bench.click(Self.reject.x, Self.reject.y)
-        #expect(untouched(w, hook))
+        // Con el mouse justo ahí cuando aparece. En una máquina cargada estos clics pueden llegar pasado el medio segundo, y
+        // ahí valen: se prueba con otro pedido hasta que lleguen a tiempo.
+        var hook: PermissionHook, inTime = false, tries = 0
+        repeat {
+            if tries > 0 {
+                w.store.select(nil)
+                w.send(push, "Stop", ["last_assistant_message": "Listo."])
+                w.set(push, .working)
+            }
+            tries += 1
+            hook = try PermissionHook(w, push, HomeWorld.payload(Self.short))
+            w.send(push, "PermissionRequest", HomeWorld.payload(Self.short))
+            var lastWithout = ProcessInfo.processInfo.systemUptime
+            #expect(await waitUntil {
+                if w.runtime(push).permissionOffer != nil { return true }
+                lastWithout = ProcessInfo.processInfo.systemUptime
+                return false
+            })
+            try await bench.pause(60)
+            try await bench.click(Self.allow.x, Self.allow.y)
+            try await bench.click(Self.reject.x, Self.reject.y)
+            inTime = ProcessInfo.processInfo.systemUptime - lastWithout < HomePermissionView.delay
+        } while !inTime && tries < 40
+        #expect(inTime && untouched(w, hook))
         try await bench.pause(700)
         // El segundo de un doble clic, y uno sobre el pedido, que tampoco abre la sesión.
         try await bench.click(Self.allow.x, Self.allow.y, count: 2)
