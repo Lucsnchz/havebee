@@ -79,13 +79,17 @@ Se prende en Ajustes › General › Agentes, «Que sigan trabajando sin Havebee
 | salir de tu sesión de macOS o apagar la Mac | Se corta todo, dejando que los agentes guarden |
 
 - **Al volver**, la pantalla se rearma con lo que salió, en el tamaño que tenía. Mientras tanto no suena, no copia nada ni contesta. Lo que contaron los agentes se aplica junto, con un solo aviso por sesión.
-- **El ícono** lo pone el guardián a los 5 segundos sin Havebee, y se va cuando vuelve o cuando ya no corre nada.
-- **Si el guardián no se puede abrir**, la terminal es de Havebee, como hoy.
+- **Una conversación no se abre dos veces.** Si al volver el guardián tarda en contestar, o todavía está cerrando algo que cortaste, abrir esa sesión espera hasta 20 segundos.
+- **El ícono** lo pone el guardián a los 5 segundos sin Havebee, y se va cuando vuelve o cuando ya no corre nada. Si se cierra antes de tiempo, vuelve al minuto.
+- **Si el guardián no se puede abrir o no contesta en 5 segundos**, la terminal es de Havebee, como hoy.
+- **«Cortar todo»** en una Terminal corta también lo que dejó corriendo de fondo. Aunque lo hayas elegido para siempre, pregunta si se pierde algo que escribiste.
+- **Quién pide:** el guardián saluda con unos bytes al azar, y Havebee los devuelve con su pedido. En ese momento comprueba otra vez la firma, para que nadie deje un pedido escrito y después se haga pasar por Havebee. Un programa tuyo que quiera los permisos de Havebee tiene caminos más fáciles (tu `.zshrc`, por ejemplo): esto es para que el guardián no agregue uno.
 
 Comprobado con las piezas firmadas (sin abrir la app): se reconocen entre sí, rechazan a un programa con otra firma, y la terminal sigue aunque se borre Havebee.app. Escribir no tarda más que hoy, y 60 MB de salida tardan parecido.
 
 Falta para la etapa 5:
 - usarlo con agentes de verdad y actualizar Havebee con ellos trabajando;
+- salir de tu sesión de macOS con Havebee ya cerrada y agentes trabajando: que macOS le avise al guardián solo se ve haciéndolo;
 - que el ícono se entere de un permiso que pide Codex. Codex solo lo dice por la terminal, que con Havebee cerrada nadie interpreta: figura como trabajando. Claude y Grok avisan por archivos y andan bien.
 
 ## 6. Riesgos
