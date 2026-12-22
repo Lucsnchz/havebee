@@ -118,19 +118,23 @@ public enum EventBridge {
         return .object(settings)
     }
 
-    /// Escribe el script y los ajustes de Claude (con y sin statusLine, y los de una segunda opinión) en la carpeta
-    /// de datos.
+    /// Escribe los scripts y los ajustes de Claude (con y sin statusLine, los de una segunda opinión, y cada uno
+    /// también con los permisos que se contestan desde el Inicio) en la carpeta de datos.
     public static func install(paths: HivePaths) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: paths.eventsDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: paths.binDir, withIntermediateDirectories: true)
-        try script.write(to: paths.eventBin, atomically: true, encoding: .utf8)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.eventBin.path)
+        for (script, url) in [(script, paths.eventBin), (PermissionBridge.script, paths.permissionBin)] {
+            try script.write(to: url, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
         for (settings, url) in [(claudeSettings, paths.claudeSettings), (claudeSettingsWithUsage, paths.claudeSettingsWithUsage),
                                 (readOnly(claudeSettings), paths.claudeReadOnlySettings),
                                 (readOnly(claudeSettingsWithUsage), paths.claudeReadOnlySettingsWithUsage)] {
-            let data = try JSONSerialization.data(withJSONObject: settings.anyValue, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            try data.write(to: url, options: .atomic)
+            for (settings, url) in [(settings, url), (PermissionBridge.answering(settings), paths.answeringPermissions(url))] {
+                let data = try JSONSerialization.data(withJSONObject: settings.anyValue, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+                try data.write(to: url, options: .atomic)
+            }
         }
     }
 }

@@ -16,6 +16,8 @@ public struct LaunchContextBuilder: Sendable {
     public var historyHint: Bool
     /// Claude arranca con el statusLine de Hive (uso de contexto y límites): ajuste `showClaudeUsage`.
     public var claudeUsage: Bool
+    /// Los permisos de Claude se pueden contestar desde el Inicio: ajuste `answersPermissions`.
+    public var answersPermissions: Bool
     /// IDs de conversación que ya usan otras sesiones del mismo tipo (no se los roba).
     public var claimedAgentIds: Set<String>
     public var now: Date
@@ -23,7 +25,7 @@ public struct LaunchContextBuilder: Sendable {
     public init(session: Session, project: Project, branch: Branch, directory: String, path: String,
                 inheritedEnvironment: [String: String], paths: HivePaths, agents: AgentStorage,
                 claudeInline: Bool = true, historyHint: Bool = true, claudeUsage: Bool = false,
-                claimedAgentIds: Set<String> = [], now: Date = Date()) {
+                answersPermissions: Bool = false, claimedAgentIds: Set<String> = [], now: Date = Date()) {
         self.session = session
         self.project = project
         self.branch = branch
@@ -35,6 +37,7 @@ public struct LaunchContextBuilder: Sendable {
         self.claudeInline = claudeInline
         self.historyHint = historyHint
         self.claudeUsage = claudeUsage
+        self.answersPermissions = answersPermissions
         self.claimedAgentIds = claimedAgentIds
         self.now = now
     }
@@ -106,7 +109,8 @@ public struct LaunchContextBuilder: Sendable {
             discoveredAgentId: discovered, mcpFile: mcpFile, mcpServers: mcpServers, geminiSettingsPath: geminiSettings,
             codexExistingNotify: session.kind == .codex ? agents.codexExistingNotify() : nil,
             codexTakesNoDaemon: session.kind == .codex && CodexVersion.installed(path: path)?.takesNoDaemon == true,
-            claudeUsage: claudeUsage, claudeUserStatusLine: userStatusLine, handoffContext: handoffContext,
+            claudeUsage: claudeUsage, claudeUserStatusLine: userStatusLine, answersPermissions: answersPermissions,
+            handoffContext: handoffContext,
             historyEntries: entries, resumeInterruptedWork: canContinueInterruptedWork(agentId: resolved.agentSessionId ?? discovered))
     }
 

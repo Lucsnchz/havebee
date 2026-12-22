@@ -50,6 +50,8 @@ public struct LaunchContext: Sendable {
     public var claudeUsage: Bool
     /// El statusLine que ya tenías configurado en Claude: el de Hive lo sigue llamando.
     public var claudeUserStatusLine: String?
+    /// Los permisos de Claude se pueden contestar desde el Inicio (ver `PermissionBridge`).
+    public var answersPermissions: Bool
     public var handoffContext: String?
     /// Línea de tiempo leída fuera del hilo principal, para recuperar el scroll al lanzar.
     public var historyEntries: [HistoryEntry]
@@ -71,7 +73,7 @@ public struct LaunchContext: Sendable {
                 newAgentId: String = UUID().uuidString.lowercased(), claudeConversationExists: Bool = false,
                 grokConversationExists: Bool = false, discoveredAgentId: String? = nil, mcpFile: URL? = nil, mcpServers: [MCPServer] = [],
                 geminiSettingsPath: String? = nil, codexExistingNotify: [String]? = nil, codexTakesNoDaemon: Bool = false,
-                claudeUsage: Bool = false, claudeUserStatusLine: String? = nil, handoffContext: String? = nil,
+                claudeUsage: Bool = false, claudeUserStatusLine: String? = nil, answersPermissions: Bool = false, handoffContext: String? = nil,
                 historyEntries: [HistoryEntry] = [], resumeInterruptedWork: Bool = false) {
         self.session = session
         self.project = project
@@ -93,6 +95,7 @@ public struct LaunchContext: Sendable {
         self.codexTakesNoDaemon = codexTakesNoDaemon
         self.claudeUsage = claudeUsage
         self.claudeUserStatusLine = claudeUserStatusLine
+        self.answersPermissions = answersPermissions
         self.handoffContext = handoffContext
         self.historyEntries = historyEntries
         self.resumeInterruptedWork = resumeInterruptedWork
@@ -129,7 +132,11 @@ public enum LaunchPlanner {
             let settings = start?.secondOpinionOf == nil
                 ? (ctx.claudeUsage ? ctx.paths.claudeSettingsWithUsage : ctx.paths.claudeSettings)
                 : (ctx.claudeUsage ? ctx.paths.claudeReadOnlySettingsWithUsage : ctx.paths.claudeReadOnlySettings)
-            args += ["--settings", settings.path]
+            args += ["--settings", (ctx.answersPermissions ? ctx.paths.answeringPermissions(settings) : settings).path]
+            if ctx.answersPermissions {
+                env["HIVE_PERMISSION_BIN"] = ctx.paths.permissionBin.path
+                env["HIVE_PERMISSION_DIR"] = ctx.paths.permissionsDir.path
+            }
             if ctx.claudeUsage, let statusLine = ctx.claudeUserStatusLine?.trimmingCharacters(in: .whitespacesAndNewlines), !statusLine.isEmpty {
                 env["HIVE_USER_STATUSLINE"] = statusLine
             }

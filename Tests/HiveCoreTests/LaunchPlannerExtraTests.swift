@@ -140,6 +140,28 @@ struct LaunchPlannerExtraTests {
         #expect(inherited.environment["HIVE_USER_STATUSLINE"] == nil)
     }
 
+    @Test("Contestar permisos desde el Inicio: apagado no cambia nada; prendido, Claude arranca con el hook que espera")
+    func answersPermissions() throws {
+        let opinion = SessionStart(prompt: "Revisá", secondOpinionOf: UUID())
+        for (usage, start) in [(false, nil), (true, nil), (false, opinion), (true, opinion)] as [(Bool, SessionStart?)] {
+            var ctx = context(.claude) { $0.claudeUsage = usage; $0.session.start = start }
+            let off = LaunchPlanner.plan(ctx)
+            ctx.answersPermissions = true
+            let on = LaunchPlanner.plan(ctx)
+            let index = try #require(off.args.firstIndex(of: "--settings")) + 1
+            #expect(!off.environment.keys.contains { $0.contains("PERMISSION") })
+            #expect(on.args[index] == String(off.args[index].dropLast(".json".count)) + "-permissions.json")
+            #expect(on.environment["HIVE_PERMISSION_BIN"] == "/datos/Hive/bin/hive-permission")
+            #expect(on.environment["HIVE_PERMISSION_DIR"] == "/datos/Hive/permissions")
+            // Es lo único que cambia.
+            #expect(on.args.enumerated().filter { $0.offset != index }.map(\.element) == off.args.enumerated().filter { $0.offset != index }.map(\.element))
+            #expect(on.environment.filter { !$0.key.hasPrefix("HIVE_PERMISSION_") } == off.environment)
+        }
+        for kind in [SessionKind.codex, .grok, .gemini] {
+            #expect(!LaunchPlanner.plan(context(kind) { $0.answersPermissions = true }).environment.keys.contains { $0.contains("PERMISSION") })
+        }
+    }
+
     @Test("LaunchContextBuilder: con el uso de Claude prendido busca el statusLine del usuario; apagado, ni lo mira")
     func builderClaudeUsage() {
         let root = TempDir("hive-builder")
@@ -147,11 +169,11 @@ struct LaunchPlannerExtraTests {
         root.write("claude/settings.json", #"{"statusLine": {"type": "command", "command": "~/.claude/statusline.sh"}}"#)
         let repo = root.subdir("repo").path
         let agents = AgentStorage(claudeConfigDir: claudeDir, codexHome: root.subdir("codex"), geminiHome: root.subdir("gemini"))
-        func build(_ kind: SessionKind, usage: Bool) -> LaunchContext {
+        func build(_ kind: SessionKind, usage: Bool, answersPermissions: Bool = false) -> LaunchContext {
             LaunchContextBuilder(session: Session(name: "S", kind: kind), project: Project(name: "app", path: repo),
                                  branch: Branch(name: "main", mode: .main), directory: repo, path: "/bin",
                                  inheritedEnvironment: [:], paths: HivePaths(root: root.url.appendingPathComponent("Hive")),
-                                 agents: agents, historyHint: false, claudeUsage: usage).build()
+                                 agents: agents, historyHint: false, claudeUsage: usage, answersPermissions: answersPermissions).build()
         }
         let on = build(.claude, usage: true)
         #expect(on.claudeUsage)
@@ -159,6 +181,7 @@ struct LaunchPlannerExtraTests {
         #expect(LaunchPlanner.plan(on).environment["HIVE_USER_STATUSLINE"] == "~/.claude/statusline.sh")
         let off = build(.claude, usage: false)
         #expect(!off.claudeUsage && off.claudeUserStatusLine == nil)
+        #expect(!off.answersPermissions && build(.claude, usage: false, answersPermissions: true).answersPermissions)
         // Solo Claude tiene statusLine.
         #expect(build(.codex, usage: true).claudeUserStatusLine == nil)
         // Por defecto, apagado.

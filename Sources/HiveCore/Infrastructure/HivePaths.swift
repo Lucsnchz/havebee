@@ -3,9 +3,13 @@ import Foundation
 /// Dónde guarda Hive sus datos. Es un valor (no un global) para que los tests usen una carpeta temporal.
 public struct HivePaths: Sendable, Equatable {
     public let root: URL
+    /// Donde el hook de permisos encuentra a la app (ver `PermissionDesk`). Aparte de `root` porque la dirección de
+    /// un socket no puede pasar los 103 bytes, y las carpetas de los tests son largas.
+    public var permissionsDir: URL
 
     public init(root: URL) {
         self.root = root
+        permissionsDir = root.appendingPathComponent("permissions", isDirectory: true)
     }
 
     /// `HIVE_HOME` permite usar otra carpeta (útil para probar sin tocar tu estado real).
@@ -27,6 +31,11 @@ public struct HivePaths: Sendable, Equatable {
     /// Los dos anteriores para una segunda opinión, que no puede tocar archivos.
     public var claudeReadOnlySettings: URL { root.appendingPathComponent("claude-settings-read-only.json") }
     public var claudeReadOnlySettingsWithUsage: URL { root.appendingPathComponent("claude-settings-read-only-usage.json") }
+    /// El hook que espera la respuesta a un permiso, y cualquiera de los ajustes de arriba con él.
+    public var permissionBin: URL { binDir.appendingPathComponent("hive-permission") }
+    public func answeringPermissions(_ settings: URL) -> URL {
+        settings.deletingLastPathComponent().appendingPathComponent(settings.deletingPathExtension().lastPathComponent + "-permissions.json")
+    }
     /// Lo último que Claude le pasó al statusLine de cada sesión (usage/<sesión>.json).
     public var usageDir: URL { root.appendingPathComponent("usage", isDirectory: true) }
     public var historyDir: URL { root.appendingPathComponent("history", isDirectory: true) }
