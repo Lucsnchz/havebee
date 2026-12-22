@@ -37,6 +37,7 @@ sirve como `https://havebee.com/downloads/`) quedan:
 - `appcast.xml`: el canal de Sparkle, con todas las versiones.
 - `latest.json`: la última versión, para la web (`version`, `build`, `url`, `size`, `sha256`,
   `minimumSystemVersion`, `publishedAt`, `notes`).
+- `ping`: un archivo vacío, para que el aviso anónimo de uso quede en el registro (ver «Datos»).
 
 ### Publicar una versión
 
@@ -181,11 +182,12 @@ Al saltar a una sesión con el teclado, el árbol se despliega hasta ella y la t
 
 ## Ajustes
 
-*Havebee → Ajustes* tiene tres pestañas:
+*Havebee → Ajustes* tiene cuatro pestañas:
 
-- **General**: apariencia de toda la app (seguir al sistema, oscuro o claro), Claude, Codex y Grok en la terminal normal (para que la charla quede en el scroll), avisarle a la IA que existe el historial, mostrar el uso de Claude en su barra (de ahí salen también el modelo, el contexto y los límites de Claude que muestra Havebee, y el aviso del 90 %), un aviso si tu `notify` de Codex tiene un formato que Havebee no entiende, las actualizaciones (buscarlas y descargarlas solas) y «Mostrar los datos de Havebee en Finder».
+- **General**: apariencia de toda la app (seguir al sistema, oscuro o claro), Claude, Codex y Grok en la terminal normal (para que la charla quede en el scroll), avisarle a la IA que existe el historial, mostrar el uso de Claude en su barra (de ahí salen también el modelo, el contexto y los límites de Claude que muestra Havebee, y el aviso del 90 %), un aviso si tu `notify` de Codex tiene un formato que Havebee no entiende y las actualizaciones (buscarlas y descargarlas solas).
 - **Terminal**: fuente, tamaño (9 a 28 pt, también con ⌘+ y ⌘−), cursor, tema (seguir a la aplicación, oscuro o claro), qué hace la tecla ⌥ (escribir caracteres o funcionar como Meta), cuántos renglones avanza cada paso de la rueda del mouse (3 si no lo cambiás; el trackpad y los programas que usan el mouse quedan igual) y con qué editor se abren los archivos (Android Studio y Xcode se eligen solos según el proyecto). La apariencia de la app y la terminal se aplican al instante y pueden elegirse por separado.
 - **Avisos**: si macOS tiene los avisos permitidos (con un botón a Ajustes del Sistema si no), si suenan (todos o ninguno), y si te avisa cuando termina algo en una Terminal: solo lo que tardó más de 10 segundos y terminó sin que la miraras. Dice qué fue y cuánto tardó, y «Falló» si se conoce el código de salida. Lo que cerrás vos (vim, less, ssh, Ctrl+C) no avisa. Abajo, «Contestar permisos de Claude desde el Inicio» (apagado): se aplica al abrir o reiniciar cada sesión de Claude.
+- **Privacidad**: el aviso anónimo de uso (ver «Datos») y un botón que muestra en Finder la carpeta con tus datos.
 
 ## Historial que sobrevive a /clear
 
@@ -257,6 +259,18 @@ Al detener o reiniciar un agente, tiene 8 segundos para guardar la conversación
 ## Datos
 
 Todo vive en `~/Library/Application Support/Hive/` (`state.json` guarda proyectos, ramas y sesiones). Si `state.json` no se puede leer, Havebee no lo pisa y te avisa; si está dañado, te dice dónde quedó la copia. Con la variable `HIVE_HOME` podés usar otra carpeta para hacer pruebas.
+
+**Lo que Havebee manda por su cuenta** es esto, siempre a havebee.com:
+
+- **Buscar versiones nuevas**, una vez por día (se apaga en Ajustes → General).
+- **Un aviso anónimo de uso**, una vez por día, para saber cuánta gente la usa. Pide `https://havebee.com/downloads/ping` con cuatro datos: un número al azar que se crea en tu Mac, la versión de Havebee, la de macOS (por ejemplo, 27.0) y si es Apple Silicon o Intel. Nada de tus proyectos, rutas, charlas ni comandos, ni qué agentes usás.
+  - La primera vez, Havebee lo cuenta en la ventana antes de mandar nada. Empieza con «Entendido», o al otro día si no contestaste.
+  - Se apaga con «No enviar» o en Ajustes → Privacidad. Ahí no se manda nada más y se borra el número.
+  - Sin conexión no insiste: prueba al otro día. Con `swift run`, los tests o `HIVE_HOME` no manda nada.
+  - El servidor ve la IP del pedido, como cualquier página: queda en un registro técnico que se borra a los 14 días. En las estadísticas quedan ese número y los días en que se usó, sin la IP.
+  - Está en `UsagePing.swift` (qué manda) y `UsageStats.swift` (cuándo).
+
+Los agentes hablan con su proveedor, igual que en cualquier terminal.
 
 ## Arquitectura
 

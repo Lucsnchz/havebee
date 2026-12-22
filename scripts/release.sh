@@ -239,7 +239,8 @@ echo "      $OUT/appcast.xml y $OUT/latest.json"
 # --- Publicar ---------------------------------------------------------------------------------
 if $PUBLISH; then
   echo "==> Subiendo a $SERVER:$REMOTE_DIR"
-  ssh "$SERVER" "mkdir -p '$REMOTE_DIR'"
+  # ping: vacío, para que el aviso anónimo de uso (UsagePing) quede en el registro de descargas.
+  ssh "$SERVER" "mkdir -p '$REMOTE_DIR' && touch '$REMOTE_DIR/ping'"
   # Primero el DMG; recién después lo que lo anuncia, así nadie ve una versión que todavía no bajó.
   rsync -t --progress "$DMG" "$SERVER:$REMOTE_DIR/"
   ssh "$SERVER" "cd '$REMOTE_DIR' && ln -sfn '$DMG_NAME' Havebee.dmg"

@@ -39,6 +39,24 @@ The application is early-stage software. Its interface and detailed user guide
 are currently in Spanish. Provider subscriptions and API charges are separate
 from this free application.
 
+## Privacy
+
+Your projects, conversations and settings stay on your Mac. Each agent talks to
+its own provider, as it does in any terminal. On its own, Havebee only contacts
+havebee.com:
+
+- **Update checks**, once a day.
+- **An anonymous usage ping**, once a day, to know how many people use the app.
+  It sends a random number created on your Mac, the Havebee version, the macOS
+  version and whether the Mac is Apple Silicon or Intel. Havebee tells you
+  before the first one. Turn it off there or in Settings → Privacy
+  (*Ajustes → Privacidad*), which also deletes the number.
+
+The server sees the request's IP address, like any website, and deletes that log
+after 14 days; usage statistics never include it. The code is in
+[`UsagePing.swift`](Sources/HiveCore/Logic/UsagePing.swift) (what is sent) and
+[`UsageStats.swift`](Sources/HiveKit/Services/UsageStats.swift) (when).
+
 ## Build and run
 
 Requirements:
