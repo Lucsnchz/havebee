@@ -144,8 +144,18 @@ extension AppStore {
             return nil
         }
         rt.isLaunching = true
-        return Task { [weak self] in
-            let context = await Task.detached(priority: .userInitiated) { builder.build() }.value
+        // Codex y Gemini pueden no saber todavía cuál es su conversación y la buscan por carpeta: dos que se abren
+        // juntas (una al lado de la otra) se quedarían con la misma. La segunda busca cuando la primera ya anotó la suya.
+        let turn = [.codex, .gemini].contains(ctx.session.kind) ? "\(ctx.session.kind.rawValue) \(dir)" : nil
+        let previous = turn.flatMap { conversationSearches[$0] }
+        let task = Task { [weak self] in
+            var builder = builder
+            if let previous {
+                await previous.value
+                guard rt.isLaunching, let self else { return }
+                builder.claimedAgentIds = self.projects.claimedAgentIds(ctx.session.kind, except: id)
+            }
+            let context = await Task.detached(priority: .userInitiated) { [builder] in builder.build() }.value
             // Se canceló mientras se armaba (se cortaron sus sesiones para borrar la carpeta).
             guard rt.isLaunching else { return }
             rt.isLaunching = false
@@ -154,6 +164,8 @@ extension AppStore {
                   let current = self.sessionContext(id), !current.session.isArchived else { return }
             self.startSession(id, with: context, directory: dir, onlyToResume: onlyToResume, completion: completion)
         }
+        if let turn { conversationSearches[turn] = task }
+        return task
     }
 
     private func startSession(_ id: UUID, with context: LaunchContext, directory dir: String, onlyToResume: Bool,

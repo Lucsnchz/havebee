@@ -186,6 +186,8 @@ public final class AppStore {
     @ObservationIgnored var stuckHeads: Set<UUID> = []
     /// Sesiones que abriste antes de confirmar la rama de su carpeta: las lanza la revisión de git.
     @ObservationIgnored var awaitingHead: Set<UUID> = []
+    /// El último lanzamiento de Codex o Gemini en cada carpeta: el siguiente espera a que anote su conversación.
+    @ObservationIgnored var conversationSearches: [String: Task<Void, Never>] = [:]
     /// Las que pediste retomar desde el Inicio y todavía no arrancaron, en orden (ver `resumeInterrupted`).
     var resuming: [UUID] = []
     @ObservationIgnored var resumeTask: Task<Void, Never>?

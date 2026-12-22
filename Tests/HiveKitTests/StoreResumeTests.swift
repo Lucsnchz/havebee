@@ -83,6 +83,39 @@ struct StoreResumeTests {
         #expect(w.store.sessionContext(lost.id)?.session.agentSessionId == "t-propio")
     }
 
+    @Test("Dos de la misma carpeta que se abren juntas, sin saber su conversación: cada una sigue la suya", arguments: [SessionKind.codex, .gemini])
+    func openedTogether(kind: SessionKind) async throws {
+        let w = ResumeWorld()
+        w.world.launchesInBackground = true
+        let since = Date.reference
+        let sessions = ["1", "2", "3"].map { Session(name: $0, kind: kind, createdAt: since, lastLaunchedAt: since) }
+        for (id, seconds) in [("c-1", 20.0), ("c-2", 80)] {
+            let modified = since.addingTimeInterval(seconds)
+            if kind == .codex { try w.codexThread(id, cwd: w.repo.path, modified: modified) } else { try w.geminiChat(id, cwd: w.repo.path, modified: modified) }
+        }
+        await w.load(sessions)
+        for session in sessions { w.store.activate(session.id) }
+        #expect(await waitUntil { sessions.allSatisfy { w.store.runtimes[$0.id]?.isRunning == true } })
+        let found = sessions.map { w.store.sessionContext($0.id)?.session.agentSessionId }
+        #expect(Set(found.prefix(2)) == ["c-1", "c-2"])
+        // La tercera nunca llegó a hablar: empieza una nueva, no la de otra.
+        #expect(!["c-1", "c-2"].contains(found[2]))
+    }
+
+    @Test("Archivar la que está buscando su conversación no traba a la siguiente")
+    func archivedWhileSearching() async throws {
+        let w = ResumeWorld()
+        w.world.launchesInBackground = true
+        let sessions = ["1", "2"].map { Session(name: $0, kind: .codex, createdAt: .reference, lastLaunchedAt: .reference) }
+        try w.codexThread("c-1", cwd: w.repo.path, modified: Date.reference.addingTimeInterval(20))
+        await w.load(sessions)
+        for session in sessions { w.store.activate(session.id) }
+        w.store.archive(sessions[0].id)
+        #expect(await waitUntil { w.store.runtimes[sessions[1].id]?.isRunning == true })
+        #expect(w.store.runtimes[sessions[0].id]?.isRunning == false && w.world.processes.launches.count == 1)
+        #expect(w.store.sessionContext(sessions[1].id)?.session.agentSessionId == "c-1")
+    }
+
     @Test("Gemini usa el id guardado; si no tiene, busca su chat")
     func geminiResume() async throws {
         let w = ResumeWorld()
