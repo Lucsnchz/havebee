@@ -40,7 +40,7 @@ struct ElsewherePlaceholder: View {
             HistoryPanel(session: session)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .surfaceBackground()
     }
 }
 

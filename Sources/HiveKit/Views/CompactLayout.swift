@@ -18,7 +18,7 @@ struct CompactLayout: View {
             if let id = current, let project = store.project(id) {
                 VStack(spacing: 0) {
                     ProjectTabBar(project: project)
-                    Divider()
+                        .sharesSessionSurface(selection?.isSession == true)
                     DetailView(selection: selection)
                 }
             } else {
@@ -304,8 +304,7 @@ struct ProjectTabBar: View {
     @Environment(AppStore.self) private var store
     let project: Project
     @State var strip = TabStripModel()
-    /// El subrayado se desliza de una pestaña a otra.
-    @Namespace private var underline
+    @Environment(\.sessionSurface) private var surface
     @GestureState private var isDragging = false
     /// Con «Reducir movimiento», las pestañas cambian de lugar sin deslizarse.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -335,7 +334,7 @@ struct ProjectTabBar: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Proyecto actual: \(project.name)")
             Divider().frame(height: 18)
-            OverviewTab(project: project, namespace: underline)
+            OverviewTab(project: project)
             Divider().frame(height: 18)
             GeometryReader { geometry in
                 HStack(spacing: 0) {
@@ -350,7 +349,12 @@ struct ProjectTabBar: View {
                 .padding(.horizontal, 6)
         }
         .frame(height: 40)
-        .background(Color(nsColor: .windowBackgroundColor))
+        // Sobre la terminal no hace falta la línea: es la misma superficie.
+        .overlay(alignment: .bottom) { if surface == nil { Divider() } }
+        .surfaceBackground()
+        // La barra de herramientas también: con la del sistema quedaba una franja más clara y una línea arriba.
+        .toolbarBackground(surface.map(AnyShapeStyle.init) ?? AnyShapeStyle(.windowBackground), for: .windowToolbar)
+        .toolbarBackground(surface == nil ? .automatic : .visible, for: .windowToolbar)
         .onChange(of: places, initial: true) { before, places in
             strip.tabsChanged(places)
             // Al mover con el teclado la pestaña abierta, la tira va con ella (y no si se movió otra).
@@ -390,7 +394,7 @@ struct ProjectTabBar: View {
                     ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                         let dragged = strip.drag?.id == tab.id
                         SessionTab(project: project, branch: tab.branch, session: tab.session, index: index, count: tabs.count,
-                                   namespace: underline, strip: strip)
+                                   strip: strip)
                             .modifier(DraggedTabStyle(dragged: dragged))
                             .animation(dragged ? nil : slide, value: strip.drag?.target)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
@@ -428,7 +432,7 @@ struct ProjectTabBar: View {
     }
 
     private func fade(_ shown: Bool, to edge: UnitPoint) -> some View {
-        let color = Color(nsColor: .windowBackgroundColor)
+        let color = surface ?? Color(nsColor: .windowBackgroundColor)
         return LinearGradient(colors: [color, color.opacity(0)], startPoint: edge == .trailing ? .leading : .trailing, endPoint: edge)
             .frame(width: TabStrip.fade)
             .opacity(shown ? 1 : 0)
@@ -562,12 +566,13 @@ private struct BranchLabel: View {
 /// La pestaña que se arrastra va por encima de las demás, con fondo propio para que no se transparenten.
 private struct DraggedTabStyle: ViewModifier {
     let dragged: Bool
+    @Environment(\.sessionSurface) private var surface
 
     func body(content: Content) -> some View {
         content.background {
             if dragged {
-                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-                shape.fill(Color(nsColor: .windowBackgroundColor))
+                let shape = RoundedRectangle(cornerRadius: TabPill.radius, style: .continuous)
+                shape.fill(surface ?? Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
                     .overlay { shape.fill(Color.primary.opacity(0.1)) }
                     .overlay { shape.strokeBorder(Color.primary.opacity(0.18)) }
@@ -630,24 +635,21 @@ private struct SessionTabsLayout: Layout {
     }
 }
 
-/// Subrayado del color del proyecto bajo la pestaña abierta.
-private struct TabUnderline: View {
-    let color: Color
-    let namespace: Namespace.ID
+/// El fondo de una pestaña: la abierta es una pastilla del mismo gris que marca el proyecto abierto en el riel.
+private struct TabPill: View {
+    static let radius: CGFloat = 8
+    let selected: Bool
+    let hovering: Bool
 
     var body: some View {
-        Capsule()
-            .fill(color)
-            .frame(height: 2)
-            .padding(.horizontal, 8)
-            .matchedGeometryEffect(id: "subrayado", in: namespace)
+        RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .fill(selected ? Theme.selectionFill : Color.primary.opacity(hovering ? 0.06 : 0))
     }
 }
 
 struct OverviewTab: View {
     @Environment(AppStore.self) private var store
     let project: Project
-    let namespace: Namespace.ID
     @State private var hovering = false
 
     var body: some View {
@@ -667,12 +669,11 @@ struct OverviewTab: View {
             }
             .font(.system(size: 12, weight: selected ? .semibold : .regular))
             .foregroundStyle(selected ? .primary : .secondary)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background { TabPill(selected: selected, hovering: hovering) }
+            .padding(.horizontal, 4)
             .frame(maxHeight: .infinity)
-            .background(selected ? Color.primary.opacity(0.08) : (hovering ? Color.primary.opacity(0.04) : .clear))
-            .overlay(alignment: .bottom) {
-                if selected { TabUnderline(color: project.tint.color, namespace: namespace) }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -691,7 +692,6 @@ struct SessionTab: View {
     /// Su lugar en la tira.
     let index: Int
     let count: Int
-    let namespace: Namespace.ID
     let strip: TabStripModel
     @State private var hovering = false
 
@@ -725,13 +725,7 @@ struct SessionTab: View {
             .padding(.leading, 12)
             .padding(.trailing, 8)
             .frame(minWidth: 96, minHeight: 30)
-            .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(selected ? Color.primary.opacity(0.09) : (hovering ? Color.primary.opacity(0.05) : .clear))
-            }
-            .overlay(alignment: .bottom) {
-                if selected { TabUnderline(color: project.tint.color, namespace: namespace) }
-            }
+            .background { TabPill(selected: selected, hovering: hovering) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

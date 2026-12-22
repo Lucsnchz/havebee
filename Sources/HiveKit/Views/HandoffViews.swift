@@ -501,7 +501,7 @@ struct SentAwayPlaceholder: View {
                 .help("Si todavía no la trajiste en el otro dispositivo, deja de ofrecerse allá. Si ya la trajiste, quedan dos copias que siguen por separado.")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .surfaceBackground()
     }
 }
 

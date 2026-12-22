@@ -65,7 +65,7 @@ struct HistoryPanel: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .surfaceBackground()
         .task(id: reloadKey) { await keepLoaded() }
         .onChange(of: query) { focusMatch() }
         .onChange(of: HistoryJumpRequest.shared.pending?.entryId) { applyJumpIfNeeded() }

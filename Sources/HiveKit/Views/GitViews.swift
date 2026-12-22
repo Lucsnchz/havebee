@@ -302,7 +302,7 @@ struct ChangesPanel: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .surfaceBackground()
     }
 }
 

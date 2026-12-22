@@ -11,11 +11,13 @@ struct SessionStatusBar: View {
     /// El agente se pasó a otra rama: se muestra esa, con sus commits y cambios.
     var drift: AgentDrift? = nil
 
+    @Environment(\.sessionSurface) private var surface
+
     static let height: CGFloat = 24
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider()
+            if surface == nil { Divider() }
             HStack(spacing: 8) {
                 place
                 Spacer(minLength: 12)
@@ -25,7 +27,7 @@ struct SessionStatusBar: View {
             .frame(height: Self.height)
         }
         .font(.system(size: 11))
-        .background(.bar)
+        .background(surface.map(AnyShapeStyle.init) ?? AnyShapeStyle(.bar))
     }
 
     // MARK: - Rama

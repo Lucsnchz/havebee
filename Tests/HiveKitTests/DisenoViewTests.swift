@@ -21,4 +21,56 @@ struct DisenoViewTests {
             try await WindowBench(daily, appearance: appearance).picture("diseno-05-inicio\(suffix)")
         }
     }
+
+    @Test("El fondo compartido sale del tema de la terminal, y solo si coincide con el de la app")
+    func surfaceColor() {
+        let dark = TerminalPalette.dark.background, light = TerminalPalette.light.background
+        #expect(SessionSurface.color(theme: .system, scheme: .dark) == dark && SessionSurface.color(theme: .system, scheme: .light) == light)
+        #expect(SessionSurface.color(theme: .dark, scheme: .dark) == dark && SessionSurface.color(theme: .light, scheme: .light) == light)
+        #expect(SessionSurface.color(theme: .dark, scheme: .light) == nil && SessionSurface.color(theme: .light, scheme: .dark) == nil)
+    }
+
+    /// Las barras a las que les toca el fondo compartido, en una ventana de 1920 x 1000: la de herramientas, las
+    /// pestañas, la terminal y la de abajo.
+    private static let bars: [(name: String, x: CGFloat, y: CGFloat)] = [
+        ("herramientas", 1600, 20), ("pestañas", 1800, 48), ("terminal", 1000, 500), ("abajo", 1600, 990),
+    ]
+
+    private func colors(_ daily: DailyWorld, _ appearance: NSAppearance.Name, theme: TerminalPreferences.Theme = .system,
+                        panel: String = "", name: String? = nil) async throws -> [String: String] {
+        let bench = try await WindowBench(daily, appearance: appearance, panel: panel, theme: theme)
+        let rep = try name.map { try bench.picture($0) } ?? bench.image()
+        return Dictionary(uniqueKeysWithValues: Self.bars.map { bar in
+            let color = WindowBench.color(rep, bar.x, bar.y)
+            return (bar.name, [color.redComponent, color.greenComponent, color.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ","))
+        })
+    }
+
+    @Test("Con una sesión abierta, las barras y la terminal son una sola superficie; el Resumen y el Inicio siguen con su fondo",
+          arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func sharedSurface(appearance: NSAppearance.Name) async throws {
+        let daily = try DailyWorld()
+        let session = try await colors(daily, appearance)
+        #expect(Set(session.values).count == 1, "\(session)")
+        // También con un panel al lado: el punto de abajo cae en él.
+        let history = try await colors(daily, appearance, panel: "history")
+        #expect(history == session)
+
+        daily.store.select(.project(daily.id("tienda")))
+        let overview = try await colors(daily, appearance)
+        daily.store.select(nil)
+        let home = try await colors(daily, appearance)
+        #expect(Set(overview.values).count == 1 && overview == home && overview["pestañas"] != session["pestañas"], "\(overview) \(home)")
+    }
+
+    @Test("Con la terminal en un tema distinto al de la app, las barras quedan con el suyo", arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func mismatchedTheme(appearance: NSAppearance.Name) async throws {
+        let daily = try DailyWorld()
+        let dark = appearance == .darkAqua
+        let mixed = try await colors(daily, appearance, theme: dark ? .light : .dark, name: "diseno-06-otro-tema\(dark ? "" : "-claro")")
+        daily.store.select(.project(daily.id("tienda")))
+        let window = try await colors(daily, appearance)
+        #expect(mixed["pestañas"] == window["pestañas"] && mixed["herramientas"] == window["herramientas"], "\(mixed) \(window)")
+        #expect(mixed["terminal"] != mixed["pestañas"])
+    }
 }

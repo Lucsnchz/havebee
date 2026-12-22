@@ -80,16 +80,18 @@ final class WindowBench {
     var defaults: UserDefaults { preferences.defaults }
 
     init(_ daily: DailyWorld, layout: HiveLayout = .compact, appearance: NSAppearance.Name = .darkAqua,
-         size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "") async throws {
+         size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "", theme: TerminalPreferences.Theme = .system) async throws {
         _ = NSApplication.shared
         self.daily = daily
         preferences.defaults.set(layout.rawValue, forKey: "layout")
         preferences.defaults.set(panel, forKey: "sessionSidePanel")
+        preferences.defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
         let view = ContentView().environment(daily.store).environment(\.hiveNow, daily.world.now).defaultAppStorage(preferences.defaults)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+        // Como la que arma SwiftUI, el contenido sigue debajo de la barra (con el árbol, así no se dibuja la lista).
+        let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .miniaturizable]
         window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size),
-                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+                          styleMask: layout == .compact ? style.union(.fullSizeContentView) : style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = NSHostingView(rootView: view)
@@ -113,6 +115,12 @@ final class WindowBench {
         let rep = try #require(Snapshot.bitmap(for: frame))
         frame.cacheDisplay(in: frame.bounds, to: rep)
         return rep
+    }
+
+    /// El color en un punto de la ventana, desde arriba a la izquierda.
+    static func color(_ rep: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat) -> NSColor {
+        let scale = CGFloat(rep.pixelsWide) / rep.size.width
+        return rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) ?? .clear
     }
 
     /// Con HIVE_SNAPSHOTS guarda la imagen.

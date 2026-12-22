@@ -80,6 +80,7 @@ struct SessionDetailView: View {
                         .frame(minWidth: 260, idealWidth: 360, maxWidth: 620, maxHeight: .infinity)
                 }
             }
+            .sharesSessionSurface()
             .navigationTitle(ctx.session.name)
             .navigationSubtitle(ctx.project.isScratch ? ctx.project.name
                                 : "\(ctx.project.name) › \(ctx.branch.name)" + (drift.map { " → \($0.branchName)" } ?? ""))
@@ -611,6 +612,6 @@ private struct InactiveBranchPlaceholder: View {
                 .buttonStyle(.hiveProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .surfaceBackground()
     }
 }

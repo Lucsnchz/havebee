@@ -231,7 +231,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
 - **Vista compacta:**
   - el Inicio va en el riel;
   - las pestañas son accesibles, con la rama truncada al medio y doble clic para renombrar;
-  - el subrayado es animado y la barra, compacta;
+  - la pestaña abierta es una pastilla gris, y las barras comparten el fondo de la terminal;
   - podés soltar carpetas en el riel.
 - **VoiceOver** lee las tarjetas, las filas, el riel y las pestañas.
 

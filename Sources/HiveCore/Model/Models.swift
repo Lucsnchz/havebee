@@ -317,6 +317,11 @@ public enum SidebarItem: Hashable, Codable, Sendable {
     case project(UUID)
     case branch(UUID)
     case session(UUID)
+
+    public var isSession: Bool {
+        if case .session = self { return true }
+        return false
+    }
 }
 
 /// Lo que se guarda en disco entre ejecuciones.
