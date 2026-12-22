@@ -145,15 +145,27 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// si no se pudo leer), o nil si no hay ninguno. Es lo que mira Terminal.app para preguntar antes
     /// de cerrar una ventana: el grupo de procesos que tiene la terminal en primer plano.
     var foregroundJob: String? {
+        guard let group = foregroundGroup else { return nil }
+        var name = [CChar](repeating: 0, count: 256)
+        guard proc_name(group, &name, UInt32(name.count)) > 0 else { return "" }
+        return String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    private var foregroundGroup: pid_t? {
         guard process.running else { return nil }
         let fd = process.childfd
         let leader = process.shellPid
         guard fd >= 0, leader > 0 else { return nil }
         let group = tcgetpgrp(fd)
         guard group > 0, group != leader else { return nil }
-        var name = [CChar](repeating: 0, count: 256)
-        guard proc_name(group, &name, UInt32(name.count)) > 0 else { return "" }
-        return String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        return group
+    }
+
+    /// Lo mismo, con la línea para mostrar en la pestaña. De otro usuario (`sudo`) solo se sabe el nombre.
+    var foregroundCommand: ForegroundCommand? {
+        guard let group = foregroundGroup else { return nil }
+        let arguments = ProcessArguments.read(group) ?? foregroundJob.map { [$0] } ?? []
+        return ForegroundCommand(group: group, label: CommandLabel.text(arguments))
     }
 
     /// Si alguna vez se le pidió lanzar un proceso. Una sesión de agente que terminó sin haberlo

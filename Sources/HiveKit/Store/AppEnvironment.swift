@@ -67,6 +67,8 @@ public struct AppEnvironment {
     public var account: AccountEnvironment
     /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
     public var defaults: UserDefaults = .standard
+    /// Qué corre en primer plano en una terminal (en los tests, lo que diga cada uno).
+    var foregroundCommand: (HiveTerminalView) -> ForegroundCommand? = { $0.foregroundCommand }
 
     public init(paths: HivePaths, git: GitClient, agents: AgentStorage, notifier: SessionNotifying, processes: ProcessStarting,
                 settings: @escaping () -> AppSettings, inheritedEnvironment: [String: String], home: URL, loginShell: String,

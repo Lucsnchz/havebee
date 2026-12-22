@@ -611,7 +611,8 @@ struct AllTabsMenu: View {
 
     /// «Arreglar el checkout · Necesita permiso».
     static func title(_ session: Session, _ runtime: SessionRuntime?) -> String {
-        let name = session.name.count > 60 ? session.name.prefix(59) + "…" : session.name
+        let shown = SessionTitle.shown(session, running: runtime?.runningCommand)
+        let name = shown.count > 60 ? shown.prefix(59) + "…" : shown
         guard let runtime, runtime.status != .dormant else { return name }
         return "\(name) · \(runtime.status.label(for: session.kind))"
     }
@@ -788,7 +789,7 @@ struct SessionTab: View {
         } label: {
             HStack(spacing: 6) {
                 AgentLogo(kind: session.kind, size: 14)
-                Text(session.name)
+                Text(SessionTitle.shown(session, running: rt?.runningCommand))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
@@ -841,6 +842,12 @@ struct SessionTab: View {
         .contextMenu { SessionMenu(project: project, branch: branch, session: session, isTab: true) }
     }
 
+    /// El título y, si es lo que está corriendo, también el nombre de la sesión.
+    private func names(_ rt: SessionRuntime?) -> [String] {
+        let title = SessionTitle.shown(session, running: rt?.runningCommand)
+        return title == session.name ? [title] : [title, session.name]
+    }
+
     @ViewBuilder private func statusSlot(rt: SessionRuntime?) -> some View {
         ZStack {
             if let rt, !hovering {
@@ -869,7 +876,7 @@ struct SessionTab: View {
     private func helpText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
         let rename = "Doble clic para renombrar"
         return [
-            project.isScratch ? session.name : "\(session.name) · \(branch.name)",
+            (project.isScratch ? names(rt) : names(rt) + [branch.name]).joined(separator: " · "),
             SessionHint.text(for: session, status: rt?.status ?? .dormant, notice: rt?.notice, doing: doing,
                              home: session.elsewhere.map(store.account.deviceName)),
             drift.map { DriftedBranch.description($0, from: branch) },
@@ -880,7 +887,7 @@ struct SessionTab: View {
 
     /// «Claude 1, rama main, Necesita permiso: Pide permiso para editar app.php».
     private func accessibilityText(rt: SessionRuntime?, drift: AgentDrift?) -> String {
-        var parts = [session.name]
+        var parts = names(rt)
         if !project.isScratch { parts.append("rama \(branch.name)") }
         if let drift { parts.append("el agente trabaja en \(drift.branchName)") }
         if let rt, rt.status != .dormant { parts.append(rt.status.explained(by: rt.notice) ?? rt.status.label(for: session.kind)) }

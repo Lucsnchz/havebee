@@ -32,6 +32,11 @@ public final class SessionRuntime {
     public internal(set) var isSwitchingAgent = false
     /// La quisiste retomar de fondo y no está su conversación: abrirla empieza una nueva.
     var lostConversation = false
+    /// En una Terminal, lo que está corriendo («npm run dev»), para la pestaña. Solo en memoria: puede decir
+    /// en qué trabajás, así que no se guarda ni viaja con la cuenta.
+    public internal(set) var runningCommand: String?
+    /// Lo que estaba en primer plano la última vez que se miró.
+    @ObservationIgnored var foreground: ForegroundCommand?
     /// Error reconocido al arrancar Codex; el borrador recuperado se guarda en la sesión.
     var startupFailure: CodexStartupFailure?
     @ObservationIgnored var launchId = UUID()

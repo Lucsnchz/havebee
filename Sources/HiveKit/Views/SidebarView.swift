@@ -349,7 +349,7 @@ struct SessionRow: View {
         let drift = store.agentDrift(session.id)
         HStack(spacing: 7) {
             AgentLogo(kind: session.kind, size: 15)
-            Text(session.name)
+            Text(SessionTitle.shown(session, running: rt?.runningCommand))
                 .lineLimit(1)
             // El agente se pasó a otra rama: la sesión sigue acá, pero trabaja allá.
             if let drift {
@@ -380,6 +380,7 @@ struct SessionRow: View {
 
     private func accessibilityText(_ rt: SessionRuntime?, drift: AgentDrift?) -> String {
         var text = "\(session.name), \(session.kind.label)"
+        if let command = rt?.runningCommand { text += ", corriendo \(command)" }
         if let drift { text += ", el agente trabaja en \(drift.branchName)" }
         if session.sentAway != nil { text += ", en tu otro dispositivo" }
         if let home = session.elsewhere { text += ", en \(store.account.deviceName(for: home))" }

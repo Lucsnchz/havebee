@@ -257,6 +257,7 @@ extension AppStore {
     func tick() {
         guard !isShuttingDown else { return }
         let now = environment.now()
+        for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt) }
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {

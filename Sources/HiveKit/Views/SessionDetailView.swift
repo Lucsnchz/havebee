@@ -89,7 +89,7 @@ struct SessionDetailView: View {
                 }
             }
             .sharesSessionSurface()
-            .navigationTitle(ctx.session.name)
+            .navigationTitle(SessionTitle.shown(ctx.session, running: rt.runningCommand))
             .navigationSubtitle(ctx.project.isScratch ? ctx.project.name
                                 : "\(ctx.project.name) › \(ctx.branch.name)" + (drift.map { " → \($0.branchName)" } ?? ""))
             .toolbar {

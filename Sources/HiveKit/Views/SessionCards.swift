@@ -52,7 +52,7 @@ struct SessionCard: View {
     private func header(style: StatusStyle, status: SessionStatus, unseen: Bool, fullName: Bool, showsText: Bool) -> some View {
         HStack(spacing: 8) {
             AgentLogo(kind: session.kind, size: 18)
-            Text(session.name)
+            Text(SessionTitle.shown(session, running: store.runtimes[session.id]?.runningCommand))
                 .font(HiveFont.heading)
                 .lineLimit(1)
                 .fixedSize(horizontal: fullName, vertical: false)
@@ -155,7 +155,8 @@ struct SessionCard: View {
     }
 
     private func accessibilityText(status: SessionStatus, unseen: Bool) -> String {
-        "\(session.name), \(session.kind.label), \(StatusIndicator.accessibilityText(status: status, unseen: unseen, kind: session.kind))"
+        let running = store.runtimes[session.id]?.runningCommand.map { ", corriendo \($0)" } ?? ""
+        return "\(session.name), \(session.kind.label)\(running), \(StatusIndicator.accessibilityText(status: status, unseen: unseen, kind: session.kind))"
     }
 }
 

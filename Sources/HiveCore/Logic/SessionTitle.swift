@@ -43,6 +43,12 @@ public enum SessionTitle {
         return !number.isEmpty && number.allSatisfy(\.isNumber)
     }
 
+    /// El nombre que se ve: una Terminal que no renombraste dice qué está corriendo.
+    public static func shown(_ session: Session, running command: String?) -> String {
+        guard let command, canRename(session) else { return session.name }
+        return command
+    }
+
     private static func isReference(_ word: Substring) -> Bool {
         word.hasPrefix("@") || word.hasPrefix("/")
     }
