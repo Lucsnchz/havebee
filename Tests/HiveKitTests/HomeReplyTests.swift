@@ -89,6 +89,20 @@ final class HomeBench {
     func enter(_ flags: NSEvent.ModifierFlags = []) async throws { try await key("\r", code: 36, flags: flags) }
     func escape() async throws { try await key("\u{1B}", code: 53) }
 
+    /// Lo que VoiceOver encuentra en la ventana: el nombre de cada cosa y sus acciones. SwiftUI lo arma recién cuando
+    /// algo lo pide, y acá se lo pide solo a este proceso.
+    func voiceOver() async throws -> [(label: String, actions: [NSAccessibilityCustomAction])] {
+        NSApplication.shared.setValue(true, forKey: "accessibilityEnhancedUserInterface")
+        defer { NSApplication.shared.setValue(false, forKey: "accessibilityEnhancedUserInterface") }
+        try await pause()
+        func read(_ element: NSObject) -> [(String, [NSAccessibilityCustomAction])] {
+            let label = element.value(forKey: "accessibilityLabel") as? String ?? ""
+            let actions = element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? []
+            return [(label, actions)] + (element.value(forKey: "accessibilityChildren") as? [NSObject] ?? []).flatMap(read)
+        }
+        return read(host)
+    }
+
     /// Con HIVE_SNAPSHOTS guarda cómo se ve ahora, en oscuro y en claro.
     func picture(_ name: String) async throws {
         guard let folder = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] else { return }
@@ -176,6 +190,24 @@ struct HomeReplyTests {
         // Se pliega, no queda borrador y seguís en el Inicio.
         #expect(w.store.homeReplies.openId == nil && !w.store.homeReplies.hasDraft(w.id(stock)))
         #expect(w.store.selection == nil && w.store.alert == nil)
+    }
+
+    @Test("Con VoiceOver, «Leer» está entre las acciones de la tarjeta aunque el botón aparezca solo con el puntero")
+    func readWithVoiceOver() async throws {
+        let w = try HomeWorld.busy()
+        let old = "Geocodificar direcciones viejas de clientes"
+        let bench = try await HomeBench(w)
+        let found = try await bench.voiceOver()
+        #expect(!found.contains { $0.label == "Leer: \(old)" })
+        let card = try #require(found.first { $0.label.hasPrefix(old) })
+        #expect(card.actions.map(\.name) == ["Leer"])
+        // Donde el botón está siempre, no se repite; sin respuesta no hay qué leer.
+        #expect(found.contains { $0.label == "Responder: \(stock)" })
+        #expect(found.first { $0.label.hasPrefix(stock) }?.actions.isEmpty == true)
+        #expect(found.first { $0.label.hasPrefix("Claude 1") }?.actions.isEmpty == true)
+        #expect(card.actions.first?.handler?() == true)
+        #expect(await waitUntil { w.store.homeReplies.openId == w.id(old) })
+        #expect(w.store.selection == nil)
     }
 
     @Test("Tocar la tarjeta abre la sesión; desplegada, solo el encabezado. Esc la pliega y guarda lo escrito")

@@ -41,6 +41,10 @@ struct HomeSessionCard: View {
             .buttonStyle(HomeCardOpenStyle())
             .accessibilityLabel("\(name), \(session.kind.label), \(style.text). \(summary.text) \(place)\(usage.map { ". " + $0.spoken } ?? "")")
             .accessibilityHint("Abre la sesión")
+            // «Leer» aparece con el puntero: VoiceOver no lo encontraría, así que lo tiene entre las acciones de la tarjeta.
+            .accessibilityActions {
+                if let action, !action.isAlwaysShown { Button(action.title) { perform(action) } }
+            }
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 ProjectTile(project: project, size: 30)
@@ -75,9 +79,7 @@ struct HomeSessionCard: View {
                             .justForReading()
                         Spacer(minLength: 0)
                         if let action {
-                            HomeReplyButton(action: action) {
-                                replies.click { if action == .decide { replies.close() } else { store.openHomeReply(session.id) } }
-                            }
+                            HomeReplyButton(action: action) { perform(action) }
                                 .accessibilityLabel("\(action.title): \(name)")
                                 .opacity(action.isAlwaysShown || hovering ? 1 : 0)
                         }
@@ -116,6 +118,11 @@ struct HomeSessionCard: View {
         .onHover { hovering = $0 }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
         .help(expanded ? "" : "\(name) · \(style.text)\n\(session.kind.label) en \(place)\(usage.map { "\n" + $0.spoken } ?? "")")
+    }
+
+    private func perform(_ action: HomeCardAction) {
+        let replies = store.homeReplies
+        replies.click { if action == .decide { replies.close() } else { store.openHomeReply(session.id) } }
     }
 
     /// Los estados que te esperan llevan su marca también en la tarjeta; de los demás alcanza con el título del grupo.
