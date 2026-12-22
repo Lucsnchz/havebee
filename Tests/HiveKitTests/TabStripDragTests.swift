@@ -400,6 +400,50 @@ struct TabStripDragTests {
         #expect(b.tabs.project.activeSessions.count == 5 && b.tabs.store.alert == nil && b.tabs.store.undoAction == nil)
     }
 
+    /// Cinco títulos largos en dos ramas, en una ventana donde entran justo.
+    static let long = (1...5).map { "Arreglar el checkout de la tienda y los cupones \($0)" }
+
+    @Test("El botón «Todas» no aparece ni se va en medio de un arrastre: se decide al soltar", arguments: [true, false])
+    func steadyOverflow(cancels: Bool) async throws {
+        let world = try TabsWorld([("main", Array(Self.long.prefix(3))), ("feature/checkout-cupones", Array(Self.long.suffix(2)))])
+        let b = try await TabBarBench(world, width: 1850)
+        #expect(!b.strip.overflows)
+        let seen = b.visible.upperBound - b.visible.lowerBound
+        var changes: [Bool] = []
+        func watch(_ steps: Int = 25) async throws {
+            for _ in 1...steps {
+                if b.strip.overflows != changes.last { changes.append(b.strip.overflows) }
+                try await b.pause(10)
+            }
+        }
+        let front = try b.point(Self.long[0], along: 0.05)
+        try await b.press(b.point(Self.long[4]), moveTo: front)
+        try await watch()
+        #expect(b.strip.drag?.target == 0 && b.visible.upperBound - b.visible.lowerBound == seen)
+        if cancels { try b.escape() }
+        try b.mouse(.leftMouseUp, front)
+        try await watch(60)
+        #expect(changes == [false])
+    }
+
+    @Test("Si al soltar queda una etiqueta de rama más y ya no entran, ahí aparece el botón")
+    func overflowsAfterDrop() async throws {
+        // Títulos cortos: no se achican, así la tira mide lo mismo antes y después de soltar.
+        let b = try await TabBarBench(TabsWorld([("main", ["Uno", "Dos", "Tres"]), ("checkout", ["Cuatro", "Cinco"])]), width: 1300)
+        let needed = b.strip.anchor!.frame.width
+        let room = b.visible.upperBound - b.visible.lowerBound
+        b.window.setContentSize(NSSize(width: 1300 - (room - needed) + 20, height: 40))
+        try await b.settle()
+        #expect(!b.strip.overflows)
+        let front = try b.point("Uno", along: 0.05)
+        try await b.press(b.point("Cinco"), moveTo: front)
+        try await b.settle()
+        #expect(b.strip.anchor!.frame.width > needed + 20 && !b.strip.overflows)
+        try b.mouse(.leftMouseUp, front)
+        #expect(await waitUntil { b.strip.overflows })
+        #expect(b.tabs.tabs == "Cinco Uno Dos Tres Cuatro")
+    }
+
     @Test("Escape cancela: queda como estaba aunque sigas moviendo, y la próxima vez vuelve a andar")
     func escape() async throws {
         let b = try await TabBarBench(TabsWorld())

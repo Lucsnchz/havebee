@@ -404,8 +404,11 @@ struct ProjectTabBar: View {
                 }
                 .coordinateSpace(name: Self.stripSpace)
                 .background(TabStripAnchor(strip: strip))
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.visibleSpace)) } action: {
-                    strip.measured(strip: $0, viewport: geometry.size.width, full: full - Self.margin * 2)
+                // Al soltar se mide de nuevo aunque no haya cambiado: recién ahí se decide si hace falta la lista.
+                .onGeometryChange(for: StripMeasure.self) { [dragging = strip.drag != nil] in
+                    StripMeasure(frame: $0.frame(in: .named(Self.visibleSpace)), dragging: dragging)
+                } action: {
+                    strip.measured(strip: $0.frame, viewport: geometry.size.width, full: full - Self.margin * 2)
                 }
                 .padding(.horizontal, Self.margin)
                 .frame(minHeight: geometry.size.height)
@@ -465,6 +468,12 @@ struct ProjectTabBar: View {
                 }
             }
     }
+}
+
+/// Dónde está la tira, y si se está arrastrando una pestaña.
+private struct StripMeasure: Equatable {
+    let frame: CGRect
+    let dragging: Bool
 }
 
 /// Todas las pestañas en una lista. Está solo cuando no entran, y avisa si una que no se ve te espera.

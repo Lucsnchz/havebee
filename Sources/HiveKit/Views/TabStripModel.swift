@@ -86,7 +86,8 @@ final class TabStripModel {
         self.strip = strip
         self.viewport = viewport
         // Contra el ancho sin el botón: si no, al aparecer y achicar la tira se prendería y apagaría solo.
-        let overflows = strip.width > full + 0.5
+        // Mientras arrastrás no cambia: partir un tramo suma una etiqueta, y el botón taparía la última pestaña.
+        let overflows = drag == nil ? strip.width > full + 0.5 : self.overflows
         if self.overflows != overflows { self.overflows = overflows }
         look()
     }
