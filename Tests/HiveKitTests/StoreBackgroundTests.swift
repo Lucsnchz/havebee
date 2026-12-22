@@ -87,6 +87,27 @@ struct StoreBackgroundTests {
         #expect(s.world.notifier.posts.last?.body == "Terminó; queda 1 tarea en segundo plano")
     }
 
+    @Test("Si terminó sin que la vieras y sigue sola, deja de esperarte en todos lados; cuando termina, vuelve a contar")
+    func resumesAlone() async throws {
+        let s = try await Setup()
+        let (session, rt) = try working(s)
+        func counts() -> Activity { s.store.activity(of: [session]) }
+        func inHome() -> HomeSessionGroups.Section? { s.store.homePlaces.sections[session.id] }
+        s.store.handle([event(session.id, "Stop", ["background_tasks": [["id": "b1", "type": "shell", "status": "running", "command": "npm test"]],
+                                                   "last_assistant_message": "Dejé los tests corriendo."])])
+        #expect(rt.unseen && s.world.badge == "1" && counts() == Activity(pending: 1) && inHome() == .waiting)
+        let cleared = s.world.notifier.cleared.count
+
+        // Terminaron los tests y Claude retoma solo.
+        s.store.handle([event(session.id, "UserPromptSubmit", ["prompt": "<task-notification>…", "source": "system"])])
+        #expect(rt.status == .working && s.world.badge == nil && counts() == Activity(working: 1) && inHome() == .working)
+        #expect(!HiveNavigator.goToNextWaiting(s.store) && s.world.notifier.cleared.count > cleared)
+
+        s.store.handle([event(session.id, "Stop", ["last_assistant_message": "Los tests pasan."])])
+        #expect(rt.unseen && s.world.badge == "1" && counts() == Activity(pending: 1) && inHome() == .waiting)
+        #expect(s.world.notifier.posts.last?.body == "Los tests pasan.")
+    }
+
     @Test("Si el segundo plano no da señales en 15 minutos, te toca y avisa")
     func expires() async throws {
         let s = try await Setup()

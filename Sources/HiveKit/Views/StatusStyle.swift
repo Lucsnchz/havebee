@@ -38,8 +38,8 @@ struct StatusStyle: Equatable {
     let text: String
 
     /// El estado de una sesión. El ícono sale del estado; «sin ver» cambia el de «tu turno» (punto lleno
-    /// o aro hueco) y el de una que terminó o que se abrió de fondo. Una sesión que trabaja se ve
-    /// trabajando aunque tenga algo sin ver: eso lo cuenta el grupo (`of(ring:)`). `background`: el agente
+    /// o aro hueco) y el de una que terminó o que se abrió de fondo. Una sesión que trabaja no
+    /// tiene nada sin ver: aunque haya seguido sola, deja de esperarte (ver `setStatus`). `background`: el agente
     /// terminó su turno pero sus subagentes o un workflow siguen trabajando (se ve trabajando, con su
     /// propio texto).
     static func of(status: SessionStatus, unseen: Bool, kind: SessionKind, background: Bool = false) -> StatusStyle {

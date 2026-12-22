@@ -337,7 +337,7 @@ struct IntegracionFinalTests {
             store.handle([HiveEvent(sessionId: session.id, source: "claude", name: name, payload: payload)])
         }
         let rt = try #require(store.runtimes[session.id])
-        // Con `replyUnseen`, la respuesta anterior sigue sin ver; si no, ya la viste.
+        // Con `replyUnseen`, la respuesta anterior quedó sin ver: deja de contar cuando Claude sigue solo.
         if !replyUnseen { store.markSeen(rt) }
         send("UserPromptSubmit", ["source": "task-notification", "prompt": "<task-notification>…"])
         let rm: JSONValue = ["command": "rm -f -- \"$C/$f\""]
@@ -354,10 +354,10 @@ struct IntegracionFinalTests {
         #expect(rt.status == .working)
         #expect(rt.notice == nil)
         #expect(rt.pendingPermission == nil)
-        // Si lo único sin ver era el pedido, se va todo; si había una respuesta sin ver, esa queda.
-        #expect(rt.unseen == replyUnseen)
-        #expect(world.badge == (replyUnseen ? "1" : nil))
-        #expect((world.notifier.cleared.count > cleared) == !replyUnseen)
+        // Sigue trabajando: ya no te espera por nada.
+        #expect(!rt.unseen)
+        #expect(world.badge == nil)
+        #expect(world.notifier.cleared.count > cleared)
     }
 
     @Test("⌥⌘K limpia la terminal de la sesión abierta aunque el foco esté en el sidebar")

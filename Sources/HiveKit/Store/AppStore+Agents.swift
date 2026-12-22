@@ -296,6 +296,8 @@ extension AppStore {
         }
         if status == .working {
             rt.workingSince = environment.now()
+            // Siguió sola: lo que dejó sin ver ya no te espera. Cuando termine, vuelve a contar.
+            if rt.unseen { markSeen(rt) }
         } else if status.needsYou && !quiet {
             markUnseen(rt, notify: body)
         }
