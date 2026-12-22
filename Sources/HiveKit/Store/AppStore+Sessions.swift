@@ -106,6 +106,7 @@ extension AppStore {
         rt.launchId = UUID()
         rt.isStopping = false
         rt.manuallyInterrupted = false
+        rt.turnSignal = nil
         rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
         var plan = plan

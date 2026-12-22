@@ -31,21 +31,24 @@ public struct AgentSignal: Equatable, Sendable {
     }
 }
 
+extension AgentSignal {
+    /// Solo se le hace caso a Codex en una sesión de Codex: a Claude y Grok los siguen sus hooks, y la
+    /// señal repetiría o pisaría lo que ya dijeron.
+    public func counts(for agent: SessionKind) -> Bool { agent == .codex && app == "codex" }
+}
+
 extension AgentEventInterpreter {
-    /// Qué cambia en una sesión de `agent` con esa señal. Solo se le hace caso a Codex en una sesión de
-    /// Codex: a Claude y Grok los siguen sus hooks, y la señal repetiría o pisaría lo que ya dijeron.
-    /// - Parameter interrupted: la cortaste con Esc o Ctrl+C; un «trabajando» o un error atrasados no
-    ///   cambian nada: ya te toca a vos.
+    /// Qué cambia en una sesión de `agent` con esa señal.
+    /// - Parameter previous: la señal anterior. Codex avisa solo cuando algo cambia.
     public static func interpret(_ signal: AgentSignal, agent: SessionKind, status: SessionStatus,
-                                 interrupted: Bool = false) -> AgentEventOutcome {
+                                 after previous: AgentSignal.State?) -> AgentEventOutcome {
         var outcome = AgentEventOutcome()
-        guard agent == .codex, signal.app == "codex" else { return outcome }
+        guard signal.counts(for: agent) else { return outcome }
         switch signal.state {
         case .blocked:
             outcome.status = .attention
             outcome.notification = blockedText(signal)
         case .working:
-            guard !interrupted else { break }
             outcome.status = .working
             outcome.permissionSettled = status == .attention
         case .done:
@@ -55,12 +58,12 @@ extension AgentEventInterpreter {
             outcome.status = .working
             outcome.permissionSettled = true
         case .idle:
-            // Rechazaste el pedido y el turno quedó ahí.
-            if status == .attention { outcome.status = .waiting }
+            // Frenaste el turno o rechazaste lo que pedía. Después de uno que terminó o falló solo dice que
+            // ya lo viste.
+            if previous == .working || previous == .blocked { outcome.status = .waiting }
         case .error:
             // No manda `notify`: sin esto quedaba «Trabajando» hasta que la regla del silencio decía
-            // «Espera tu respuesta.», como si hubiera terminado bien.
-            guard !interrupted else { break }
+            // «Espera tu respuesta.», como si hubiera terminado bien. (Uno que cortaste vos queda en `idle`.)
             outcome.status = .failed
             outcome.notification = signal.message.map { "Un error frenó el turno: \($0)" } ?? stopFailureText("unknown")
         }

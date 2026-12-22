@@ -10,6 +10,10 @@ extension AppStore {
         if rt.unseen { markSeen(rt) }
         guard rt.kind.isAgent else { return }
         rt.closeRequest.typed(data, at: environment.now())
+        // Con un turno de Codex en curso, la tecla no dice qué pasó: Ctrl+C pudo borrar solo el texto y Esc,
+        // rechazar un pedido y seguir. Lo cuenta su señal, que llega enseguida si el turno se frenó.
+        if rt.turnSignal == .working || rt.turnSignal == .blocked,
+           TerminalInput.isControl("c", data) || TerminalInput.isLoneEscape(data) { return }
         if TerminalInput.isControl("c", data) {
             // Ctrl+C también es una interrupción manual; no se continúa sola al volver a abrir.
             rt.backgroundAgents = 0
@@ -47,6 +51,9 @@ extension AppStore {
         // En pausa, Enter puede ser del menú que abre Claude al llegar al límite. Si le escribiste algo,
         // lo confirma su hook.
         guard rt.status != .paused else { return }
+        // Aprobaste un pedido de Codex, pero puede haber otro esperando en el mismo lugar: ahí sigue frenado y
+        // no repite la señal. Si de verdad siguió, lo dice.
+        guard rt.turnSignal != .blocked else { return }
         // En Claude/Grok los hooks confirman el envío real: Enter en un menú o /status no es trabajo.
         // Codex no tiene hook de inicio; al recuperar se exige evidencia nueva en su rollout.
         setStatus(rt, .working, recordWork: rt.kind == .codex)
@@ -101,18 +108,23 @@ extension AppStore {
             if let agents = outcome.backgroundAgents { rt.backgroundAgents = agents }
             if let commands = outcome.backgroundCommands { rt.backgroundCommands = commands }
             if let cwd = outcome.cwd, rt.workingDirectory != cwd { rt.workingDirectory = cwd }
-            applyStatus(outcome, to: rt)
+            // El aviso de un turno que terminó no tapa lo que Codex está pidiendo ahora.
+            if rt.turnSignal != .blocked { applyStatus(outcome, to: rt) }
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
         }
     }
 
     /// Una señal que mandó el agente por su terminal (ver `AgentSignal`).
     func handle(_ signal: AgentSignal, from terminal: HiveTerminalView, session id: UUID) {
-        // De una terminal que ya se reemplazó, o mientras se detiene o cambia de IA, no dice nada nuevo.
-        guard !isShuttingDown, let rt = runtimes[id], rt.terminal === terminal, rt.isRunning,
-              !rt.isSwitchingAgent, !rt.isStopping else { return }
-        applyStatus(AgentEventInterpreter.interpret(signal, agent: rt.kind, status: rt.status,
-                                                    interrupted: rt.manuallyInterrupted), to: rt)
+        // De una terminal que ya se reemplazó, o mientras se cierra o cambia de IA, no dice nada nuevo: que el
+        // turno se frenó es porque lo estamos cerrando, y al reiniciar tiene que seguir pendiente.
+        guard !isShuttingDown, let rt = runtimes[id], rt.terminal === terminal, rt.isRunning, !rt.isSwitchingAgent,
+              !rt.isStopping, !rt.status.isStopping, signal.counts(for: rt.kind) else { return }
+        let outcome = AgentEventInterpreter.interpret(signal, agent: rt.kind, status: rt.status, after: rt.turnSignal)
+        rt.turnSignal = signal.state
+        // El turno sigue vivo: la tecla con la que quisiste cortarlo no lo frenó.
+        if signal.state == .working || signal.state == .blocked { rt.manuallyInterrupted = false }
+        applyStatus(outcome, to: rt)
     }
 
     private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime) {

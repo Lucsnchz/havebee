@@ -5,9 +5,9 @@ import Testing
 @Suite("La señal de estado que Codex manda por la terminal")
 struct AgentSignalTests {
     func codex(_ state: AgentSignal.State, need: AgentSignal.Need? = nil, message: String? = nil, status: SessionStatus = .working,
-               interrupted: Bool = false) -> AgentEventOutcome {
+               after previous: AgentSignal.State? = nil) -> AgentEventOutcome {
         AgentEventInterpreter.interpret(AgentSignal(app: "codex", state: state, need: need, message: message),
-                                        agent: .codex, status: status, interrupted: interrupted)
+                                        agent: .codex, status: status, after: previous)
     }
 
     @Test("Frenado: «Necesita permiso», con lo que pide", arguments: [
@@ -25,26 +25,36 @@ struct AgentSignalTests {
         }
     }
 
-    @Test("Sigue trabajando: el permiso ya se resolvió; si la cortaste, un aviso atrasado no la reanima")
+    @Test("Sigue trabajando: el permiso ya se resolvió, aunque la última tecla haya sido Esc")
     func working() {
-        let approved = codex(.working, status: .attention)
+        let approved = codex(.working, status: .attention, after: .blocked)
         #expect(approved.status == .working && approved.permissionSettled && approved.notification == nil)
         #expect(codex(.working, status: .idle).status == .working)
-        #expect(codex(.working, status: .waiting, interrupted: true) == AgentEventOutcome())
+        #expect(codex(.working, status: .waiting).status == .working)
     }
 
-    @Test("Listo o quieto: solo saca de «Necesita permiso»; el turno terminado lo cuenta notify, con la respuesta")
-    func doneAndIdle() {
+    @Test("Listo: solo saca de «Necesita permiso»; el turno terminado lo cuenta notify, con la respuesta")
+    func done() {
         for status in [SessionStatus.idle, .working, .waiting, .failed] {
-            #expect(codex(.done, status: status) == AgentEventOutcome(), "\(status)")
-            #expect(codex(.idle, status: status) == AgentEventOutcome(), "\(status)")
+            #expect(codex(.done, status: status, after: .working) == AgentEventOutcome(), "\(status)")
         }
-        #expect(codex(.done, status: .attention).status == .working)
-        let rejected = codex(.idle, status: .attention)
-        #expect(rejected.status == .waiting && rejected.notification == nil)
+        #expect(codex(.done, status: .attention, after: .blocked).status == .working)
     }
 
-    @Test("Un error es «Se cortó», con qué hacer; si la cortaste vos, no hay nada que avisar")
+    @Test("Quieto con un turno en curso: lo frenaste, te toca. Después de uno que terminó o falló, solo dice que ya lo viste")
+    func idle() {
+        for (status, previous) in [(SessionStatus.working, AgentSignal.State.working), (.attention, .blocked)] {
+            let stopped = codex(.idle, status: status, after: previous)
+            #expect(stopped.status == .waiting && stopped.notification == nil)
+        }
+        for previous in [nil, .idle, .done, .error] as [AgentSignal.State?] {
+            for status in [SessionStatus.idle, .working, .waiting, .failed] {
+                #expect(codex(.idle, status: status, after: previous) == AgentEventOutcome(), "\(status)")
+            }
+        }
+    }
+
+    @Test("Un error es «Se cortó», con qué hacer")
     func failed() {
         for status in [SessionStatus.working, .attention, .waiting] {
             let outcome = codex(.error, status: status)
@@ -52,7 +62,6 @@ struct AgentSignalTests {
             #expect(outcome.notification == "Un error frenó el turno: fijate qué dice la terminal y reintentá")
         }
         #expect(codex(.error, message: "stream\ndisconnected").notification == "Un error frenó el turno: stream disconnected")
-        #expect(codex(.error, status: .waiting, interrupted: true) == AgentEventOutcome())
     }
 
     @Test("Solo vale la de Codex en una sesión de Codex: a los demás los siguen sus hooks")
@@ -61,11 +70,11 @@ struct AgentSignalTests {
             for agent in SessionKind.allCases where agent != .codex {
                 for app in ["codex", "claude-code", agent.rawValue] {
                     let signal = AgentSignal(app: app, state: state, need: .permission)
-                    #expect(AgentEventInterpreter.interpret(signal, agent: agent, status: .working) == AgentEventOutcome(), "\(agent) \(app)")
+                    #expect(AgentEventInterpreter.interpret(signal, agent: agent, status: .working, after: nil) == AgentEventOutcome(), "\(agent) \(app)")
                 }
             }
             // Un Claude lanzado desde Codex tampoco habla por la sesión.
-            #expect(AgentEventInterpreter.interpret(AgentSignal(app: "claude-code", state: state), agent: .codex, status: .working)
+            #expect(AgentEventInterpreter.interpret(AgentSignal(app: "claude-code", state: state), agent: .codex, status: .working, after: nil)
                 == AgentEventOutcome())
         }
     }

@@ -71,7 +71,42 @@ struct StoreCodexSignalTests {
         #expect(w.world.notifier.posts.map(\.body) == [AgentEventInterpreter.permissionNotification, "Listo."])
     }
 
-    @Test("Esc rechaza el pedido: te toca, y una señal atrasada no la vuelve a poner a trabajar")
+    /// Pasan los segundos con el título de Codex parpadeando, como hace mientras espera.
+    private func blink(_ w: AgentNoticeWorld, _ terminal: HiveTerminalView, seconds: Int) {
+        for second in 0..<seconds {
+            terminal.receive(Array("\u{1B}]0;\(second.isMultiple(of: 2) ? "Action Required" : "codex")\u{7}".utf8)[...])
+            w.world.advance(1)
+            w.store.tick()
+        }
+    }
+
+    @Test("Dos permisos seguidos: aprobar el primero no la saca de «Necesita permiso» si Codex sigue frenado")
+    func secondPermission() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.world.appActive = true
+        w.store.select(.session(session.id))
+        w.store.userInput(session.id, Array("creá los archivos\r".utf8)[...])
+        terminal.receiveSignal("state=working:app=codex")
+        terminal.receiveSignal(Self.permission)
+        #expect(await waitUntil { rt.status == .attention })
+        // El segundo pedido ocupa el lugar del primero: para Codex nada cambió, así que no repite la señal.
+        w.store.userInput(session.id, [13][...])
+        w.store.select(nil)
+        blink(w, terminal, seconds: 600)
+        #expect(await waitUntil { rt.title == "codex" })
+        #expect(rt.status == .attention && rt.notice == AgentEventInterpreter.permissionNotification)
+        #expect(w.store.permissionCount == 1)
+        #expect(try w.activity == Activity(attention: 1))
+
+        w.store.userInput(session.id, [13][...])
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.status == .working })
+        #expect(w.store.permissionCount == 0 && w.world.notifier.posts.isEmpty)
+    }
+
+    @Test("Esc rechaza el pedido y frena el turno: te toca, sin aviso ni nada pendiente")
     func rejected() async throws {
         let w = AgentNoticeWorld()
         let (session, rt) = try w.open(.codex)
@@ -80,10 +115,107 @@ struct StoreCodexSignalTests {
         terminal.receiveSignal(Self.permission)
         #expect(await waitUntil { rt.status == .attention })
         w.store.userInput(session.id, [0x1B][...])
-        #expect(rt.status == .waiting)
-        w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id)
-        #expect(rt.status == .waiting)
+        // Al cerrar el pedido el turno todavía corre un instante.
+        terminal.receiveSignal("state=working:app=codex")
+        terminal.receiveSignal("state=idle:app=codex")
+        #expect(await waitUntil { rt.status == .waiting })
+        #expect(w.world.notifier.posts.count == 1)
         #expect(try w.current(session).pendingWork == nil)
+    }
+
+    @Test("Esc rechaza un pedido que no frena el turno: vuelve a «Trabajando», y un error después se avisa")
+    func rejectedAndGoesOn() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        terminal.receiveSignal(Self.permission)
+        #expect(await waitUntil { rt.status == .attention })
+        w.store.userInput(session.id, [0x1B][...])
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.status == .working })
+        #expect(w.world.badge == nil)
+        #expect(try w.current(session).pendingWork != nil)
+        terminal.receiveSignal("state=error:app=codex")
+        #expect(await waitUntil { rt.status == .failed })
+        #expect(w.world.notifier.posts.count == 2 && w.world.badge == "1")
+    }
+
+    @Test("Ctrl+C o Esc que no frenan el turno: los permisos y el error que siguen se ven y se avisan", arguments: [[3], [0x1B]] as [[UInt8]])
+    func keysThatDoNotStop(key: [UInt8]) async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.turnSignal == .working })
+        // Había algo escrito, o un menú abierto: Codex lo borra y sigue, sin señal nueva.
+        w.store.userInput(session.id, Array("mejor no".utf8)[...])
+        w.store.userInput(session.id, key[...])
+        #expect(rt.status == .working)
+        terminal.receiveSignal(Self.permission)
+        #expect(await waitUntil { rt.status == .attention })
+        w.store.userInput(session.id, Array("y".utf8)[...])
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.status == .working })
+        #expect(w.store.permissionCount == 0)
+
+        w.store.userInput(session.id, key[...])
+        terminal.receiveSignal("state=error:app=codex")
+        #expect(await waitUntil { rt.status == .failed })
+        #expect(w.world.notifier.posts.last?.subtitle.hasSuffix(" · Se cortó") == true && w.world.badge == "1")
+    }
+
+    @Test("Ctrl+C o Esc que sí frenan el turno: te toca, sin aviso ni nada pendiente", arguments: [[3], [0x1B]] as [[UInt8]])
+    func interrupted(key: [UInt8]) async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        // Antes de que Codex cuente que arrancó, manda la tecla; su señal llega un instante después.
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        w.store.userInput(session.id, key[...])
+        #expect(rt.status == .waiting)
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.status == .working })
+        terminal.receiveSignal("state=idle:app=codex")
+        #expect(await waitUntil { rt.status == .waiting })
+
+        w.store.userInput(session.id, Array("ahora sí\r".utf8)[...])
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.turnSignal == .working })
+        w.store.userInput(session.id, key[...])
+        terminal.receiveSignal("state=idle:app=codex")
+        #expect(await waitUntil { rt.status == .waiting })
+        #expect(w.world.notifier.posts.isEmpty)
+        #expect(try w.current(session).pendingWork == nil)
+    }
+
+    @Test("Al reiniciarla mientras trabaja, el turno que se corta al cerrar sigue pendiente para retomarlo")
+    func restarting() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id)
+        rt.status = .stopping(restarting: true)
+        w.store.handle(AgentSignal(app: "codex", state: .idle), from: terminal, session: session.id)
+        #expect(rt.status == .stopping(restarting: true))
+        #expect(try w.current(session).pendingWork != nil)
+    }
+
+    @Test("El aviso atrasado de un turno que terminó no tapa el permiso que pide el siguiente")
+    func lateNotify() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        terminal.receiveSignal(Self.permission)
+        #expect(await waitUntil { rt.status == .attention })
+        w.event(session, "notify", ["type": "agent-turn-complete", "thread-id": "t-1", "input-messages": ["Hola"],
+                                    "last-assistant-message": "Listo."])
+        #expect(rt.status == .attention && w.store.permissionCount == 1 && w.world.notifier.posts.count == 1)
+        // La respuesta igual queda en la tarjeta y en el historial.
+        #expect(try w.current(session).lastMessage == "Listo.")
     }
 
     @Test("Codex se corta por un error: «Se cortó» y un aviso para responder, no «Espera tu respuesta»")
