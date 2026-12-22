@@ -26,12 +26,14 @@ struct StatusIndicator: View {
         .animation(.easeOut(duration: 0.18), value: style.glyph)
         .help(style.text)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.accessibilityText(status: status, unseen: unseen, kind: kind))
+        .accessibilityLabel(accessibilityText)
     }
 
     /// «Tu turno, sin ver», «Necesita permiso»…
-    static func accessibilityText(status: SessionStatus, unseen: Bool, kind: SessionKind) -> String {
-        status.label(for: kind) + (unseen ? ", sin ver" : "")
+    var accessibilityText: String { style.text + (unseen ? ", sin ver" : "") }
+
+    static func accessibilityText(status: SessionStatus, unseen: Bool, kind: SessionKind, background: Bool = false) -> String {
+        StatusIndicator(status: status, unseen: unseen, kind: kind, background: background).accessibilityText
     }
 }
 

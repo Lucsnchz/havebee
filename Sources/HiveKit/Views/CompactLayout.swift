@@ -613,7 +613,8 @@ struct AllTabsMenu: View {
         let shown = SessionTitle.shown(session, running: runtime?.runningCommand)
         let name = shown.count > 60 ? shown.prefix(59) + "…" : shown
         guard let runtime, runtime.status != .dormant else { return name }
-        return "\(name) · \(runtime.status.label(for: session.kind))"
+        let status = StatusStyle.of(status: runtime.status, unseen: runtime.unseen, kind: session.kind, background: runtime.backgroundAgents > 0)
+        return "\(name) · \(status.text)"
     }
 }
 
@@ -872,7 +873,7 @@ struct SessionTab: View {
     @ViewBuilder private func statusSlot(rt: SessionRuntime?) -> some View {
         ZStack {
             if let rt, !hovering {
-                StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
+                StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0)
             }
             if hovering {
                 Button {

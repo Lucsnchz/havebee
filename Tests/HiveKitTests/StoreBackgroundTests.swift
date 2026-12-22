@@ -60,6 +60,21 @@ struct StoreBackgroundTests {
         #expect(s.world.notifier.posts.last?.body == "El workflow terminó: todo listo.")
     }
 
+    @Test("⌘K y la lista de «Todas» también dicen «En segundo plano…»")
+    func sameTextEverywhere() async throws {
+        let s = try await Setup()
+        let (session, rt) = try working(s)
+        func inSwitcher() throws -> StatusIndicator {
+            let item = try #require(QuickSwitcher.find("workflow", in: s.store).first { $0.target == .session(session.id) })
+            return try #require(SwitcherRow.status(of: item, in: s.store))
+        }
+        #expect(try inSwitcher().style.text == "Trabajando…" && AllTabsMenu.title(session, rt).hasSuffix(" · Trabajando…"))
+        s.store.handle([event(session.id, "Stop", workflow)])
+        #expect(rt.status == .working && rt.backgroundAgents == 1)
+        #expect(try inSwitcher().style.text == "En segundo plano…" && inSwitcher().accessibilityText == "En segundo plano…")
+        #expect(AllTabsMenu.title(session, rt).hasSuffix(" · En segundo plano…"))
+    }
+
     @Test("Con solo un servidor en segundo plano te toca, como siempre")
     func shellOnly() async throws {
         let s = try await Setup()

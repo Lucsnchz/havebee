@@ -385,7 +385,7 @@ struct SessionRow: View {
                     .foregroundStyle(.secondary)
                     .help("En tu otro dispositivo")
             } else if let rt {
-                StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
+                StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0)
             }
         }
         .openRow(selected, beside: side != nil && !selected)
@@ -409,7 +409,7 @@ struct SessionRow: View {
         if session.sentAway != nil { text += ", en tu otro dispositivo" }
         if let home = session.elsewhere { text += ", en \(store.account.deviceName(for: home))" }
         if let rt, rt.status != .dormant {
-            text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind)
+            text += ", " + StatusIndicator.accessibilityText(status: rt.status, unseen: rt.unseen, kind: session.kind, background: rt.backgroundAgents > 0)
         }
         if let notice = rt?.status.explained(by: rt?.headline, kind: session.kind) { text += ". " + notice }
         return text

@@ -298,15 +298,14 @@ struct QuickSwitcher: View {
 
 // MARK: - Fila
 
-private struct SwitcherRow: View {
+struct SwitcherRow: View {
     @Environment(AppStore.self) private var store
     let item: SwitcherItem
     let query: String
     let selected: Bool
 
     var body: some View {
-        let status = sessionStatus
-        let statusText = status.map { StatusStyle.of(status: $0.status, unseen: $0.unseen, kind: $0.kind).text }
+        let status = Self.status(of: item, in: store)
         HStack(spacing: 10) {
             icon.frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
@@ -321,12 +320,12 @@ private struct SwitcherRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            if let status, let statusText {
+            if let status {
                 // El mismo ícono que en el sidebar y las tarjetas.
                 HStack(spacing: 5) {
-                    StatusIndicator(status: status.status, unseen: status.unseen, kind: status.kind)
+                    status
                         .accessibilityHidden(true)
-                    Text(statusText)
+                    Text(status.style.text)
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
@@ -346,7 +345,7 @@ private struct SwitcherRow: View {
         .background(selected ? Theme.accentFill.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, item.subtitle, status.map { StatusIndicator.accessibilityText(status: $0.status, unseen: $0.unseen, kind: $0.kind) }]
+        .accessibilityLabel([item.title, item.subtitle, status?.accessibilityText]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -365,9 +364,9 @@ private struct SwitcherRow: View {
     }
 
     /// El estado de una sesión (las dormidas no muestran nada).
-    private var sessionStatus: (status: SessionStatus, unseen: Bool, kind: SessionKind)? {
+    static func status(of item: SwitcherItem, in store: AppStore) -> StatusIndicator? {
         guard case .session(let id) = item.target, let rt = store.runtimes[id], rt.status != .dormant else { return nil }
-        return (rt.status, rt.unseen, rt.kind)
+        return StatusIndicator(status: rt.status, unseen: rt.unseen, kind: rt.kind, background: rt.backgroundAgents > 0)
     }
 
     @ViewBuilder private var icon: some View {
