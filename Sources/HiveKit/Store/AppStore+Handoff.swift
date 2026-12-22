@@ -389,6 +389,7 @@ extension AppStore {
         if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
             return .failure(HandoffError("Está abierta en esta computadora. Detenela y volvé a intentar."))
         }
+        do { try Handoff.validateAgent(item, replacing: sessionContext(item.id)?.session) } catch { return .failure(error) }
         let importer = { () -> HandoffImporter in
             var importer = handoffImporter
             if let backups { importer.backupsDir = backups }

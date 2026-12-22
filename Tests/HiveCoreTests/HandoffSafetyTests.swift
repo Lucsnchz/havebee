@@ -40,6 +40,26 @@ struct HandoffSafetyTests {
         }
     }
 
+    @Test("El agente con el que llega: solo los cambios que hace «Continuar con otra IA», y una segunda opinión nunca sin solo lectura")
+    func agents() {
+        func accepts(_ kind: SessionKind, opinion: Bool = false, replacing mine: Session? = nil) -> Bool {
+            let session = Session(name: "Chat", kind: kind, start: opinion ? SessionStart(secondOpinionOf: UUID()) : nil)
+            let item = HandoffItem(project: HandoffProject(id: UUID(), name: "P", path: "/p", remotes: [], isScratch: false, color: nil, icon: nil, commands: []),
+                                   branch: HandoffBranch(id: UUID(), name: "main", mode: .main, worktreePath: nil, color: nil),
+                                   session: session, directory: "/p", code: nil, files: [])
+            return (try? Handoff.validateAgent(item, replacing: mine)) != nil
+        }
+        for kind in SessionKind.allCases {
+            let restricts = [.claude, .codex, .grok].contains(kind)
+            #expect(accepts(kind) && accepts(kind, replacing: Session(name: "Chat", kind: kind)))
+            #expect(accepts(kind, opinion: true) == restricts, "\(kind)")
+            // Alcanza con que acá se sepa que lo es, aunque el paquete no lo diga.
+            #expect(accepts(kind, replacing: Session(name: "Chat", kind: .codex, start: SessionStart(secondOpinionOf: UUID()))) == restricts)
+            #expect(accepts(kind, replacing: Session(name: "Chat", kind: .claude)) == restricts)
+            #expect(accepts(kind, replacing: Session(name: "Terminal", kind: .shell)) == (kind == .shell))
+        }
+    }
+
     @Test("Dentro de la carpeta personal: absoluta, sin . ni ..")
     func insideHome() {
         #expect(Handoff.isInside("/Users/ana/Herd/tienda", home: "/Users/ana"))

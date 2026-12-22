@@ -65,6 +65,18 @@ extension Handoff {
         }
     }
 
+    /// El agente con el que llega. «Continuar con otra IA» pasa una sesión solo entre las que retoman su conversación:
+    /// otro cambio no lo hizo Havebee. Una segunda opinión tampoco puede llegar con uno que no tiene solo lectura.
+    public static func validateAgent(_ item: HandoffItem, replacing mine: Session?) throws {
+        let kind = item.session.kind
+        if !kind.takesPrompt, mine?.start?.secondOpinionOf != nil || item.session.start?.secondOpinionOf != nil {
+            throw HandoffError("Es una segunda opinión y el paquete la abre con \(kind.label), que no se puede dejar en solo lectura.")
+        }
+        if let mine, mine.kind != kind, !mine.kind.reportsConversation || !kind.reportsConversation {
+            throw HandoffError("El paquete no es válido: esta sesión es de \(mine.kind.label) y llega como \(kind.label).")
+        }
+    }
+
     /// La ruta real: la parte que existe con los enlaces resueltos (`realpath`) y el resto tal cual.
     static func canonicalPath(_ url: URL) -> String? {
         let fm = FileManager.default
