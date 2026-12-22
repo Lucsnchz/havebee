@@ -163,13 +163,13 @@ struct StoreAgentInputTests {
         #expect(s.world.notifier.posts.last?.body == "Listo.")
     }
 
-    @Test("La tarjeta y la fila muestran el pedido de permiso mientras dura; después, la última respuesta")
+    @Test("La tarjeta y la fila muestran el pedido de permiso mientras dura; después, qué hace y la última respuesta")
     func noticeInCardAndRow() async throws {
         let s = try await AgentSetup()
         let (session, rt) = try s.open(.claude)
         func card() throws -> SessionCard.Summary {
             let current = try #require(s.store.sessionContext(session.id)?.session)
-            return SessionCard.summary(session: current, branchName: "main", title: rt.title, notice: rt.notice)
+            return SessionCard.summary(session: current, branchName: "main", runtime: rt)
         }
         #expect(try card() == SessionCard.Summary(text: "Todavía sin respuestas.", isNotice: false))
         #expect(rt.status.explained(by: rt.notice) == nil)
@@ -178,9 +178,11 @@ struct StoreAgentInputTests {
                                   payload: ["tool_name": "Edit", "tool_input": ["file_path": "app.php"]])])
         #expect(try card() == SessionCard.Summary(text: "Pide permiso para editar app.php", isNotice: true))
         #expect(rt.status.explained(by: rt.notice) == "Necesita permiso: Pide permiso para editar app.php")
-        s.type(session.id, [13]) // lo aprobaste
-        #expect(try card() == SessionCard.Summary(text: "Listo, revisé el checkout.", isNotice: false))
+        s.type(session.id, [13]) // lo aprobaste: vuelve a trabajar, y esa respuesta es del pedido anterior
+        #expect(try card() == SessionCard.Summary(text: "Trabajando en lo que le pediste.", isNotice: false))
         #expect(rt.status.explained(by: rt.notice) == nil)
+        s.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "Stop", payload: ["last_assistant_message": "Edité app.php."])])
+        #expect(try card() == SessionCard.Summary(text: "Edité app.php.", isNotice: false))
         // Una terminal sin título dice dónde está.
         let shell = Session(name: "Terminal 1", kind: .shell)
         #expect(SessionCard.summary(session: shell, branchName: "main", title: " ", notice: nil).text == "Terminal en main.")

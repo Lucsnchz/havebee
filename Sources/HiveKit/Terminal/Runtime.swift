@@ -62,6 +62,10 @@ public final class SessionRuntime {
     @ObservationIgnored var backgroundCommands = 0
     /// Último evento del agente o de sus subagentes (para soltar el «segundo plano» si se cortan).
     @ObservationIgnored var lastEventAt = Date.distantPast
+    /// Lo que contaron sus hooks, y lo que se ve de eso (ver `refreshActivity`).
+    @ObservationIgnored var activity = AgentActivity()
+    var activityText: String?
+    @ObservationIgnored var activityShownAt = Date.distantPast
     /// La carpeta que informó el agente en su último evento (nil hasta el primero de cada ejecución).
     public internal(set) var workingDirectory: String?
 
@@ -72,6 +76,15 @@ public final class SessionRuntime {
 
     public var isRunning: Bool {
         !status.isExited && terminal != nil
+    }
+
+    /// Qué está haciendo, mientras trabaja. nil si no se sabe: Codex y Gemini solo dicen que trabajan.
+    public var doing: String? {
+        guard status == .working else { return nil }
+        guard backgroundAgents == 0 else {
+            return backgroundAgents == 1 ? "Espera una tarea en segundo plano" : "Espera \(backgroundAgents) tareas en segundo plano"
+        }
+        return activityText
     }
 }
 

@@ -1,7 +1,7 @@
 import HiveCore
 import SwiftUI
 
-/// Tarjeta de una sesión: estado, hace cuánto se usó y lo último que respondió el agente.
+/// Tarjeta de una sesión: estado, hace cuánto se usó y qué está haciendo o lo último que respondió el agente.
 struct SessionCard: View {
     @Environment(AppStore.self) private var store
     @Environment(\.hiveNow) private var fixedNow
@@ -31,7 +31,7 @@ struct SessionCard: View {
                     header(style: style, status: status, unseen: unseen, fullName: true, showsText: false)
                     header(style: style, status: status, unseen: unseen, fullName: false, showsText: true)
                 }
-                summaryView(Self.summary(session: session, branchName: branch.name, title: rt?.title, notice: rt?.notice), style: style)
+                summaryView(Self.summary(session: session, branchName: branch.name, runtime: rt), style: style)
                 footer(status: status, rt: rt)
                     .font(HiveFont.meta)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,7 +109,7 @@ struct SessionCard: View {
     }
 
     /// Debajo del nombre: lo que pide el agente o por qué se cortó (en el color de ese estado: el
-    /// ícono de arriba ya dice qué es) o lo último que respondió.
+    /// ícono de arriba ya dice qué es), qué está haciendo o lo último que respondió.
     @ViewBuilder
     private func summaryView(_ summary: Summary, style: StatusStyle) -> some View {
         Group {
@@ -133,12 +133,21 @@ struct SessionCard: View {
         let isNotice: Bool
     }
 
-    /// Mientras pide permiso o está cortada, ese aviso le gana al último mensaje; si no, lo último que
-    /// respondió el agente, el título de la terminal o un texto de relleno.
-    static func summary(session: Session, branchName: String, title: String?, notice: String?) -> Summary {
+    static func summary(session: Session, branchName: String, runtime rt: SessionRuntime?) -> Summary {
+        // Codex anima el título de su terminal mientras trabaja: leerlo ahí redibujaría la tarjeta a cada rato.
+        let working = rt?.status == .working
+        return summary(session: session, branchName: branchName, title: working ? nil : rt?.title, notice: rt?.notice,
+                       working: working, doing: rt?.doing)
+    }
+
+    /// Mientras pide permiso o está cortada, ese aviso le gana a todo. Mientras trabaja, qué está haciendo: lo
+    /// último que respondió es de otro pedido. Si no, esa respuesta, el título de la terminal o un relleno.
+    static func summary(session: Session, branchName: String, title: String?, notice: String?,
+                        working: Bool = false, doing: String? = nil) -> Summary {
         if let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty {
             return Summary(text: notice, isNotice: true)
         }
+        if working { return Summary(text: doing ?? "Trabajando en lo que le pediste.", isNotice: false) }
         if let message = session.lastMessage, !message.isEmpty { return Summary(text: message, isNotice: false) }
         let title = (title ?? "").trimmingCharacters(in: .whitespaces)
         if !title.isEmpty { return Summary(text: title, isNotice: false) }

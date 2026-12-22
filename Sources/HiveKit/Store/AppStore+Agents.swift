@@ -116,13 +116,27 @@ extension AppStore {
                 }
                 scheduleSave()
             }
-            if let agents = outcome.backgroundAgents { rt.backgroundAgents = agents }
+            if let agents = outcome.backgroundAgents, agents != rt.backgroundAgents { rt.backgroundAgents = agents }
             if let commands = outcome.backgroundCommands { rt.backgroundCommands = commands }
             if let cwd = outcome.cwd, rt.workingDirectory != cwd { rt.workingDirectory = cwd }
             // El aviso de un turno que terminó no tapa lo que Codex está pidiendo ahora.
             if rt.turnSignal != .blocked { applyStatus(outcome, to: rt) }
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
+            if let step = AgentStep(event) { rt.activity.apply(step, at: environment.now()) }
+            refreshActivity(rt)
         }
+    }
+
+    /// Muestra lo que está haciendo el agente (la tarjeta, la ayuda de la pestaña). Puede usar varias
+    /// herramientas por segundo: se ve un cambio por segundo como mucho, y el resto lo recoge `tick`.
+    private func refreshActivity(_ rt: SessionRuntime) {
+        let now = environment.now()
+        let text = rt.activity.text(at: now)
+        // Un reloj que se atrasó no la deja trabada.
+        guard rt.status == .working, text != rt.activityText,
+              !(0..<1).contains(now.timeIntervalSince(rt.activityShownAt)) else { return }
+        rt.activityText = text
+        rt.activityShownAt = now
     }
 
     /// Una señal que mandó el agente por su terminal (ver `AgentSignal`).
@@ -201,6 +215,11 @@ extension AppStore {
         if notice == nil { rt.statusNotice = nil }
         if status != .attention { rt.pendingPermission = nil }
         if status != .paused { rt.pause = nil }
+        // Lo que hacía vale hasta que termina el turno: un permiso lo deja en el medio.
+        if status != .working && status != .attention {
+            rt.activity = AgentActivity()
+            rt.activityText = nil
+        }
         if status == .working {
             rt.workingSince = environment.now()
         } else if status.needsYou && !quiet {
@@ -241,6 +260,7 @@ extension AppStore {
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {
+            refreshActivity(rt)
             if rt.backgroundAgents > 0 {
                 guard BackgroundRule.expired(now: now, lastEvent: rt.lastEventAt) else { continue }
                 rt.backgroundAgents = 0

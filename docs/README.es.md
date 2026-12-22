@@ -116,7 +116,7 @@ En las dos, los proyectos van en el mismo orden (el mismo de ⌃⌘1…⌃⌘9):
 
 El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso, rojo si alguna se cortó o se cerró sola y todavía no la viste y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante, y si alguna se cortó hace lo mismo en rojo (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
 
-La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso, o por qué se cortó y qué hacer, o cuándo se libera el límite), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
+La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o qué está haciendo mientras trabaja, o lo que pide si necesita permiso, o por qué se cortó y qué hacer, o cuándo se libera el límite), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
 
 ## Más funciones
 
@@ -237,6 +237,7 @@ Al detener o reiniciar un agente, tiene 8 segundos para guardar la conversación
 - **Gemini**: no tiene hooks configurables desde afuera, así que su estado sale de la actividad de la terminal. Para reanudar, Hive busca el chat que Gemini guardó en `~/.gemini/tmp` (el que empezó más cerca del arranque) y usa `gemini --resume <id>`; si no lo encuentra, arranca una sesión nueva.
 - **Grok** ([Grok Build](https://docs.x.ai/build/cli/reference), el CLI de xAI; se instala con `curl -fsSL https://x.ai/cli/install.sh | bash`): se lanza con `--session-id <id>` la primera vez y con `--resume <id>` cuando Grok ya guardó la sesión en `~/.grok/sessions`, y con `--no-alt-screen` para que la charla quede en el scroll. El aviso del historial y el extracto al cambiar de IA van con `--rules`, que se suma a su prompt de sistema. Grok no acepta hooks por parámetro, así que Hive instala los suyos en `~/.grok/hooks/hive.json` (`SessionStart`, `UserPromptSubmit`, las herramientas, `Notification`, `Stop`, `StopFailure` y `StopCancelled`). Llaman al puente solo dentro de Hive: afuera, `HIVE_EVENT_BIN` no existe y corren `true`.
 - Claude, Codex y Grok avisan a través de `~/Library/Application Support/Hive/bin/hive-event`, que deja archivos en `events/` para que la app los lea.
+- Qué está haciendo («Editando Order.php», «Corriendo php artisan test») sale de los hooks de herramientas de Claude y Grok, sin los pasos de sus subagentes, y cambia como mucho una vez por segundo. Antes de la primera herramienta se ve tu pedido. Codex y Gemini no lo cuentan.
 - Como respaldo, si un agente marcado como «trabajando» deja de producir salida unos segundos, Hive lo pasa a «Tu turno».
 
 ## Datos
@@ -257,6 +258,7 @@ Principios:
 
 - **Las decisiones son funciones puras en HiveCore**, el store solo las aplica:
   - `AgentEventInterpreter` decide qué hacer con cada evento de un agente.
+  - `AgentActivity` cuenta qué está haciendo (y `ToolAction` lo pone en palabras).
   - `SilenceRule` decide cuándo un agente dejó de trabajar.
   - `LaunchPlanner` arma el comando y el entorno de cada sesión.
   - `WorktreeSync` agrega los worktrees creados por fuera.

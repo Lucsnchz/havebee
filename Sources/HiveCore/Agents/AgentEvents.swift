@@ -303,7 +303,7 @@ public enum AgentEventInterpreter {
             keys.lazy.compactMap { payload[$0]?.string }.first { !$0.isEmpty }
         }
         var outcome = AgentEventOutcome()
-        let fromSubagent = text("agent_id", "agentId", "subagent_id", "subagentId") != nil
+        let fromSubagent = AgentStep.isFromSubagent(payload)
         switch name {
         case "SessionStart":
             if let id = text("sessionId", "session_id"), id != agentSessionId { outcome.agentSessionId = id }
@@ -431,50 +431,17 @@ public enum AgentEventInterpreter {
 
     /// Cuerpo del aviso de PermissionRequest en español: «Pide permiso para Bash: npm test».
     public static func permissionText(toolName: String?, input: JSONValue?, cwd: String? = nil) -> String {
-        guard let tool = toolName, !tool.isEmpty else { return permissionNotification }
-        func field(_ keys: String...) -> String? {
-            for key in keys {
-                if let value = input?[key]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty { return value }
-            }
-            return nil
-        }
-        func file(_ keys: String...) -> String? {
-            for key in keys {
-                guard let value = input?[key]?.string, !value.isEmpty else { continue }
-                return relative(value, to: cwd)
-            }
-            return nil
-        }
-        let detail: String?
-        switch tool {
+        switch toolName {
         // Estos dos también pasan por el diálogo de permiso, pero no piden permiso para hacer algo.
         case "ExitPlanMode":
             return "Tiene un plan listo para que lo apruebes"
         case "AskUserQuestion":
             let question = input?["questions"]?.array?.first?["question"]?.string
             return question.flatMap { summary($0, limit: 120) }.map { "Te hace una pregunta: \($0)" } ?? "Te hace una pregunta"
-        case "Task", "Agent":
-            detail = "lanzar un subagente" + (field("description").map { ": \($0)" } ?? "")
-        case "Bash":
-            detail = field("command").flatMap { summary($0, limit: 120) }.map { "Bash: \($0)" }
-        case "Edit", "MultiEdit", "Write", "NotebookEdit":
-            detail = file("file_path", "notebook_path").map { "editar \($0)" }
-        case "Read":
-            detail = file("file_path").map { "leer \($0)" }
-        case "WebFetch":
-            detail = field("url").map { "abrir \($0)" }
-        case "WebSearch":
-            detail = field("query").map { "buscar en la web «\($0)»" }
         default:
-            if tool.hasPrefix("mcp__") {
-                // mcp__<servidor>__<herramienta>
-                let pieces = tool.dropFirst(5).components(separatedBy: "__")
-                detail = pieces.count >= 2 ? "usar \(pieces.dropFirst().joined(separator: "__")) (MCP \(pieces[0]))" : "usar \(tool)"
-            } else {
-                detail = nil
-            }
+            guard let action = ToolAction(tool: toolName, input: input, cwd: cwd) else { return permissionNotification }
+            return "Pide permiso para " + action.request
         }
-        return "Pide permiso para " + (detail ?? tool)
     }
 
     /// Una ruta dentro de la carpeta de la sesión se muestra relativa (app/Models/User.php).

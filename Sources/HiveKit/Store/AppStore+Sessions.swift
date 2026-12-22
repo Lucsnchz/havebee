@@ -183,6 +183,8 @@ extension AppStore {
         rt.workingSince = started && plan.continuesInterruptedWork ? now : nil
         rt.backgroundAgents = 0
         rt.backgroundCommands = 0
+        rt.activity = AgentActivity()
+        rt.activityText = nil
         rt.status = started ? (plan.continuesInterruptedWork ? .working : .idle) : .exited(nil)
         if started && plan.continuesInterruptedWork {
             history.append(HistoryEntry(date: now, role: .marker, text: InterruptedWork.marker),
