@@ -31,6 +31,7 @@ struct HiveCommandsTests {
     @Test("Los atajos se muestran como en los menús de macOS")
     func display() {
         #expect(Shortcut.newSession.description == "⌘T")
+        #expect(Shortcut.newSessionWithPrompt.description == "⇧⌘T")
         #expect(Shortcut.newBranch.description == "⇧⌘N")
         #expect(Shortcut.nextProject.description == "⌥⌘↓")
         #expect(Shortcut.history.description == "⌥⌘1")

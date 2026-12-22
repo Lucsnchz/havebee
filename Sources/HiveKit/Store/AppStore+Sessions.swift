@@ -6,22 +6,35 @@ extension AppStore {
     // MARK: - Sesiones
 
     /// Nueva sesión en una rama; si la rama está inactiva, primero pide el checkout.
-    public func requestNewSession(branchId: UUID, kind: SessionKind) {
-        guard let ctx = branchContext(branchId), !removingBranches.contains(branchId) else { return }
-        if ctx.branch.setupCommand != nil {
-            if let runId = preparationRuns[branchId] { showRun(runId) }
-            showNotice("La sesión estará disponible cuando termine la preparación")
-            return
-        }
+    /// `start`: el pedido y las opciones con las que arranca (sin él, como siempre).
+    public func requestNewSession(branchId: UUID, kind: SessionKind, start: SessionStart? = nil) {
+        guard let ctx = branchContext(branchId), !removingBranches.contains(branchId), !isPreparing(ctx.branch) else { return }
         if !isActive(ctx.branch, in: ctx.project) {
-            requestCheckout(branchId: branchId, then: .createSession(kind))
+            if let start { heldSession = NewSessionTarget(branchId: branchId, kind: kind, start: start) }
+            requestCheckout(branchId: branchId, then: .createSession(kind, start))
             return
         }
-        createSession(branchId: branchId, kind: kind)
+        createSession(branchId: branchId, kind: kind, start: start)
     }
 
-    func createSession(branchId: UUID, kind: SessionKind) {
-        guard let ctx = branchContext(branchId), let session = addSession(to: branchId, kind: kind) else { return }
+    /// Abre la hoja para crear una sesión con un pedido y opciones.
+    public func openNewSession(branchId: UUID, kind: SessionKind) {
+        guard let ctx = branchContext(branchId), !removingBranches.contains(branchId), !isPreparing(ctx.branch) else { return }
+        let held = heldSession.flatMap { $0.branchId == branchId ? $0 : nil }
+        newSessionTarget = held ?? NewSessionTarget(branchId: branchId, kind: kind.takesPrompt ? kind : .claude)
+    }
+
+    /// Todavía no se puede abrir una sesión en una rama que se está preparando: lo avisa.
+    private func isPreparing(_ branch: Branch) -> Bool {
+        guard branch.setupCommand != nil else { return false }
+        if let runId = preparationRuns[branch.id] { showRun(runId) }
+        showNotice("La sesión estará disponible cuando termine la preparación")
+        return true
+    }
+
+    func createSession(branchId: UUID, kind: SessionKind, start: SessionStart? = nil) {
+        guard let ctx = branchContext(branchId), let session = addSession(to: branchId, kind: kind, start: start) else { return }
+        heldSession = nil
         expanded.formUnion([ctx.project.id, branchId])
         select(.session(session.id))
         requestTerminalFocus(session.id)
@@ -36,14 +49,18 @@ extension AppStore {
 
     /// Crea y lanza la primera sesión de una rama recién preparada sin sacarte de donde estás: queda sin
     /// ver y avisa si arrancó o por qué no. (Las demás se lanzan al aparecer en pantalla.)
-    func openInBackground(_ kind: SessionKind, in branch: Branch) {
-        guard let session = addSession(to: branch.id, kind: kind) else { return }
+    func openInBackground(_ kind: SessionKind, start: SessionStart? = nil, in branch: Branch) {
+        guard let session = addSession(to: branch.id, kind: kind, start: start) else { return }
         launch(session.id) { [weak self] result in
             // Mientras arrancaba la pudiste abrir: ya la estás viendo.
             guard let self, let rt = runtimes[session.id], !isFocused(session.id) else { return }
-            rt.unseen = true
+            // Con un pedido ya está trabajando: queda sin ver cuando termine.
+            let isWorking = result == .started && rt.status == .working
+            rt.unseen = !isWorking
             updateBadge()
             switch result {
+            case .started where isWorking:
+                postNotification(session.id, body: "Terminó la preparación de la rama: \(kind.label) ya empezó con tu pedido.", status: .working)
             case .started:
                 postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
             case .missingAgent:
@@ -57,10 +74,10 @@ extension AppStore {
         }
     }
 
-    private func addSession(to branchId: UUID, kind: SessionKind) -> Session? {
+    private func addSession(to branchId: UUID, kind: SessionKind, start: SessionStart?) -> Session? {
         guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return nil }
         let session = Session(name: ctx.branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now(),
-                              tabOrder: projects.takeTabOrder(in: ctx.project.id))
+                              tabOrder: projects.takeTabOrder(in: ctx.project.id), start: kind.takesPrompt ? start : nil)
         projects.updateBranch(branchId) { $0.sessions.append(session) }
         runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
         scheduleSave()
@@ -130,10 +147,13 @@ extension AppStore {
     private func startSession(_ id: UUID, plan: LaunchPlan, directory dir: String, announces: Bool) -> LaunchResult? {
         guard !isShuttingDown, let ctx = sessionContext(id), let rt = runtimes[id], ctx.branch.setupCommand == nil,
               !removingBranches.contains(ctx.branch.id) else { return nil }
-        if plan.continuesInterruptedWork {
+        let isBusy = plan.continuesInterruptedWork || plan.sendsPrompt
+        if isBusy {
             // También cubre ⌘R antes de la primera revisión de git y un checkout mientras se
             // armaba el plan: nunca mandar a trabajar al agente en otra rama por un HEAD guardado.
-            guard headConfirmed(ctx.branch, in: ctx.project) else {
+            // (Si git no contesta, lo que pediste vos arranca igual, como cualquier sesión.)
+            guard headConfirmed(ctx.branch, in: ctx.project)
+                    || (plan.sendsPrompt && stuckHeads.contains(ctx.project.id)) else {
                 rt.status = .dormant
                 awaitingHead.insert(id)
                 return nil
@@ -197,20 +217,23 @@ extension AppStore {
             if started {
                 session.lastLaunchedAt = now
                 session.pendingWork = plan.continuesInterruptedWork ? PendingAgentWork(launchId: rt.launchId, since: now) : nil
+                if plan.sendsPrompt { session.start?.promptSent = true } else { session.recoverUnconfirmedPrompt() }
             }
         }
+        // El pedido ya salió: se sabe de qué trata sin esperar a que el agente avise.
+        if started, plan.sendsPrompt, let prompt = ctx.session.start?.prompt { autoName(ctx.session, prompt: prompt) }
         saveNow()
         rt.terminal = terminal
         rt.events = events
         rt.hooksSeen = false
         // Al relanzarse, el agente vuelve a arrancar en la carpeta de su rama.
         rt.workingDirectory = nil
-        rt.workingSince = started && plan.continuesInterruptedWork ? now : nil
+        rt.workingSince = started && isBusy ? now : nil
         rt.backgroundAgents = 0
         rt.backgroundCommands = 0
         rt.activity = AgentActivity()
         rt.activityText = nil
-        rt.status = started ? (plan.continuesInterruptedWork ? .working : .idle) : .exited(nil)
+        rt.status = started ? (isBusy ? .working : .idle) : .exited(nil)
         if started && plan.continuesInterruptedWork {
             history.append(HistoryEntry(date: now, role: .marker, text: InterruptedWork.marker),
                            sessionId: id, agentName: ctx.session.kind.label)
@@ -319,6 +342,10 @@ extension AppStore {
                 saveNow()
             }
         }
+        if !isShuttingDown, sessionContext(id)?.session.start?.promptSent == true {
+            projects.updateSession(id) { $0.recoverUnconfirmedPrompt() }
+            saveNow()
+        }
         if rt.status == .stopping(restarting: true), !isShuttingDown {
             replaceTerminal(id)
             return
@@ -423,6 +450,8 @@ extension AppStore {
                 $0.autoNamed = false
                 $0.lastActivityAt = now
                 $0.pendingWork = nil
+                $0.recoverUnconfirmedPrompt()
+                $0.start = $0.start?.moving(to: kind)
             }
             runtimes[id] = SessionRuntime(sessionId: id, kind: kind)
             updateBadge()
@@ -534,7 +563,7 @@ extension AppStore {
 
     /// Una hoja puede tener algo a medio escribir. Además, macOS no cierra una app que tiene una abierta.
     private var hasOpenSheet: Bool {
-        newBranchTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
+        newBranchTarget != nil || newSessionTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
             || handoffSheet != nil || rename != nil || pendingCheckout != nil || pendingRemoval != nil || alert != nil || showSwitcher
             || homeReplies.showsMany
     }

@@ -83,6 +83,9 @@ struct HiveCommands: Commands {
         }
         .hiveShortcut(.newSession)
         .disabled(target == nil)
+        Button("Nueva sesión con un pedido…") { HiveNavigator.newSessionWithPrompt(store) }
+            .hiveShortcut(.newSessionWithPrompt)
+            .disabled(target == nil)
         Menu("Nueva sesión de…") {
             // Un ítem deshabilitado no se puede tocar para volver a revisar: se revisa al volver a
             // Hive (ver HiveApplication), que es cuando pudiste haberlo instalado.
@@ -253,6 +256,7 @@ extension HiveCommands {
         static let addProject = Shortcut("Agregar proyecto", "o")
         static let closeWindow = Shortcut("Cerrar ventana", "w", [.command, .shift])
         static let newSession = Shortcut("Nueva sesión", "t")
+        static let newSessionWithPrompt = Shortcut("Nueva sesión con un pedido", "t", [.command, .shift])
         static let newBranch = Shortcut("Nueva rama", "n", [.command, .shift])
         static let restart = Shortcut("Reiniciar", "r")
         static let stop = Shortcut("Detener", ".")
@@ -292,7 +296,7 @@ extension HiveCommands {
 
         /// Todos los atajos de Hive.
         static let all: [Shortcut] = [
-            addProject, closeWindow, newSession, newBranch, restart, stop, archive, history, changes,
+            addProject, closeWindow, newSession, newSessionWithPrompt, newBranch, restart, stop, archive, history, changes,
             home, search, nextWaiting, nextSession, previousSession, moveTabLeft, moveTabRight, nextProject, previousProject,
             find, findNext, findPrevious, useSelection, clearTerminal, zoomIn, zoomInAlternate, zoomOut, actualSize,
         ] + tabs + projects
@@ -400,6 +404,12 @@ enum HiveNavigator {
     static func newSession(_ store: AppStore, kind: SessionKind? = nil) {
         guard let target = newSessionTarget(store) else { return }
         requestNewSession(store, branchId: target.branchId, kind: kind ?? target.kind)
+    }
+
+    /// La hoja para crear una con un pedido y opciones, en el mismo lugar que ⌘T.
+    static func newSessionWithPrompt(_ store: AppStore) {
+        guard let target = newSessionTarget(store) else { return }
+        store.openNewSession(branchId: target.branchId, kind: target.kind)
     }
 
     /// Crea una sesión si su agente está instalado. Si figura como no instalado, vuelve a revisar

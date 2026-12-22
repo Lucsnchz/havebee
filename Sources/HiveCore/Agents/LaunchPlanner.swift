@@ -13,6 +13,8 @@ public struct LaunchPlan: Equatable, Sendable {
     public var restoredHistory: [HistoryEntry] = []
     /// El plan incluye exactamente un prompt de continuación en los argumentos del agente.
     public var continuesInterruptedWork = false
+    /// El plan incluye el pedido con el que creaste la sesión.
+    public var sendsPrompt = false
 
     public var environmentList: [String] {
         environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
@@ -109,6 +111,8 @@ public enum LaunchPlanner {
         let hint = ctx.handoffContext ?? (ctx.historyHint && ctx.session.kind.reportsConversation
             ? HistoryStore.agentHint(markdown: HistoryStore(directory: ctx.paths.historyDir).markdownURL(ctx.session.id))
             : nil)
+        let start = ctx.session.start
+        let prompt = start?.pendingPrompt.map { SessionStart.arguments(prompt: $0, for: ctx.session.kind) }
 
         switch ctx.session.kind {
         case .shell:
@@ -117,8 +121,8 @@ public enum LaunchPlanner {
         case .claude:
             let agentId = ctx.session.agentSessionId ?? ctx.newAgentId
             var args = ctx.claudeConversationExists
-                ? ["--resume", agentId]
-                : ["--session-id", agentId, "--name", ctx.session.name]
+                ? ["--resume", agentId] + (start?.resumeOptions(for: .claude) ?? [])
+                : ["--session-id", agentId, "--name", ctx.session.name] + (start?.options(for: .claude) ?? [])
             args += ["--settings", (ctx.claudeUsage ? ctx.paths.claudeSettingsWithUsage : ctx.paths.claudeSettings).path]
             if ctx.claudeUsage, let statusLine = ctx.claudeUserStatusLine?.trimmingCharacters(in: .whitespacesAndNewlines), !statusLine.isEmpty {
                 env["HIVE_USER_STATUSLINE"] = statusLine
@@ -135,9 +139,10 @@ public enum LaunchPlanner {
             }
             let continuing = ctx.resumeInterruptedWork && ctx.claudeConversationExists
             // --mcp-config es variádico: sin el separador tomaría el prompt por otro archivo MCP.
-            if continuing { args += ["--", InterruptedWork.prompt] }
+            if continuing { args += ["--", InterruptedWork.prompt] } else if let prompt { args += prompt }
             return LaunchPlan(binary: "claude", args: args, environment: env, agentSessionId: agentId,
-                              restoredHistory: restored, continuesInterruptedWork: continuing)
+                              restoredHistory: restored, continuesInterruptedWork: continuing,
+                              sendsPrompt: !continuing && prompt != nil)
 
         case .codex:
             let thread = ctx.session.agentSessionId ?? ctx.discoveredAgentId
@@ -151,11 +156,12 @@ public enum LaunchPlanner {
             if ctx.claudeInline || ctx.session.handoffFrom != nil || !restored.isEmpty {
                 args += ["-c", #"tui.alternate_screen="never""#]
             }
-            if let thread { args.append(thread) }
+            if let thread { args.append(thread) } else if let start { args += start.options(for: .codex) }
             let continuing = ctx.resumeInterruptedWork && thread != nil
-            if continuing { args.append(InterruptedWork.prompt) }
+            if continuing { args.append(InterruptedWork.prompt) } else if let prompt { args += prompt }
             return LaunchPlan(binary: "codex", args: args, environment: env, agentSessionId: thread,
-                              restoredHistory: restored, continuesInterruptedWork: continuing)
+                              restoredHistory: restored, continuesInterruptedWork: continuing,
+                              sendsPrompt: !continuing && prompt != nil)
 
         case .gemini:
             // El chat que ya era de esta sesión le gana a cualquiera que aparezca en la carpeta.
@@ -167,16 +173,18 @@ public enum LaunchPlanner {
             // Como Claude: le damos el ID al crearla y la retomamos con ese mismo ID. Los avisos llegan
             // por los hooks personales que instala `AgentStorage.installGrokHooks`.
             let agentId = ctx.session.agentSessionId ?? ctx.newAgentId
-            var args = ctx.grokConversationExists ? ["--resume", agentId] : ["--session-id", agentId]
+            var args = ctx.grokConversationExists ? ["--resume", agentId]
+                : ["--session-id", agentId] + (start?.options(for: .grok) ?? [])
             // --rules se suma a su prompt de sistema, como --append-system-prompt en Claude.
             if let hint { args += ["--rules", hint] }
             // Sin pantalla alternativa, la charla queda en el scroll para leerla y copiarla.
             let restored = ConversationScrollback.previousEntries(ctx.historyEntries, resuming: ctx.grokConversationExists)
             if ctx.claudeInline || ctx.session.handoffFrom != nil || !restored.isEmpty { args.append("--no-alt-screen") }
             let continuing = ctx.resumeInterruptedWork && ctx.grokConversationExists
-            if continuing { args.append(InterruptedWork.prompt) }
+            if continuing { args.append(InterruptedWork.prompt) } else if let prompt { args += prompt }
             return LaunchPlan(binary: "grok", args: args, environment: env, agentSessionId: agentId,
-                              restoredHistory: restored, continuesInterruptedWork: continuing)
+                              restoredHistory: restored, continuesInterruptedWork: continuing,
+                              sendsPrompt: !continuing && prompt != nil)
         }
     }
 }

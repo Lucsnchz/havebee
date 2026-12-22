@@ -1,0 +1,209 @@
+import HiveCore
+import SwiftUI
+
+/// «Nueva sesión con un pedido…»: el agente arranca con la tarea ya escrita y las opciones que elijas. El +
+/// y ⌘T siguen abriendo una sesión vacía sin preguntar.
+struct NewSessionSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let target: NewSessionTarget
+    @State private var kind: SessionKind
+    @State private var start: SessionStart
+    /// Crear la sesión espera a que se cierre la hoja: en una rama inactiva abre otro diálogo (el del checkout).
+    @State private var afterDismiss: (() -> Void)?
+
+    init(target: NewSessionTarget) {
+        self.target = target
+        _kind = State(initialValue: target.kind)
+        _start = State(initialValue: target.start)
+    }
+
+    var body: some View {
+        let availability = AgentAvailability.shared(for: store)
+        VStack(spacing: 0) {
+            Form {
+                Section(title) {
+                    HStack(spacing: 8) {
+                        ForEach(SessionKind.allCases.filter(\.takesPrompt)) { option in
+                            SessionChoiceChip(kind: option, selected: kind == option, installed: availability.isInstalled(option),
+                                              purpose: "Usar \(option.label)") { kind = option }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Section("Pedido") {
+                    SessionPromptField(prompt: $start.prompt, height: 120, takesFocus: true)
+                }
+                Section("Opciones") {
+                    SessionOptionRows(kind: kind, start: $start)
+                }
+            }
+            .formStyle(.grouped)
+
+            HStack(spacing: 10) {
+                Text("⌘↩ para crear")
+                    .font(HiveFont.meta)
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer(minLength: 8)
+                Button("Cancelar", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Crear sesión") { submit() }
+                    .buttonStyle(.hiveProminent)
+                    // Enter baja de renglón en el pedido: un pedido a medio escribir no se manda solo.
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Crear la sesión (⌘↩)")
+                    .disabled(!canSubmit)
+            }
+            .padding([.horizontal, .bottom], 20)
+            .padding(.top, 4)
+        }
+        .frame(width: 500)
+        .onAppear { availability.refreshIfStale() }
+        .onChange(of: availability.missing, initial: true) { _, missing in
+            // El de la sesión abierta puede no estar instalado: se ofrece el primero que sí.
+            if missing.contains(kind), let first = SessionKind.allCases.first(where: { $0.takesPrompt && !missing.contains($0) }) {
+                kind = first
+            }
+        }
+        .onChange(of: kind) {
+            // Los modelos, los esfuerzos y los permisos son de cada agente.
+            start = SessionStart(prompt: start.prompt)
+        }
+        .onDisappear { afterDismiss?() }
+    }
+
+    private var title: String {
+        guard let ctx = store.branchContext(target.branchId) else { return "Nueva sesión" }
+        return ctx.project.isScratch ? "Nueva sesión en tu carpeta personal" : "Nueva sesión en \(ctx.project.name) › \(ctx.branch.name)"
+    }
+
+    private var canSubmit: Bool {
+        AgentAvailability.shared(for: store).isInstalled(kind) && !start.isPromptTooLong
+    }
+
+    private func submit() {
+        guard canSubmit else { return }
+        let (branchId, kind, start) = (target.branchId, kind, start.cleaned)
+        afterDismiss = { [store] in store.requestNewSession(branchId: branchId, kind: kind, start: start) }
+        dismiss()
+    }
+}
+
+/// El pedido con el que arranca una sesión, en «Nueva sesión» y en «Nueva rama».
+struct SessionPromptField: View {
+    @Binding var prompt: String?
+    let height: CGFloat
+    var takesFocus = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                MCPPlainTextEditor(text: Binding(get: { prompt ?? "" }, set: { prompt = $0.isEmpty ? nil : $0 }),
+                                   font: .systemFont(ofSize: 13), label: "Pedido", takesFocus: takesFocus)
+                if prompt == nil {
+                    Text("Qué querés que haga. Si lo dejás vacío, te espera.")
+                        .font(HiveFont.body)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(height: height)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.15)))
+            if SessionStart(prompt: prompt).isPromptTooLong {
+                Text("Es muy largo para mandarlo al arrancar. Guardalo en un archivo y pedile que lo lea.")
+                    .font(HiveFont.meta)
+                    .foregroundStyle(Theme.danger)
+            }
+        }
+    }
+}
+
+/// Modelo, esfuerzo y permisos de una sesión nueva: lo que admite cada agente, con «Como siempre» en todo.
+struct SessionOptionRows: View {
+    @Environment(AppStore.self) private var store
+    let kind: SessionKind
+    @Binding var start: SessionStart
+    @State private var models: [AgentModel] = []
+
+    var body: some View {
+        // De un agente a otro cambian las listas: los selectores arrancan de cero.
+        Group {
+            SessionOptionPicker(title: "Modelo", example: "Nombre del modelo", value: $start.model,
+                                options: models.map { ($0.id, $0.name) })
+            SessionOptionPicker(title: "Esfuerzo", example: "Nombre del esfuerzo", value: $start.effort,
+                                options: AgentCatalog.efforts(of: start.model, in: models).map { ($0, AgentCatalog.effortLabel($0)) })
+        }
+        .id(kind)
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Permisos", selection: $start.permissions) {
+                Text(Self.usual).tag(AgentPermissions?.none)
+                Divider()
+                ForEach(AgentPermissions.offered(by: kind), id: \.self) { Text($0.label(for: kind)).tag(Optional($0)) }
+            }
+            if let permissions = start.permissions {
+                Text(permissions.explanation(for: kind))
+                    .font(HiveFont.meta)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: start.model) { old, new in
+            // Un esfuerzo que el modelo nuevo no tiene.
+            guard let effort = start.effort, AgentCatalog.efforts(of: old, in: models).contains(effort) else { return }
+            if !AgentCatalog.efforts(of: new, in: models).contains(effort) { start.effort = nil }
+        }
+        .task(id: kind) {
+            let (kind, agents) = (kind, store.environment.agents)
+            let found = await Task.detached(priority: .userInitiated) { AgentCatalog.models(for: kind, agents: agents) }.value
+            if !Task.isCancelled { models = found }
+        }
+    }
+
+    static let usual = "Como siempre"
+
+    /// Lo elegido, para cuando las opciones están plegadas.
+    static func summary(_ start: SessionStart, kind: SessionKind) -> String {
+        let chosen = [start.model, start.effort.map { "esfuerzo \(AgentCatalog.effortLabel($0).lowercased())" },
+                      start.permissions?.label(for: kind)].compactMap(\.self)
+        return chosen.isEmpty ? usual : chosen.joined(separator: " · ")
+    }
+}
+
+/// Un selector con «Como siempre», las opciones conocidas y «Otro…» para escribir una que no esté.
+private struct SessionOptionPicker: View {
+    let title: String
+    let example: String
+    @Binding var value: String?
+    let options: [(value: String, label: String)]
+    @State private var writing = false
+
+    private enum Choice: Hashable { case usual, listed(String), other }
+
+    var body: some View {
+        Picker(title, selection: Binding(get: { choice }, set: choose)) {
+            Text(SessionOptionRows.usual).tag(Choice.usual)
+            Divider()
+            ForEach(options, id: \.value) { Text($0.label).tag(Choice.listed($0.value)) }
+            if !options.isEmpty { Divider() }
+            Text("Otro…").tag(Choice.other)
+        }
+        if choice == .other {
+            TextField(example, text: Binding(get: { value ?? "" }, set: { value = $0.isEmpty ? nil : $0 }))
+        }
+    }
+
+    private var choice: Choice {
+        if writing { return .other }
+        guard let value else { return .usual }
+        return options.contains { $0.value == value } ? .listed(value) : .other
+    }
+
+    private func choose(_ choice: Choice) {
+        writing = choice == .other
+        value = if case .listed(let option) = choice { option } else { nil }
+    }
+}

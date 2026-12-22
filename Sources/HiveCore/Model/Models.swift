@@ -86,12 +86,15 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     /// El lugar de su pestaña, si ordenaste las del proyecto a mano: un número entre los de sus vecinas,
     /// así mover una cambia solo el suyo (ver `ProjectTabs`).
     public var tabOrder: Double?
+    /// El pedido con el que arranca, hasta que el agente lo recibe, y las opciones con las que la creaste. Es
+    /// de esta computadora: no se sincroniza.
+    public var start: SessionStart?
 
     public init(id: UUID = UUID(), name: String, kind: SessionKind, createdAt: Date = Date(),
                 agentSessionId: String? = nil, lastLaunchedAt: Date? = nil, lastMessage: String? = nil,
                 lastActivityAt: Date? = nil, archivedAt: Date? = nil, autoNamed: Bool? = nil,
                 handoffFrom: SessionKind? = nil, pendingWork: PendingAgentWork? = nil, recoveredDraft: String? = nil,
-                sentAway: SentAway? = nil, elsewhere: String? = nil, tabOrder: Double? = nil) {
+                sentAway: SentAway? = nil, elsewhere: String? = nil, tabOrder: Double? = nil, start: SessionStart? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -108,6 +111,7 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
         self.sentAway = sentAway
         self.elsewhere = elsewhere
         self.tabOrder = tabOrder
+        self.start = start
     }
 
     public var isArchived: Bool { archivedAt != nil }
@@ -165,6 +169,8 @@ public struct Branch: Identifiable, Codable, Hashable, Sendable {
     /// Preparación pendiente o fallida; se conserva para poder reintentar después de reabrir Hive.
     public var setupCommand: String?
     public var setupFirstSession: SessionKind?
+    /// El pedido y las opciones de esa primera sesión, hasta que se crea.
+    public var setupFirstStart: SessionStart?
     /// Alias de Herd creado por la preparación automática de este worktree.
     public var herdSite: String?
     /// Base propia que creó la preparación («mysql:tienda_checkout»): se borra con el worktree.

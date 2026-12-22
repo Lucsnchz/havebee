@@ -288,12 +288,13 @@ struct HandoffTests {
         let office = world.office
         let repo = world.clone(on: office, "Herd/tienda")
         runSh("git switch -q -c pagos && echo uno > pagos.txt && git add -A && git commit -qm Pagos && echo dos >> pagos.txt", in: repo)
-        let session = Session(name: "Pagos", kind: .shell)
+        let session = Session(name: "Pagos", kind: .shell, start: SessionStart(prompt: "Sin mandar"))
         let project = Project(name: "tienda", path: repo, branches: [Branch(name: "pagos", mode: .main, sessions: [session])])
         let result = try office.exporter.export([.init(project: project, branch: project.branches[0], session: session)],
                                                 machine: office.machine, to: world.root)
         let package = try #require(result.package)
         let item = try #require(package.manifest.items.first)
+        #expect(item.session.start == nil) // un pedido sin mandar no sale de esta computadora
 
         let houseRepo = world.clone(on: world.house, "Proyectos/tienda")
         let housePlacement = HandoffImporter.Placement(repository: .folder(houseRepo), busyDirectories: [houseRepo])

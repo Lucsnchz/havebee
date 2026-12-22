@@ -29,6 +29,9 @@ struct NewBranchSheet: View {
     @State private var busy = false
     @State private var error: String?
     @State private var nameError: String?
+    /// El pedido y las opciones de la primera sesión.
+    @State private var firstStart = SessionStart()
+    @State private var startOptions = false
 
     // Carpeta, Herd y preparación.
     @State private var herd: HerdSites?
@@ -80,7 +83,10 @@ struct NewBranchSheet: View {
 
                 if !noCommits {
                     Section("Dónde trabajar") { whereRows(project) }
-                    Section("Primera sesión") { firstSessionChips }
+                    Section("Primera sesión") {
+                        firstSessionChips
+                        if let firstSession, firstSession.takesPrompt { firstSessionStart(firstSession) }
+                    }
                 }
 
                 if let error {
@@ -105,6 +111,13 @@ struct NewBranchSheet: View {
             }
             .padding([.horizontal, .bottom], 20)
             .padding(.top, 4)
+            .background {
+                // En el pedido, Enter baja de renglón: ⌘↩ crea desde ahí, como en «Nueva sesión».
+                Button("") { submit() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(width: 500)
         .defaultFocus($nameFocused, true)
@@ -114,6 +127,10 @@ struct NewBranchSheet: View {
         .onChange(of: name) { _, value in
             // Los espacios no van en un nombre de rama: pasan a guiones mientras escribís.
             if value.contains(" ") { name = value.replacingOccurrences(of: " ", with: "-") }
+        }
+        .onChange(of: firstSession) {
+            // Los modelos, los esfuerzos y los permisos son de cada agente.
+            firstStart = SessionStart(prompt: firstStart.prompt)
         }
         .onChange(of: isNew) { _, value in
             error = nil
@@ -276,6 +293,18 @@ struct NewBranchSheet: View {
         .onAppear { availability.refreshIfStale() }
     }
 
+    /// El pedido con el que arranca, y plegado, cómo.
+    @ViewBuilder private func firstSessionStart(_ kind: SessionKind) -> some View {
+        SessionPromptField(prompt: $firstStart.prompt, height: 64)
+        DisclosureGroup(isExpanded: $startOptions) {
+            SessionOptionRows(kind: kind, start: $firstStart)
+        } label: {
+            LabeledContent("Modelo, esfuerzo y permisos") {
+                if !startOptions { Text(SessionOptionRows.summary(firstStart, kind: kind)).lineLimit(1) }
+            }
+        }
+    }
+
     /// Nombre final y carpeta, en gris, para ver qué se va a crear antes de crearlo.
     @ViewBuilder private func preview(_ project: Project?) -> some View {
         if !branchName.isEmpty, project != nil {
@@ -347,6 +376,7 @@ struct NewBranchSheet: View {
     private var canSubmit: Bool {
         !loading && !noCommits && !branchName.isEmpty && !(isNew && base.isEmpty) && !(isNew && nameError != nil)
             && (isNew || availableExisting.contains(existing) || availableRemote.contains(existing))
+            && !(firstSession?.takesPrompt == true && firstStart.isPromptTooLong)
     }
 
     private var refreshKey: String {
@@ -554,7 +584,7 @@ struct NewBranchSheet: View {
             let worktree = mode == .worktree && adoptedWorktree == nil
             let request = NewBranchRequest(
                 projectId: projectId, name: branchName, isNew: isNew, base: base, mode: mode, firstSession: firstSession,
-                remoteRef: remoteRef, location: location, copyIgnored: worktree && copyIgnored,
+                firstStart: firstSession?.takesPrompt == true ? firstStart.cleaned : nil, remoteRef: remoteRef, location: location, copyIgnored: worktree && copyIgnored,
                 envAppURL: worktree && location == .sibling ? siblingURL : nil,
                 setupCommand: worktree && runSetup && !setup.isEmpty ? setup : nil,
                 automaticLaravelSetup: worktree && runSetup && isLaravel && setupOrigin == .suggested && !setupEdited,
@@ -584,12 +614,14 @@ struct NewBranchSheet: View {
     }
 }
 
-/// Chip para elegir la primera sesión, con el logo original del agente.
-private struct SessionChoiceChip: View {
+/// Chip para elegir el agente de una sesión nueva, con su logo original.
+struct SessionChoiceChip: View {
     let kind: SessionKind?
     let selected: Bool
     /// Sin instalar se ve apagado y no se puede elegir (como en «Nueva sesión de…»).
     var installed = true
+    /// Para qué es, en la ayuda.
+    var purpose: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -619,11 +651,12 @@ private struct SessionChoiceChip: View {
         .disabled(!installed)
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var help: String {
         guard let kind else { return "Sin sesión: solo crear la rama" }
-        return installed ? "Abrir una sesión de \(kind.label) al crear la rama"
+        return installed ? purpose ?? "Abrir una sesión de \(kind.label) al crear la rama"
             : "\(kind.label) no está instalado. Instalalo desde la terminal: \(kind.installHint)"
     }
 }

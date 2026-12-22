@@ -583,6 +583,12 @@ struct NewSessionItems: View {
             }
             .disabled(!installed)
         }
+        Divider()
+        Button {
+            store.openNewSession(branchId: branchId, kind: HiveNavigator.selectedSession(store)?.session.kind ?? .claude)
+        } label: {
+            Label("Nueva sesión con un pedido…", systemImage: "square.and.pencil")
+        }
     }
 }
 

@@ -1,0 +1,180 @@
+import Foundation
+
+/// Con qué arranca una sesión nueva: tu pedido y lo que elegiste del agente. Lo que está en nil va como
+/// siempre, con lo que ya tenés configurado en ese agente.
+public struct SessionStart: Codable, Hashable, Sendable {
+    public var prompt: String?
+    public var model: String?
+    public var effort: String?
+    public var permissions: AgentPermissions?
+    /// El pedido ya salió en un lanzamiento y falta que el agente confirme que lo recibió. No se manda
+    /// dos veces: si no lo confirma, queda como borrador para que decidas vos.
+    public var promptSent: Bool?
+
+    /// Todo viaja como argumentos del proceso, y macOS les pone un máximo (junto con el entorno).
+    public static let maxPromptBytes = 200_000
+
+    public init(prompt: String? = nil, model: String? = nil, effort: String? = nil, permissions: AgentPermissions? = nil) {
+        self.prompt = prompt
+        self.model = model
+        self.effort = effort
+        self.permissions = permissions
+    }
+
+    /// Nada de lo que venga mal puede dar por dañado el estado entero.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        prompt = try? c.decodeIfPresent(String.self, forKey: .prompt)
+        model = try? c.decodeIfPresent(String.self, forKey: .model)
+        effort = try? c.decodeIfPresent(String.self, forKey: .effort)
+        // Un permiso que esta versión no conoce: ante la duda, el que no toca nada.
+        permissions = (try? c.decodeIfPresent(String.self, forKey: .permissions)).map { AgentPermissions(rawValue: $0) ?? .readOnly }
+        promptSent = try? c.decodeIfPresent(Bool.self, forKey: .promptSent)
+    }
+
+    /// Lo escrito en una hoja, listo para guardar: sin espacios de más ni caracteres que no pueden ir en un
+    /// argumento. Nil si no quedó nada: arranca como siempre.
+    public var cleaned: SessionStart? {
+        var result = self
+        result.prompt = prompt.flatMap(Self.cleanPrompt)
+        result.model = model.flatMap(Self.cleanName)
+        result.effort = effort.flatMap(Self.cleanName)
+        return result == SessionStart() ? nil : result
+    }
+
+    public var isPromptTooLong: Bool { (prompt?.utf8.count ?? 0) > Self.maxPromptBytes }
+
+    /// El pedido que todavía no salió.
+    public var pendingPrompt: String? { promptSent == true ? nil : prompt }
+
+    /// Lo que sigue valiendo si la conversación pasa a otra IA: los modelos y esfuerzos son de cada una.
+    public func moving(to kind: SessionKind) -> SessionStart? {
+        let offered = AgentPermissions.offered(by: kind)
+        let start = SessionStart(prompt: pendingPrompt, permissions: permissions.map { offered.contains($0) ? $0 : .readOnly })
+        return start == SessionStart() ? nil : start
+    }
+
+    /// Las opciones, como argumentos de `kind`. Van solo al empezar la conversación: al retomarla, cada
+    /// agente vuelve con las suyas, también con lo que hayas cambiado adentro (ver `resumeOptions`).
+    public func options(for kind: SessionKind) -> [String] {
+        guard kind.takesPrompt else { return [] }
+        var args: [String] = []
+        if let model { args += ["--model", model] }
+        if let effort {
+            switch kind {
+            case .codex: args += ["-c", "model_reasoning_effort=" + TOML.string(effort)]
+            case .grok: args += ["--reasoning-effort", effort]
+            default: args += ["--effort", effort]
+            }
+        }
+        if let permissions { args += permissions.arguments(for: kind) }
+        return args
+    }
+
+    /// Lo que hay que repetir al retomar: Claude vuelve con su modelo y sus permisos, pero no con el esfuerzo.
+    public func resumeOptions(for kind: SessionKind) -> [String] {
+        guard kind == .claude, let effort else { return [] }
+        return ["--effort", effort]
+    }
+
+    /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion
+    /// sería una opción y una sola palabra («review») podría ser un subcomando.
+    public static func arguments(prompt: String, for kind: SessionKind) -> [String] {
+        // Claude busca subcomandos («doctor», «mcp») también después del `--`, pero solo si son exactos.
+        let isWord = !prompt.contains(where: \.isWhitespace)
+        return ["--", kind == .claude && isWord ? prompt + " " : prompt]
+    }
+
+    private static func cleanPrompt(_ text: String) -> String? {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let visible = String(String.UnicodeScalarView(lines.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control
+        })).trimmingCharacters(in: .whitespacesAndNewlines)
+        return visible.isEmpty ? nil : visible
+    }
+
+    /// Un modelo o un esfuerzo escrito a mano: con un guion adelante el agente lo tomaría como otra opción.
+    private static func cleanName(_ text: String) -> String? {
+        let name = String(text.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "-" })
+        return name.isEmpty ? nil : name
+    }
+}
+
+extension SessionKind {
+    /// Se le puede pasar un pedido y sus opciones al lanzarlo.
+    public var takesPrompt: Bool {
+        switch self {
+        case .claude, .codex, .grok: true
+        case .gemini, .shell: false
+        }
+    }
+}
+
+extension Session {
+    /// El agente ya tiene el pedido con el que arrancó: no hace falta guardarlo.
+    public mutating func promptArrived() {
+        guard start?.promptSent == true else { return }
+        start?.prompt = nil
+        start?.promptSent = nil
+        if start == SessionStart() { start = nil }
+    }
+
+    /// Se cortó sin confirmar que recibió el pedido: queda como borrador, a la vista, sin volver a mandarlo.
+    public mutating func recoverUnconfirmedPrompt() {
+        guard start?.promptSent == true, let prompt = start?.prompt else { return }
+        // Codex a veces lo devuelve él: no hace falta guardarlo dos veces.
+        if recoveredDraft?.contains(prompt) != true {
+            recoveredDraft = [recoveredDraft, prompt].compactMap(\.self).joined(separator: "\n\n")
+        }
+        promptArrived()
+    }
+}
+
+/// Cuánto puede hacer un agente sin preguntarte. No está la opción de saltear todos los permisos.
+public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
+    case ask, edits, auto, readOnly
+
+    /// Codex no tiene un modo que pregunte antes de cada cambio aparte de «Solo lectura».
+    public static func offered(by kind: SessionKind) -> [AgentPermissions] {
+        switch kind {
+        case .claude, .grok: allCases
+        case .codex: [.edits, .auto, .readOnly]
+        case .gemini, .shell: []
+        }
+    }
+
+    public func label(for kind: SessionKind) -> String {
+        switch self {
+        case .ask: "Preguntar antes de cada cambio"
+        case .edits: kind == .codex ? "Editar en la carpeta" : "Editar sin preguntar"
+        case .auto: "Automático"
+        case .readOnly: kind == .codex ? "Solo lectura" : "Planificar primero"
+        }
+    }
+
+    /// Qué quiere decir, debajo del selector.
+    public func explanation(for kind: SessionKind) -> String {
+        switch self {
+        case .ask: "Lee el proyecto. Te pide permiso para cambiar archivos o correr comandos."
+        case .edits: kind == .codex ? "Cambia archivos y corre comandos en la carpeta. Para salir de ahí te pregunta."
+            : "Cambia archivos sin pedirte permiso. Para correr comandos te pregunta."
+        case .auto: "Una revisión automática contesta los permisos por vos."
+        case .readOnly: kind == .codex ? "Lee el proyecto. No puede cambiar archivos sin que se lo permitas."
+            : "Lee el proyecto y te muestra un plan. No cambia nada hasta que lo apruebes."
+        }
+    }
+
+    func arguments(for kind: SessionKind) -> [String] {
+        switch (kind, self) {
+        case (.codex, .edits): ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+        case (.codex, .auto): ["--approve-for-me"]
+        case (.codex, _): ["--sandbox", "read-only"]
+        case (.claude, .ask): ["--permission-mode", "manual"]
+        case (.grok, .ask): ["--permission-mode", "default"]
+        case (_, .edits): ["--permission-mode", "acceptEdits"]
+        case (_, .auto): ["--permission-mode", "auto"]
+        case (_, .readOnly): ["--permission-mode", "plan"]
+        case (_, .ask): []
+        }
+    }
+}

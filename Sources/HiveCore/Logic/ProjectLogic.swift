@@ -104,6 +104,8 @@ public struct NewBranchRequest: Sendable {
     public var base: String
     public var mode: BranchMode
     public var firstSession: SessionKind?
+    /// El pedido y las opciones de la primera sesión.
+    public var firstStart: SessionStart?
     /// Rama existente que solo está en un remoto ("upstream/docs"): se crea la local siguiéndolo.
     public var remoteRef: String?
     /// Dónde va la carpeta del worktree.
@@ -123,7 +125,7 @@ public struct NewBranchRequest: Sendable {
     public var path: String?
 
     public init(projectId: UUID, name: String, isNew: Bool, base: String = "", mode: BranchMode, firstSession: SessionKind? = nil,
-                remoteRef: String? = nil, location: WorktreeLocation = .nested, copyIgnored: Bool = false,
+                firstStart: SessionStart? = nil, remoteRef: String? = nil, location: WorktreeLocation = .nested, copyIgnored: Bool = false,
                 envAppURL: String? = nil, setupCommand: String? = nil,
                 automaticLaravelSetup: Bool = false, herd: HerdSites? = nil, ownDatabase: Bool = false, path: String? = nil) {
         self.projectId = projectId
@@ -132,6 +134,7 @@ public struct NewBranchRequest: Sendable {
         self.base = base
         self.mode = mode
         self.firstSession = firstSession
+        self.firstStart = firstStart
         self.remoteRef = remoteRef
         self.location = location
         self.copyIgnored = copyIgnored

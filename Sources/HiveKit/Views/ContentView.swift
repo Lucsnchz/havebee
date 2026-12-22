@@ -119,6 +119,9 @@ private struct StoreDialogs: ViewModifier {
             .sheet(item: $store.newBranchTarget) { target in
                 NewBranchSheet(projectId: target.id, initialBranch: target.initialBranch)
             }
+            .sheet(item: $store.newSessionTarget) { target in
+                NewSessionSheet(target: target)
+            }
             .sheet(item: $store.customizeTarget) { target in
                 CustomizeProjectSheet(projectId: target.id)
             }

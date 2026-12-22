@@ -5,6 +5,7 @@ import SwiftUI
 struct RecoveredDraftBanner: View {
     @Environment(AppStore.self) private var store
     let sessionId: UUID
+    let agent: SessionKind
     let draft: String
     @State private var copied = false
 
@@ -29,7 +30,7 @@ struct RecoveredDraftBanner: View {
             Text(draft)
                 .lineLimit(2)
                 .textSelection(.enabled)
-            Text("Se guardó al fallar el inicio de Codex. Pegalo en el chat cuando esté listo.")
+            Text("Lo guardé porque \(agent.label) se cerró sin confirmar que lo recibió. Si no está en el chat, pegalo cuando esté listo.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -110,6 +110,7 @@ extension AppStore {
                     autoName(ctx.session, prompt: prompt)
                 }
             }
+            if outcome.reply != nil || outcome.history.contains(where: { $0.role == .user }) { promptArrived(event.sessionId) }
             keepTranscript(event, outcome: outcome, session: ctx.session)
             if outcome.agentSessionId != nil || outcome.reply != nil || outcome.touchesActivity {
                 let now = environment.now()
@@ -154,8 +155,16 @@ extension AppStore {
         if signal.state != .blocked { rt.answeredAt = nil }
         // El turno sigue vivo: la tecla con la que quisiste cortarlo no lo frenó.
         if signal.state == .working || signal.state == .blocked { rt.manuallyInterrupted = false }
+        if !signal.isStartup, signal.state != .idle { promptArrived(id) }
         // Lo que pregunta al arrancar no toca lo pendiente: si estaba retomando una tarea, sigue a medias.
         applyStatus(outcome, to: rt, recordWork: !signal.isStartup)
+    }
+
+    /// El agente confirmó que recibió el pedido con el que arrancó.
+    private func promptArrived(_ id: UUID) {
+        guard sessionContext(id)?.session.start?.promptSent == true else { return }
+        projects.updateSession(id) { $0.promptArrived() }
+        scheduleSave()
     }
 
     private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime, recordWork: Bool = true) {

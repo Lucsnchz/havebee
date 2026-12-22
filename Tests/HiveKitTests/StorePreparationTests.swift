@@ -14,7 +14,7 @@ private final class PreparationWorld {
     let writing: UUID
     let branchId: UUID
 
-    init(firstSession: SessionKind? = .claude, launchesInBackground: Bool = false) async throws {
+    init(firstSession: SessionKind? = .claude, firstStart: SessionStart? = nil, launchesInBackground: Bool = false) async throws {
         world.launchesInBackground = launchesInBackground
         store = world.makeStore()
         await store.addProject(at: repo.path)
@@ -24,7 +24,8 @@ private final class PreparationWorld {
         store.activate(writing)
         store.consumeTerminalFocus(writing)
         let failure = await store.createBranch(.init(projectId: project.id, name: "nueva", isNew: true, mode: .worktree,
-                                                     firstSession: firstSession, copyIgnored: false, setupCommand: "composer install"))
+                                                     firstSession: firstSession, firstStart: firstStart, copyIgnored: false,
+                                                     setupCommand: "composer install"))
         #expect(failure == nil)
         branchId = try #require(store.project(project.id)?.branches.first { $0.name == "nueva" }?.id)
         world.appActive = true
@@ -78,6 +79,53 @@ struct StorePreparationTests {
         w.store.openFromNotification(session.id)
         #expect(w.store.selection == .session(session.id) && !rt.unseen && w.world.badge == nil)
         #expect(w.world.processes.launches.count == launches + 1)
+    }
+
+    @Test("El pedido espera en la rama a que termine la preparación, y sale una sola vez aunque falle y reabras")
+    func promptWaits() async throws {
+        let start = SessionStart(prompt: "Agregá el cupón al checkout", model: "opus")
+        let w = try await PreparationWorld(firstStart: start)
+        let launches = w.world.processes.launches.count
+        #expect(try w.branch.setupFirstStart == start)
+        try w.finish(code: 1)
+        #expect(try w.branch.setupFirstStart == start && w.branch.sessions.isEmpty)
+        w.store.saveNow()
+        w.store.shutdown()
+
+        // Se cerró Havebee con la preparación fallida: sigue ahí, y al reintentar sale.
+        let store = w.world.makeStore()
+        #expect(store.branchContext(w.branchId)?.branch.setupFirstStart == start)
+        #expect(w.world.processes.launches.count == launches)
+        store.select(.branch(w.branchId))
+        store.retryPreparation(w.branchId)
+        let run = try #require(store.commandRuns.first)
+        store.commandExited(run.id, terminal: try #require(run.terminal), code: 0)
+        let branch = try #require(store.branchContext(w.branchId)?.branch)
+        let id = try #require(branch.sessions.first?.id)
+        #expect(branch.setupFirstStart == nil && branch.sessions.count == 1)
+        store.activate(id)
+        let launch = try #require(w.world.processes.launches.last)
+        #expect(launch.args.suffix(2) == ["--", "Agregá el cupón al checkout"] && launch.args.contains("opus"))
+        #expect(store.sessionContext(id)?.session.name == "Agregá el cupón al checkout")
+        // La terminal de la preparación también se lanzó: el pedido salió una vez.
+        #expect(w.world.processes.launches.filter { $0.args.contains("Agregá el cupón al checkout") }.count == 1)
+    }
+
+    @Test("Con un pedido y vos en otra sesión, avisa que ya empezó; queda sin ver recién cuando termina")
+    func promptInBackground() async throws {
+        let w = try await PreparationWorld(firstStart: SessionStart(prompt: "Agregá el cupón"))
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        #expect(w.store.selection == .session(w.writing) && w.store.focusTerminalRequest == nil)
+        #expect(rt.status == .working && !rt.unseen && w.world.badge == nil)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1 && post.subtitle == "Agregá el cupón · Trabajando…" && post.kind == .info)
+        #expect(post.body == "Terminó la preparación de la rama: Claude Code ya empezó con tu pedido.")
+        w.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "Stop",
+                                  payload: ["last_assistant_message": "Listo"], launchId: rt.launchId)])
+        #expect(rt.unseen && w.world.notifier.posts.count == 2)
     }
 
     @Test("Si el agente no está instalado, no dice que ya la podés usar: queda cerrada, con cómo instalarlo")

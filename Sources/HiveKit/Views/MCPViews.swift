@@ -515,6 +515,10 @@ struct MCPEditorSheet: View {
 struct MCPPlainTextEditor: NSViewRepresentable {
     @Binding var text: String
     var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    /// Lo que lee VoiceOver.
+    var label: String?
+    /// Toma el teclado al aparecer.
+    var takesFocus = false
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -539,6 +543,9 @@ struct MCPPlainTextEditor: NSViewRepresentable {
         textView.string = text
         textView.font = font
         textView.textColor = .textColor
+        textView.setAccessibilityLabel(label)
+        // La vista entra a la ventana después de crearse.
+        if takesFocus { DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) } }
         return scroll
     }
 
@@ -561,6 +568,16 @@ struct MCPPlainTextEditor: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             parent.text = textView.string
+        }
+
+        /// Es un campo de un formulario: Tab pasa al siguiente.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertTab): textView.window?.selectNextKeyView(nil)
+            case #selector(NSResponder.insertBacktab): textView.window?.selectPreviousKeyView(nil)
+            default: return false
+            }
+            return true
         }
     }
 }

@@ -39,7 +39,7 @@ struct SessionDetailView: View {
                             MovedHeadBanner(project: ctx.project, branch: ctx.branch, head: head)
                         }
                         if let draft = ctx.session.recoveredDraft {
-                            RecoveredDraftBanner(sessionId: sessionId, draft: draft)
+                            RecoveredDraftBanner(sessionId: sessionId, agent: ctx.session.kind, draft: draft)
                         }
                         TerminalContainer(terminal: rt.terminal)
                             .background(terminalBackground)

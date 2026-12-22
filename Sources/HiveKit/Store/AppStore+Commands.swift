@@ -188,17 +188,18 @@ extension AppStore {
             }
             return
         }
-        projects.updateBranch(branchId) { $0.setupCommand = nil; $0.setupFirstSession = nil }
+        projects.updateBranch(branchId) { $0.setupCommand = nil; $0.setupFirstSession = nil; $0.setupFirstStart = nil }
         preparationRuns[branchId] = nil
         scheduleSave()
         // El aviso de un intento anterior que falló ya no vale.
         environment.notifier.clear(branchId)
         let firstSession = ctx.branch.setupFirstSession
+        let firstStart = ctx.branch.setupFirstStart
         if isViewing(ctx.branch) {
             showNotice("«\(ctx.branch.name)» está listo para usar")
-            if let firstSession { requestNewSession(branchId: branchId, kind: firstSession) }
+            if let firstSession { requestNewSession(branchId: branchId, kind: firstSession, start: firstStart) }
         } else if let firstSession, let branch = branchContext(branchId)?.branch {
-            openInBackground(firstSession, in: branch)
+            openInBackground(firstSession, start: firstStart, in: branch)
         } else {
             postNotification(about: ctx, subtitle: "Lista para usar", body: "Terminó la preparación de la rama.")
         }

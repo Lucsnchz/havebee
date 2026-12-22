@@ -168,6 +168,7 @@ extension AppStore {
         var branch = prepared.branch
         branch.setupCommand = prepared.setupCommand
         branch.setupFirstSession = prepared.setupCommand == nil ? nil : request.firstSession
+        branch.setupFirstStart = prepared.setupCommand == nil ? nil : request.firstStart
         projects.updateProject(project.id) { p in
             if let path = branch.worktreePath { p.ignoredWorktrees.removeAll { samePath($0, path) } }
             // Una revisión pudo encontrar el worktree nuevo mientras git lo creaba: no lo duplicamos.
@@ -176,6 +177,7 @@ extension AppStore {
                 p.branches[i].worktreePath = branch.worktreePath
                 p.branches[i].setupCommand = branch.setupCommand
                 p.branches[i].setupFirstSession = branch.setupFirstSession
+                p.branches[i].setupFirstStart = branch.setupFirstStart
                 p.branches[i].herdSite = branch.herdSite
                 p.branches[i].ownDatabase = branch.ownDatabase
                 branch = p.branches[i]
@@ -192,7 +194,9 @@ extension AppStore {
         if !prepared.copiedFiles.isEmpty {
             showNotice("Copié \(WorktreeIncludes.summary(prepared.copiedFiles)) a «\(branch.name)»")
         }
-        if prepared.setupCommand == nil, let kind = request.firstSession { requestNewSession(branchId: branch.id, kind: kind) }
+        if prepared.setupCommand == nil, let kind = request.firstSession {
+            requestNewSession(branchId: branch.id, kind: kind, start: request.firstStart)
+        }
         return nil
     }
 
@@ -235,7 +239,7 @@ extension AppStore {
         confirmedHeads.insert(ctx.project.id)
         refreshGit()
         switch pending.after {
-        case .createSession(let kind): createSession(branchId: pending.branchId, kind: kind)
+        case .createSession(let kind, let start): createSession(branchId: pending.branchId, kind: kind, start: start)
         case .openSession(let id):
             select(.session(id))
             activate(id)

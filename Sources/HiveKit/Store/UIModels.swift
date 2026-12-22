@@ -49,7 +49,7 @@ struct KeptHead: Equatable {
 
 /// Qué hacer después de un checkout que se pidió para abrir algo.
 public enum AfterCheckout: Equatable {
-    case createSession(SessionKind)
+    case createSession(SessionKind, SessionStart? = nil)
     case openSession(UUID)
     case nothing
 }
@@ -97,6 +97,14 @@ public struct RenameRequest: Identifiable {
 public struct NewBranchTarget: Identifiable {
     public let id: UUID // proyecto
     public var initialBranch: String? = nil
+}
+
+/// «Nueva sesión con un pedido…»: en qué rama y con qué empieza la hoja.
+public struct NewSessionTarget: Identifiable {
+    public let id = UUID()
+    public let branchId: UUID
+    public var kind: SessionKind
+    public var start = SessionStart()
 }
 
 public struct CustomizeTarget: Identifiable {
