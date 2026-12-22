@@ -128,8 +128,13 @@ extension AppStore {
             if let agents = outcome.backgroundAgents, agents != rt.backgroundAgents { rt.backgroundAgents = agents }
             if let commands = outcome.backgroundCommands { rt.backgroundCommands = commands }
             if let cwd = outcome.cwd, rt.workingDirectory != cwd { rt.workingDirectory = cwd }
-            // El aviso de un turno que terminó no tapa lo que Codex está pidiendo ahora.
-            if rt.turnSignal != .blocked { applyStatus(outcome, to: rt) }
+            // El aviso de un turno que terminó no tapa lo que Codex está haciendo o pidiendo ahora.
+            if outcome.status != nil, HeldTurnEnd.waits(after: rt.turnSignal) {
+                rt.heldTurn = HeldTurnEnd(outcome, at: environment.now())
+            } else {
+                if outcome.status != nil { rt.heldTurn = nil }
+                applyStatus(outcome, to: rt)
+            }
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
             trackPermissions(event, in: rt)
             if let step = AgentStep(event) { rt.activity.apply(step, at: environment.now()) }
@@ -163,6 +168,14 @@ extension AppStore {
         if !signal.isStartup, signal.state != .idle { promptArrived(id) }
         // Lo que pregunta al arrancar no toca lo pendiente: si estaba retomando una tarea, sigue a medias.
         applyStatus(outcome, to: rt, recordWork: !signal.isStartup)
+        if rt.heldTurn?.heard(signal.state, at: environment.now()) == true { finishHeldTurn(rt) }
+    }
+
+    /// Codex terminó: lo que contó el aviso que estaba esperando vale ahora.
+    private func finishHeldTurn(_ rt: SessionRuntime) {
+        guard let held = rt.heldTurn else { return }
+        rt.heldTurn = nil
+        applyStatus(held.outcome, to: rt)
     }
 
     /// El agente confirmó que recibió el pedido con el que arrancó.
@@ -293,6 +306,7 @@ extension AppStore {
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
+        for rt in runtimes.values where rt.isRunning && rt.heldTurn?.isOverdue(at: now) == true { finishHeldTurn(rt) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {
             refreshActivity(rt)
             if rt.backgroundAgents > 0 {

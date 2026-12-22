@@ -99,4 +99,27 @@ struct AgentSignalTests {
         #expect(AgentSignal(app: "codex", state: .blocked, message: "Migración ñandú 🐝").message == "Migración ñandú 🐝")
         #expect(AgentSignal(app: "codex", state: .blocked, message: String(repeating: "a", count: 500)).message?.count == 121)
     }
+
+    @Test("El aviso de un turno que terminó espera mientras la señal diga otra cosa, y se cuenta cuando es el del último")
+    func heldTurnEnd() {
+        let start = Date.reference
+        func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+        #expect([.working, .blocked, .error].allSatisfy { HeldTurnEnd.waits(after: $0) })
+        #expect(![nil, .idle, .done].contains { HeldTurnEnd.waits(after: $0) })
+
+        var alone = HeldTurnEnd(AgentEventOutcome(status: .waiting), at: start)
+        #expect(!alone.isOverdue(at: at(600)))
+        let isLast = alone.heard(.done, at: at(0.5))
+        #expect(isLast)
+
+        // De un turno anterior: el del último puede estar por llegar.
+        var queued = HeldTurnEnd(AgentEventOutcome(status: .waiting), at: start)
+        let isOlder = !queued.heard(.done, at: at(60))
+        #expect(isOlder && !queued.isOverdue(at: at(62)) && queued.isOverdue(at: at(63)))
+        // Que ya lo viste no cambia nada; si siguió, no terminó.
+        _ = queued.heard(.idle, at: at(61))
+        #expect(queued.isOverdue(at: at(63)))
+        _ = queued.heard(.working, at: at(62))
+        #expect(!queued.isOverdue(at: at(600)))
+    }
 }

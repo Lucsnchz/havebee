@@ -65,7 +65,8 @@ struct StoreCodexSignalTests {
         terminal.receiveSignal("state=done:app=codex")
         w.event(session, "notify", ["type": "agent-turn-complete", "thread-id": "t-1", "input-messages": ["creá el archivo"],
                                     "last-assistant-message": "Listo."])
-        #expect(rt.status == .waiting)
+        // El aviso llega por otro camino: vale recién cuando la señal dice que terminó.
+        #expect(await waitUntil { rt.status == .waiting })
         try await Task.sleep(nanoseconds: 100_000_000)
         #expect(rt.status == .waiting)
         #expect(w.world.notifier.posts.map(\.body) == [AgentEventInterpreter.permissionNotification, "Listo."])
@@ -244,6 +245,148 @@ struct StoreCodexSignalTests {
         #expect(rt.status == .attention && w.store.permissionCount == 1 && w.world.notifier.posts.count == 1)
         // La respuesta igual queda en la tarjeta y en el historial.
         #expect(try w.current(session).lastMessage == "Listo.")
+    }
+
+    /// Codex avisa que un turno terminó, con su respuesta.
+    private func turnEnded(_ w: AgentNoticeWorld, _ session: Session, _ reply: String) {
+        w.event(session, "notify", ["type": "agent-turn-complete", "thread-id": "t-1", "input-messages": ["Pedido"],
+                                    "last-assistant-message": .string(reply)])
+    }
+
+    @Test("Con otro pedido en cola sigue «Trabajando»; avisa una vez, con la última respuesta, llegue antes o después de la señal",
+          arguments: [true, false])
+    func queuedTurns(replyFirst: Bool) throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        func signal(_ state: AgentSignal.State) { w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: session.id) }
+        rt.lastOutput = .distantFuture // mientras trabaja anima el título
+        w.store.userInput(session.id, Array("el primero\r".utf8)[...])
+        signal(.working)
+        w.store.userInput(session.id, Array("el segundo\r".utf8)[...])
+        // Pasa al segundo sin dejar de decir que trabaja.
+        turnEnded(w, session, "Listo el primero.")
+        w.wait(seconds: 60)
+        #expect(rt.status == .working && !rt.unseen && w.world.badge == nil && w.world.notifier.posts.isEmpty)
+        #expect(try w.current(session).lastMessage == "Listo el primero.")
+        #expect(try w.current(session).pendingWork != nil && w.store.workingCount == 1 && w.store.isBusyForRestart)
+        #expect(w.store.restartSummary().resuming.count == 1)
+        #expect(HiveAppDelegate.terminateReply(store: w.store) { _ in false } == .terminateCancel)
+
+        if replyFirst {
+            turnEnded(w, session, "Listo el segundo.")
+            #expect(rt.status == .working)
+            signal(.done)
+        } else {
+            signal(.done)
+            #expect(rt.status == .working && w.world.notifier.posts.isEmpty, "falta la respuesta del segundo")
+            w.wait(seconds: 1)
+            turnEnded(w, session, "Listo el segundo.")
+        }
+        #expect(rt.status == .waiting && rt.unseen && w.world.badge == "1")
+        #expect(try w.current(session).pendingWork == nil && !w.store.isBusyForRestart)
+        w.wait(seconds: 10)
+        #expect(w.world.notifier.posts.map(\.body) == ["Listo el segundo."] && rt.status == .waiting)
+        #expect(w.store.history.load(session.id).filter { $0.role == .assistant }.map(\.text) == ["Listo el primero.", "Listo el segundo."])
+    }
+
+    @Test("Un turno solo: el aviso que llega un instante antes que la señal vale apenas llega ella")
+    func replyBeforeDone() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("uno\r".utf8)[...])
+        // También si la Mac recién procesa lo que mandó por la terminal: el permiso ya estaba contestado.
+        for state in [AgentSignal.State.working, .blocked] {
+            w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: session.id)
+        }
+        w.store.markSeen(rt)
+        turnEnded(w, session, "Listo.")
+        #expect(rt.status == .attention)
+        for state in [AgentSignal.State.working, .done] {
+            w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: session.id)
+        }
+        #expect(rt.status == .waiting && rt.unseen && w.world.notifier.posts.last?.body == "Listo.")
+    }
+
+    @Test("Si el aviso del último turno no llega, a los pocos segundos te toca igual")
+    func missingReply() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("uno\r".utf8)[...])
+        w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id)
+        turnEnded(w, session, "Listo el primero.")
+        rt.lastOutput = .distantFuture
+        w.wait(seconds: 60)
+        w.store.handle(AgentSignal(app: "codex", state: .done), from: terminal, session: session.id)
+        w.wait(seconds: 2)
+        #expect(rt.status == .working)
+        w.wait(seconds: 1)
+        #expect(rt.status == .waiting && w.world.notifier.posts.count == 1 && w.world.badge == "1")
+    }
+
+    @Test("El turno en cola se corta: «Se cortó», aunque el aviso del anterior llegue después; si lo frenás vos, sin aviso",
+          arguments: [true, false])
+    func queuedTurnStops(failed: Bool) throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        func signal(_ state: AgentSignal.State) { w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: session.id) }
+        w.store.userInput(session.id, Array("uno\r".utf8)[...])
+        signal(.working)
+        if failed {
+            signal(.error)
+            turnEnded(w, session, "Listo el primero.")
+        } else {
+            turnEnded(w, session, "Listo el primero.")
+            w.store.userInput(session.id, [0x1B][...])
+            signal(.idle)
+        }
+        w.wait(seconds: 10)
+        #expect(rt.status == (failed ? .failed : .waiting))
+        #expect(w.world.notifier.posts.map(\.body) == (failed ? ["Un error frenó el turno: fijate qué dice la terminal y reintentá"] : []))
+
+        // El turno siguiente avisa con lo suyo.
+        w.store.userInput(session.id, Array("otra cosa\r".utf8)[...])
+        signal(.working)
+        rt.lastOutput = .distantFuture
+        w.wait(seconds: 10)
+        signal(.done)
+        turnEnded(w, session, "Ahora sí.")
+        #expect(rt.status == .waiting && w.world.notifier.posts.last?.body == "Ahora sí.")
+    }
+
+    @Test("Un Codex viejo, sin la señal, sigue como siempre: cada turno que termina avisa")
+    func withoutSignal() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        for reply in ["Uno.", "Dos."] {
+            w.store.userInput(session.id, Array("dale\r".utf8)[...])
+            #expect(rt.status == .working)
+            turnEnded(w, session, reply)
+            #expect(rt.status == .waiting && w.world.notifier.posts.last?.body == reply)
+        }
+        #expect(w.world.notifier.posts.count == 2)
+    }
+
+    @Test("Si se cierra o la reiniciás con un aviso esperando, no vuelve a «Tu turno» sola")
+    func closedWhileHeld() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("uno\r".utf8)[...])
+        w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id)
+        turnEnded(w, session, "Listo el primero.")
+        rt.lastOutput = .distantFuture
+        w.wait(seconds: 60)
+        w.store.handle(AgentSignal(app: "codex", state: .done), from: terminal, session: session.id)
+        w.store.processExited(session.id, terminal: terminal, code: 0)
+        w.wait(seconds: 10)
+        #expect(rt.status == .exited(0))
+        w.store.relaunch(session.id)
+        w.wait(seconds: 10)
+        #expect(rt.status == .idle && w.world.notifier.posts.isEmpty)
     }
 
     @Test("Codex se corta por un error: «Se cortó» y un aviso para responder, no «Espera tu respuesta»")

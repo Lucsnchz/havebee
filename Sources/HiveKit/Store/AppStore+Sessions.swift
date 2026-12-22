@@ -189,6 +189,7 @@ extension AppStore {
         rt.isStopping = false
         rt.manuallyInterrupted = false
         rt.turnSignal = nil
+        rt.heldTurn = nil
         rt.answeredAt = nil
         rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
