@@ -121,7 +121,7 @@ final class TabStripModel {
         }
     }
 
-    /// Moviste la tira vos: se deja de buscar la pestaña elegida.
+    /// Moviste la tira vos, con la rueda, el trackpad o arrastrando: se deja de buscar la pestaña elegida.
     func stopRevealing() { revealing?.cancel() }
 
     // MARK: Clic con la rueda
@@ -317,9 +317,10 @@ struct TabStripAnchor: NSViewRepresentable {
         /// La rueda de un mouse es vertical y no tiene fases; el trackpad (y Shift con la rueda, que llega de
         /// costado) ya mueve la tira solo.
         private func wheel(_ event: NSEvent, visible: CGFloat) -> Bool {
+            // La inercia no cuenta como moverla: puede venir de antes de que eligieras la pestaña.
+            if event.momentumPhase.isEmpty, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 { strip?.stopRevealing() }
             guard event.phase.isEmpty, event.momentumPhase.isEmpty, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0
             else { return false }
-            strip?.stopRevealing()
             return strip?.scroll(by: TabStrip.wheelDelta(event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                                                          visible: visible)) ?? false
         }

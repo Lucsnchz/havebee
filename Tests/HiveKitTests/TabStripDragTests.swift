@@ -258,6 +258,30 @@ struct TabStripOverflowTests {
         }
     }
 
+    @Test("Si deslizás con el trackpad apenas elegís una pestaña, la tira va con tus dedos; la inercia de antes no la frena")
+    func trackpadWins() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Self.names)]), width: 900)
+        /// Lo que hace el trackpad: avisa, y AppKit mueve la tira.
+        func slide(_ distance: CGFloat, phase: NSEvent.Phase = [], momentum: NSEvent.Phase = []) async throws {
+            _ = b.scroll(0, dx: -distance, at: NSPoint(x: 500, y: 20), precise: true, phase: phase, momentum: momentum)
+            b.strip.scroll(by: distance)
+            try await b.pause(16)
+        }
+        b.tabs.store.select(.session(b.tabs.id(Self.names[0])))
+        try await b.pause(30)
+        for step in 1...15 {
+            try await slide(20, phase: step == 1 ? .began : .changed)
+            #expect(b.offset == CGFloat(step) * 20)
+        }
+
+        // La tira todavía viene con envión cuando elegís la última con el teclado: igual queda a la vista.
+        let last = b.tabs.id(Self.names[11])
+        b.tabs.store.select(.session(last))
+        try await b.pause(30)
+        for _ in 1...4 { try await slide(-3, momentum: .changed) }
+        #expect(await waitUntil { b.strip.frames[last]!.maxX <= b.visible.upperBound })
+    }
+
     @Test("Al mover con el teclado la pestaña abierta, la tira va con ella")
     func followsMoves() async throws {
         let b = try await TabBarBench(TabsWorld([("main", Self.names)]), width: 900)
