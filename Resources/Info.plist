@@ -17,7 +17,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.4</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
@@ -26,10 +26,10 @@
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Un programa que corre en Havebee, como la voz de Claude, quiere usar el micrófono. Havebee no graba nada por su cuenta.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Luciano Sánchez and contributors. GPL-3.0-only.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Un programa que corre en Havebee, como la voz de Claude, quiere usar el micrófono. Havebee no graba nada por su cuenta.</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
