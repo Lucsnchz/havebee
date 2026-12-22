@@ -223,8 +223,8 @@ extension AppStore {
         await account.refresh()
         for invite in account.invites where !sync.notifiedInvites.contains(invite.id) {
             sync.notifiedInvites.insert(invite.id)
-            environment.notifier.post(sessionId: Self.accountNotificationId, title: "Una computadora quiere entrar a tu cuenta",
-                                      subtitle: "", body: "Si fuiste vos, aprobala en Ajustes › Cuenta con el código que te muestra.",
+            environment.notifier.post(sessionId: Self.accountNotificationId, title: String(localized: "Una computadora quiere entrar a tu cuenta"),
+                                      subtitle: "", body: String(localized: "Si fuiste vos, aprobala en Ajustes › Cuenta con el código que te muestra."),
                                       kind: .info)
         }
         // Se pidió borrar la cuenta (S7 de docs/specs/seguridad-cuenta.md): se avisa una vez en cada computadora.
@@ -232,8 +232,8 @@ extension AppStore {
             if sync.state.deletionNotice != due {
                 sync.state.deletionNotice = due
                 environment.notifier.post(sessionId: Self.accountNotificationId,
-                                          title: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))",
-                                          subtitle: "", body: "Si no lo pediste vos, cancelalo en Ajustes › Cuenta.", kind: .info)
+                                          title: String(localized: "Tu cuenta se va a borrar el \(AccountModel.dateText(due))"),
+                                          subtitle: "", body: String(localized: "Si no lo pediste vos, cancelalo en Ajustes › Cuenta."), kind: .info)
             }
         } else if account.info != nil {
             sync.state.deletionNotice = nil
@@ -244,10 +244,11 @@ extension AppStore {
         let others = account.devices.filter { $0.approved && !$0.current }
         if let known = sync.state.knownComputers {
             for device in others where !known.contains(Self.ref(device.id)) {
-                let how = device.via == "kit" ? "entró con el kit de recuperación" : "la aprobó otra de tus computadoras"
-                let fix = device.via == "kit" ? "sacala en Ajustes › Cuenta y hacé un kit nuevo." : "sacala en Ajustes › Cuenta."
-                environment.notifier.post(sessionId: Self.accountNotificationId, title: "Entró una computadora nueva a tu cuenta",
-                                          subtitle: "", body: "«\(device.name)» \(how). Si no fuiste vos, \(fix)", kind: .info)
+                let body = device.via == "kit"
+                    ? String(localized: "«\(device.name)» entró con el kit de recuperación. Si no fuiste vos, sacala en Ajustes › Cuenta y hacé un kit nuevo.")
+                    : String(localized: "«\(device.name)» la aprobó otra de tus computadoras. Si no fuiste vos, sacala en Ajustes › Cuenta.")
+                environment.notifier.post(sessionId: Self.accountNotificationId, title: String(localized: "Entró una computadora nueva a tu cuenta"),
+                                          subtitle: "", body: body, kind: .info)
             }
         }
         sync.state.knownComputers = Set(others.map { Self.ref($0.id) })
@@ -571,7 +572,7 @@ extension AppStore {
         case .session(let id)? where archived.contains(id):
             let name = sessionContext(id)?.session.name ?? ""
             select(survivor.map { .session($0) } ?? sessionContext(id).map { .branch($0.branch.id) })
-            showNotice("Archivaste «\(name)» en otra computadora")
+            showNotice(String(localized: "Archivaste «\(name)» en otra computadora"))
         case .branch(let id)? where goneBranches.contains(id): select(.project(new.id))
         default: break
         }
@@ -618,8 +619,8 @@ extension AppStore {
                 projects.updateBranch(place.id) { $0.sessions.append(kept) }
                 runtimes[kept.id] = SessionRuntime(sessionId: kept.id, kind: kept.kind)
                 // Con el id de la rama: al tocarlo se abre ahí, donde están las archivadas.
-                environment.notifier.post(sessionId: place.id, title: "Guardé un borrador que no se envió", subtitle: home.name,
-                                          body: "«\(session.name)» ya no está en esta computadora. Lo que habías escrito quedó en las archivadas de «\(home.isScratch ? home.name : place.name)».",
+                environment.notifier.post(sessionId: place.id, title: String(localized: "Guardé un borrador que no se envió"), subtitle: home.name,
+                                          body: String(localized: "«\(session.name)» ya no está en esta computadora. Lo que habías escrito quedó en las archivadas de «\(home.isScratch ? home.name : place.name)»."),
                                           kind: .info)
             }
         }
@@ -1026,13 +1027,13 @@ extension AppStore {
         let folder = away.folder
         // El remoto y la carpeta vienen de otra computadora: nada que git lea como opción, y adentro de tu carpeta.
         guard Handoff.isSafeRemote(remote), Handoff.isProjectFolder(folder, home: environment.home.path) else {
-            alert = AppAlert(title: "No pude clonar «\(away.name)»",
-                             message: "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta.")
+            alert = AppAlert(title: String(localized: "No pude clonar «\(away.name)»"),
+                             message: String(localized: "El remoto o la carpeta que dice la cuenta no son válidos. Usá «Ya lo tengo…» y elegí la carpeta."))
             return
         }
         if FileManager.default.fileExists(atPath: folder) {
-            alert = AppAlert(title: "Ya hay una carpeta ahí",
-                             message: "\(folder)\n\nSi es este proyecto, usá «Ya lo tengo…» y elegila.")
+            alert = AppAlert(title: String(localized: "Ya hay una carpeta ahí"),
+                             message: String(localized: "\(folder)\n\nSi es este proyecto, usá «Ya lo tengo…» y elegila."))
             return
         }
         cloningAway.insert(id)
@@ -1043,7 +1044,7 @@ extension AppStore {
             return GitCLI().run(["clone", "--", remote, folder], in: parent, timeout: 1800, network: true)
         }.value
         guard result.ok else {
-            alert = AppAlert(title: "No pude clonar «\(away.name)»", message: result.errorMessage)
+            alert = AppAlert(title: String(localized: "No pude clonar «\(away.name)»"), message: result.errorMessage)
             return
         }
         await linkAwayProject(id, at: folder)

@@ -21,7 +21,7 @@ extension AppStore {
         }
         if warnings != saved { environment.defaults.set(warnings.saved, forKey: Self.usageWarningsKey) }
         guard !lines.isEmpty else { return }
-        environment.notifier.post(sessionId: Self.usageNotificationId, title: "Estás cerca del límite de uso", subtitle: "",
+        environment.notifier.post(sessionId: Self.usageNotificationId, title: String(localized: "Estás cerca del límite de uso"), subtitle: "",
                                   body: lines.joined(separator: "\n"), kind: .info)
     }
 
@@ -30,6 +30,6 @@ extension AppStore {
         // «El límite semanal» → «del límite semanal».
         let name = UsageAccountRow.windowName(limit.windowMinutes).dropFirst(3)
         let reset = limit.resetsAt.map { ", " + UsageReader.resetText($0, now: now, calendar: calendar) } ?? ""
-        return "\(agent.defaultName): usaste el \(Int(limit.usedPercent.rounded())) % del \(name)\(reset)."
+        return String(localized: "\(agent.defaultName): usaste el \(Int(limit.usedPercent.rounded())) % del \(name)\(reset).")
     }
 }

@@ -37,7 +37,7 @@ extension AppStore {
                 self.showNotice(cancelledNotice)
             } else {
                 self.alert = AppAlert(title: failureTitle,
-                                      message: result.errorMessage.isEmpty ? "git terminó con el código \(result.status)." : result.errorMessage)
+                                      message: result.errorMessage.isEmpty ? String(localized: "git terminó con el código \(result.status).") : result.errorMessage)
             }
             self.refreshGit()
         }

@@ -98,7 +98,7 @@ extension AppStore {
             }
             // La otra no pudo mandarla.
             if case .asking? = following[id], lease.request == nil, let error = lease.error {
-                following[id] = .failed("«\(account.deviceName(for: lease.holder))» no pudo mandarla: \(error)")
+                following[id] = .failed(String(localized: "«\(account.deviceName(for: lease.holder))» no pudo mandarla: \(error)"))
             }
         }
         try await sendFollowRequests(sync, now: now)
@@ -142,7 +142,7 @@ extension AppStore {
                     break
                 }
                 if let other = current?.pendingRequest(now: now), other != sync.device {
-                    following[id] = .failed("La está pidiendo «\(account.deviceName(for: other))». Probá de nuevo en un rato.")
+                    following[id] = .failed(String(localized: "La está pidiendo «\(account.deviceName(for: other))». Probá de nuevo en un rato."))
                     break
                 }
                 let lease = action == .request
@@ -181,7 +181,7 @@ extension AppStore {
             Result {
                 let result = try exporter.export([source], machine: machine, to: outgoing, now: now)
                 guard let package = result.package else {
-                    throw HandoffError(result.failures.first?.message ?? "No pude guardar la sesión.")
+                    throw HandoffError(result.failures.first?.message ?? String(localized: "No pude guardar la sesión."))
                 }
                 defer { try? FileManager.default.removeItem(at: package.url) }
                 let (content, list) = try TransferPackage.pack(package.url)
@@ -231,18 +231,18 @@ extension AppStore {
             samePath(ctx.project.directory(for: branch), directory)
                 && branch.sessions.contains { $0.id != id && $0.elsewhere == nil && !$0.isArchived }
         } || busyDirectories().contains { samePath($0, directory) }
-        var body = "Acá ya no se abre."
+        var body = String(localized: "Acá ya no se abre.")
         if !ctx.project.isScratch, !shared {
-            let message = "Havebee: lo que había acá cuando «\(ctx.session.name)» siguió en «\(name)»"
+            let message = String(localized: "Havebee: lo que había acá cuando «\(ctx.session.name)» siguió en «\(name)»")
             let git = handoffImporter.git
             let stashed = await Task.detached(priority: .userInitiated) { () -> Bool in
                 let status = git.run(["status", "--porcelain"], in: directory)
                 guard status.ok, !status.output.isEmpty else { return false }
                 return git.run(["stash", "push", "--include-untracked", "--quiet", "-m", message], in: directory).ok
             }.value
-            if stashed { body = "Lo que tenías sin commitear en \(shortPath(directory)) quedó en un stash: «\(message)»." }
+            if stashed { body = String(localized: "Lo que tenías sin commitear en \(shortPath(directory)) quedó en un stash: «\(message)».") }
         }
-        environment.notifier.post(sessionId: id, title: "«\(ctx.session.name)» sigue en «\(name)»", subtitle: ctx.project.name,
+        environment.notifier.post(sessionId: id, title: String(localized: "«\(ctx.session.name)» sigue en «\(name)»"), subtitle: ctx.project.name,
                                   body: body, kind: .info)
     }
 
@@ -270,7 +270,7 @@ extension AppStore {
                 following[id] = nil
                 saveNow()
                 if let session = sessionContext(id)?.session, !imported.notes.isEmpty {
-                    environment.notifier.post(sessionId: id, title: "Seguís acá con «\(session.name)»", subtitle: "",
+                    environment.notifier.post(sessionId: id, title: String(localized: "Seguís acá con «\(session.name)»"), subtitle: "",
                                               body: imported.notes.joined(separator: "\n"), kind: .info)
                 }
                 if selection == .session(id) { activate(id) }
@@ -284,7 +284,7 @@ extension AppStore {
     func installTransfer(_ id: UUID, _ transfer: String, _ sync: AccountSync) async -> Result<HandoffImporter.Imported, Error> {
         // El nombre del paquete va a una carpeta: solo un UUID, como lo arma `handOff`.
         guard let package = UUID(uuidString: transfer), Self.ref(package) == transfer else {
-            return .failure(HandoffError("El paquete con la sesión no es válido."))
+            return .failure(HandoffError(String(localized: "El paquete con la sesión no es válido.")))
         }
         let root = environment.paths.syncDir.appendingPathComponent("incoming", isDirectory: true)
         let folder = root.appendingPathComponent(transfer, isDirectory: true)
@@ -292,7 +292,7 @@ extension AppStore {
         do {
             guard let list = await sync.objects.entry(.transfer, transfer)?.seen?.meta["files"],
                   let content = try await fetchWhole(.transfer, transfer, sync) else {
-                throw HandoffError("El paquete con la sesión todavía no llegó. Probá de nuevo en un rato.")
+                throw HandoffError(String(localized: "El paquete con la sesión todavía no llegó. Probá de nuevo en un rato."))
             }
             let package = try await Task.detached(priority: .userInitiated) { () throws -> HandoffPackage? in
                 try? FileManager.default.removeItem(at: folder)
@@ -300,7 +300,7 @@ extension AppStore {
                 return Handoff.packages(in: root).first { $0.url.lastPathComponent == transfer }
             }.value
             guard let package, let item = package.manifest.items.first(where: { $0.id == id }) else {
-                throw HandoffError("El paquete no trae esta sesión.")
+                throw HandoffError(String(localized: "El paquete no trae esta sesión."))
             }
             return await installItemHere(item, folder: folder, machine: package.manifest.machine, sync)
         } catch {
@@ -311,7 +311,7 @@ extension AppStore {
     /// «Seguir igual»: arma el paquete acá, con la conversación de la cuenta y la rama como esté acá o en
     /// el remoto.
     func installFromAccount(_ id: UUID, from previous: String, _ sync: AccountSync) async -> Result<HandoffImporter.Imported, Error> {
-        guard let ctx = sessionContext(id) else { return .failure(HandoffError("La sesión ya no está.")) }
+        guard let ctx = sessionContext(id) else { return .failure(HandoffError(String(localized: "La sesión ya no está."))) }
         let ref = Self.ref(id)
         let folder = environment.paths.syncDir.appendingPathComponent("incoming/\(UUID().uuidString)", isDirectory: true)
         let sessionFolder = folder.appendingPathComponent(id.uuidString, isDirectory: true)

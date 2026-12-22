@@ -229,8 +229,8 @@ public final class AppStore {
         do {
             try EventBridge.install(paths: environment.paths)
         } catch {
-            alert = AppAlert(title: "No pude instalar el puente de eventos de los agentes",
-                             message: "No vas a ver sus estados (trabajando, tu turno, necesita permiso).\n\n\(error.localizedDescription)")
+            alert = AppAlert(title: String(localized: "No pude instalar el puente de eventos de los agentes"),
+                             message: String(localized: "No vas a ver sus estados (trabajando, tu turno, necesita permiso).\n\n\(error.localizedDescription)"))
         }
         let resolve = environment.resolveLoginPATH
         Task { [weak self] in
@@ -329,10 +329,10 @@ public final class AppStore {
         if warns, warnedMissing.insert(warnKey).inserted {
             // Un worktree es de su rama; la carpeta principal es la del proyecto entero.
             alert = branch.mode == .worktree
-                ? AppAlert(title: "No encuentro la carpeta de «\(branch.name)»",
-                           message: "\(dir)\n\nSe borró o se movió por fuera de Havebee. Si ya no la usás, quitá la rama de Havebee.")
-                : AppAlert(title: "No encuentro la carpeta de «\(project.name)»",
-                           message: "\(dir)\n\nSe borró o se movió por fuera de Havebee. Si ya no lo usás, quitá el proyecto de Havebee.")
+                ? AppAlert(title: String(localized: "No encuentro la carpeta de «\(branch.name)»"),
+                           message: String(localized: "\(dir)\n\nSe borró o se movió por fuera de Havebee. Si ya no la usás, quitá la rama de Havebee."))
+                : AppAlert(title: String(localized: "No encuentro la carpeta de «\(project.name)»"),
+                           message: String(localized: "\(dir)\n\nSe borró o se movió por fuera de Havebee. Si ya no lo usás, quitá el proyecto de Havebee."))
         }
         return false
     }
@@ -597,7 +597,7 @@ public final class AppStore {
             try FileManager.default.copyItem(at: url, to: destination)
             return destination.path
         } catch {
-            alert = AppAlert(title: "No pude usar la imagen", message: error.localizedDescription)
+            alert = AppAlert(title: String(localized: "No pude usar la imagen"), message: error.localizedDescription)
             return nil
         }
     }
@@ -657,7 +657,7 @@ public final class AppStore {
         projects.updateProject(projectId) { $0 = ProjectTabs.byBranch(project) }
         scheduleSave()
         let orders = project.allSessions.map { ($0.id, $0.tabOrder) }
-        offerUndo("Volviste al orden por rama") { [weak self] in
+        offerUndo(String(localized: "Volviste al orden por rama")) { [weak self] in
             guard let self else { return }
             for (id, order) in orders { projects.updateSession(id) { $0.tabOrder = order } }
             scheduleSave()

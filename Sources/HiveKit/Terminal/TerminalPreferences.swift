@@ -25,9 +25,9 @@ struct TerminalPreferences: Equatable {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .system: "Seguir a la aplicación"
-            case .dark: "Oscuro"
-            case .light: "Claro"
+            case .system: String(localized: "Seguir a la aplicación")
+            case .dark: String(localized: "Oscuro")
+            case .light: String(localized: "Claro")
             }
         }
     }
@@ -41,8 +41,8 @@ struct TerminalPreferences: Equatable {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .characters: "Escribe caracteres (ñ, tildes, @)"
-            case .meta: "Funciona como Meta (Alt)"
+            case .characters: String(localized: "Escribe caracteres (ñ, tildes, @)")
+            case .meta: String(localized: "Funciona como Meta (Alt)")
             }
         }
     }
@@ -52,9 +52,9 @@ struct TerminalPreferences: Equatable {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .block: "Bloque"
-            case .bar: "Barra"
-            case .underline: "Subrayado"
+            case .block: String(localized: "Bloque")
+            case .bar: String(localized: "Barra")
+            case .underline: String(localized: "Subrayado")
             }
         }
     }

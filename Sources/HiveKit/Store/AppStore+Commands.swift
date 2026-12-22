@@ -25,7 +25,7 @@ extension AppStore {
               let command = project(projectId)?.commands[index] else { return }
         projects.updateProject(projectId) { $0.commands.remove(at: index) }
         scheduleSave()
-        offerUndo("Borraste el comando «\(command.name)»") { [weak self] in
+        offerUndo(String(localized: "Borraste el comando «\(command.name)»")) { [weak self] in
             // Vuelve al mismo lugar de la lista.
             self?.projects.updateProject(projectId) { p in
                 guard !p.commands.contains(where: { $0.id == command.id }) else { return }
@@ -183,8 +183,8 @@ extension AppStore {
         guard run.exitCode == 0 else {
             // En la rama ya se ve que quedó pendiente, con «Reintentar».
             if !run.stopRequested, !(environment.isAppActive() && selection == .branch(branchId)) {
-                postNotification(about: ctx, subtitle: "La preparación no terminó",
-                                 body: "La rama y sus archivos están guardados. Mirá qué falló y volvé a intentar.")
+                postNotification(about: ctx, subtitle: String(localized: "La preparación no terminó"),
+                                 body: String(localized: "La rama y sus archivos están guardados. Mirá qué falló y volvé a intentar."))
             }
             return
         }
@@ -196,12 +196,12 @@ extension AppStore {
         let firstSession = ctx.branch.setupFirstSession
         let firstStart = ctx.branch.setupFirstStart
         if isViewing(ctx.branch) {
-            showNotice("«\(ctx.branch.name)» está listo para usar")
+            showNotice(String(localized: "«\(ctx.branch.name)» está listo para usar"))
             if let firstSession { requestNewSession(branchId: branchId, kind: firstSession, start: firstStart) }
         } else if let firstSession, let branch = branchContext(branchId)?.branch {
             openInBackground(firstSession, start: firstStart, in: branch)
         } else {
-            postNotification(about: ctx, subtitle: "Lista para usar", body: "Terminó la preparación de la rama.")
+            postNotification(about: ctx, subtitle: String(localized: "Lista para usar"), body: String(localized: "Terminó la preparación de la rama."))
         }
     }
 
@@ -219,7 +219,7 @@ extension AppStore {
             showRun(runId)
             return
         }
-        if let runId = runScript(name: "Preparar \(ctx.branch.name)", command: command, projectId: ctx.project.id, branchId: branchId,
+        if let runId = runScript(name: String(localized: "Preparar \(ctx.branch.name)"), command: command, projectId: ctx.project.id, branchId: branchId,
                                  environment: ProjectScripts.environment(rootPath: ctx.project.path, worktreePath: path, branch: ctx.branch.name)) {
             preparationRuns[branchId] = runId
         }
@@ -238,7 +238,7 @@ extension AppStore {
             try MCPConfig.upsert(server, replacing: oldName, dir: project.path)
             mcpVersion += 1
         } catch {
-            alert = AppAlert(title: "No pude guardar .mcp.json", message: error.localizedDescription)
+            alert = AppAlert(title: String(localized: "No pude guardar .mcp.json"), message: error.localizedDescription)
         }
     }
 
@@ -249,10 +249,10 @@ extension AppStore {
             try MCPConfig.remove(name, dir: project.path)
             mcpVersion += 1
             if let removed {
-                offerUndo("Quitaste el MCP «\(name)»") { [weak self] in self?.saveMCP(removed, replacing: nil, projectId: projectId) }
+                offerUndo(String(localized: "Quitaste el MCP «\(name)»")) { [weak self] in self?.saveMCP(removed, replacing: nil, projectId: projectId) }
             }
         } catch {
-            alert = AppAlert(title: "No pude guardar .mcp.json", message: error.localizedDescription)
+            alert = AppAlert(title: String(localized: "No pude guardar .mcp.json"), message: error.localizedDescription)
         }
     }
 

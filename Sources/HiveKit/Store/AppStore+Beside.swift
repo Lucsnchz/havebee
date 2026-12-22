@@ -36,13 +36,13 @@ extension AppStore {
     func toggleBeside() {
         guard case .session(let open)? = selection, let project = sessionContext(open)?.project else { return }
         if openPair != nil { return closeBeside(keeping: open) }
-        guard project.canShowBeside(open) else { return showNotice("Esta sesión está en otra computadora: no puede ir con otra al lado") }
+        guard project.canShowBeside(open) else { return showNotice(String(localized: "Esta sesión está en otra computadora: no puede ir con otra al lado")) }
         if let closed = closedPairs[project.id], closed.contains(open), project.canShow(closed) {
             show(closed, in: project.id)
         } else if let other = project.sessionToShowBeside(open) {
             show(SessionPair(left: open, right: other), in: project.id)
         } else {
-            showNotice("No hay otra sesión en «\(project.name)» para ver al lado")
+            showNotice(String(localized: "No hay otra sesión en «\(project.name)» para ver al lado"))
         }
     }
 

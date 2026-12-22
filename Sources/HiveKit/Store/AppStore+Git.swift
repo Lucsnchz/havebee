@@ -11,8 +11,8 @@ extension AppStore {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Agregar"
-        panel.message = "Elegí uno o varios repositorios git (o la carpeta de un worktree)"
+        panel.prompt = String(localized: "Agregar")
+        panel.message = String(localized: "Elegí uno o varios repositorios git (o la carpeta de un worktree)")
         guard panel.runModal() == .OK else { return }
         let paths = panel.urls.map(\.path)
         Task { await addProjects(paths) }
@@ -41,9 +41,9 @@ extension AppStore {
         guard let lookup else {
             let folder = URL(fileURLWithPath: path).lastPathComponent
             alert = AppAlert(
-                title: "No es un repositorio git",
-                message: "«\(folder)» no es un repo de git. ¿Querés inicializarlo y agregarlo a Havebee?\n\n\(path)",
-                actionTitle: "Inicializar git",
+                title: String(localized: "No es un repositorio git"),
+                message: String(localized: "«\(folder)» no es un repo de git. ¿Querés inicializarlo y agregarlo a Havebee?\n\n\(path)"),
+                actionTitle: String(localized: "Inicializar git"),
                 action: { [weak self] in Task { await self?.initializeRepository(at: path) } })
             return
         }
@@ -79,13 +79,13 @@ extension AppStore {
     /// git no pudo leer la carpeta que elegiste: no se sabe si es un repo, así que no se ofrece inicializarla.
     func alertGitProblem(_ error: Error, folder path: String) {
         let problem = error as? GitProblem ?? GitProblem(message: error.localizedDescription)
-        let intro = "No pude leer «\(URL(fileURLWithPath: path).lastPathComponent)».\n\n\(problem.message)"
+        let intro = String(localized: "No pude leer «\(URL(fileURLWithPath: path).lastPathComponent)».\n\n\(problem.message)")
         guard let fix = problem.fix else {
-            alert = AppAlert(title: "git no responde", message: intro)
+            alert = AppAlert(title: String(localized: "git no responde"), message: intro)
             return
         }
-        alert = AppAlert(title: "git no responde", message: "\(intro)\n\nCorré esto en una terminal y volvé a agregarla:\n\(fix)",
-                         actionTitle: "Copiar el comando", cancelTitle: "Cerrar",
+        alert = AppAlert(title: String(localized: "git no responde"), message: String(localized: "\(intro)\n\nCorré esto en una terminal y volvé a agregarla:\n\(fix)"),
+                         actionTitle: String(localized: "Copiar el comando"), cancelTitle: String(localized: "Cerrar"),
                          action: { ExternalApps.copyToPasteboard(fix) })
     }
 
@@ -104,7 +104,7 @@ extension AppStore {
     func initializeRepository(at path: String) async {
         let git = self.git
         let r = await Task.detached { git.initRepository(path) }.value
-        if r.ok { await addProject(at: path) } else { alert = AppAlert(title: "No pude inicializar git", message: r.errorMessage) }
+        if r.ok { await addProject(at: path) } else { alert = AppAlert(title: String(localized: "No pude inicializar git"), message: r.errorMessage) }
     }
 
     /// Suma los worktrees que existen en git pero no en Hive y saca los que se borraron por fuera
@@ -144,9 +144,9 @@ extension AppStore {
     /// copia los archivos ignorados que necesita (si se pidió), corre la preparación en la esquinita
     /// y avisa qué copió.
     public func createBranch(_ request: NewBranchRequest) async -> String? {
-        guard let project = project(request.projectId) else { return "No encontré el proyecto." }
+        guard let project = project(request.projectId) else { return String(localized: "No encontré el proyecto.") }
         if let existing = project.branches.first(where: { $0.name == request.name }), hasRunningWork(existing) {
-            return "Cerrá las sesiones y comandos de esta rama antes de crear su worktree."
+            return String(localized: "Cerrá las sesiones y comandos de esta rama antes de crear su worktree.")
         }
         let git = self.git
         gitGeneration += 1
@@ -194,7 +194,7 @@ extension AppStore {
         // setupCommand nil: la casilla «Preparar» estaba apagada.
         if prepared.setupCommand != nil { retryPreparation(branch.id) }
         if !prepared.copiedFiles.isEmpty {
-            showNotice("Copié \(WorktreeIncludes.summary(prepared.copiedFiles)) a «\(branch.name)»")
+            showNotice(String(localized: "Copié \(WorktreeIncludes.summary(prepared.copiedFiles)) a «\(branch.name)»"))
         }
         if prepared.setupCommand == nil, let kind = request.firstSession {
             requestNewSession(branchId: branch.id, kind: kind, start: request.firstStart)
@@ -238,7 +238,7 @@ extension AppStore {
         // Otra vez: una revisión que empezó durante el checkout pudo leer la rama de antes.
         gitGeneration += 1
         guard r.ok else {
-            alert = AppAlert(title: "No pude hacer checkout de «\(name)»",
+            alert = AppAlert(title: String(localized: "No pude hacer checkout de «\(name)»"),
                              message: r.errorMessage + (pending.heldPromptNote.map { "\n\n\($0)." } ?? ""))
             // La revisión que corría mientras tanto se descartó: que venga otra.
             refreshGit()
@@ -266,12 +266,12 @@ extension AppStore {
     /// error de git, o nil si salió bien.
     @discardableResult
     public func createFirstCommit(projectId: UUID) async -> String? {
-        guard let project = project(projectId) else { return "No encontré el proyecto." }
+        guard let project = project(projectId) else { return String(localized: "No encontré el proyecto.") }
         let git = self.git
         let path = project.path
-        let r = await Task.detached { git.commitAllowEmpty(message: "Primer commit", in: path) }.value
+        let r = await Task.detached { git.commitAllowEmpty(message: String(localized: "Primer commit"), in: path) }.value
         guard r.ok else {
-            alert = AppAlert(title: "No pude crear el primer commit", message: r.errorMessage)
+            alert = AppAlert(title: String(localized: "No pude crear el primer commit"), message: r.errorMessage)
             return r.errorMessage
         }
         refreshGit()

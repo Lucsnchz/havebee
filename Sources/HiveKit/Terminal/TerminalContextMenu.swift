@@ -7,7 +7,7 @@ enum TerminalContextMenu {
     /// El menú para un clic en `windowPoint` (coordenadas de la ventana).
     @MainActor
     static func menu(for view: HiveTerminalView, at windowPoint: NSPoint) -> NSMenu {
-        let menu = NSMenu(title: "Terminal")
+        let menu = NSMenu(title: String(localized: "Terminal"))
         menu.autoenablesItems = true
         func add(_ title: String, _ action: Selector, tag: Int = 0, object: Any? = nil) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -17,26 +17,26 @@ enum TerminalContextMenu {
             menu.addItem(item)
         }
 
-        add("Copiar", #selector(TerminalView.copy(_:)))
-        add("Pegar", #selector(TerminalView.paste(_:)))
-        add("Seleccionar todo", #selector(NSResponder.selectAll(_:)))
-        add("Buscar…", #selector(NSResponder.performTextFinderAction(_:)), tag: NSTextFinder.Action.showFindInterface.rawValue)
+        add(String(localized: "Copiar"), #selector(TerminalView.copy(_:)))
+        add(String(localized: "Pegar"), #selector(TerminalView.paste(_:)))
+        add(String(localized: "Seleccionar todo"), #selector(NSResponder.selectAll(_:)))
+        add(String(localized: "Buscar…"), #selector(NSResponder.performTextFinderAction(_:)), tag: NSTextFinder.Action.showFindInterface.rawValue)
         if !view.preservesScrollbackOnClear {
-            add("Limpiar", #selector(HiveTerminalView.clearTerminal(_:)))
+            add(String(localized: "Limpiar"), #selector(HiveTerminalView.clearTerminal(_:)))
         }
 
         if let link = link(in: view, at: windowPoint) {
             menu.addItem(.separator())
-            add("Abrir enlace", #selector(HiveTerminalView.openLinkFromMenu(_:)), object: link.text)
-            add("Copiar enlace", #selector(HiveTerminalView.copyLinkFromMenu(_:)), object: link.text)
+            add(String(localized: "Abrir enlace"), #selector(HiveTerminalView.openLinkFromMenu(_:)), object: link.text)
+            add(String(localized: "Copiar enlace"), #selector(HiveTerminalView.copyLinkFromMenu(_:)), object: link.text)
         }
         if view.workingDirectory != nil {
             menu.addItem(.separator())
-            add("Mostrar carpeta en Finder", #selector(HiveTerminalView.revealDirectoryFromMenu(_:)))
+            add(String(localized: "Mostrar carpeta en Finder"), #selector(HiveTerminalView.revealDirectoryFromMenu(_:)))
         }
         menu.addItem(.separator())
-        add("Agrandar texto", #selector(HiveTerminalView.biggerText(_:)))
-        add("Achicar texto", #selector(HiveTerminalView.smallerText(_:)))
+        add(String(localized: "Agrandar texto"), #selector(HiveTerminalView.biggerText(_:)))
+        add(String(localized: "Achicar texto"), #selector(HiveTerminalView.smallerText(_:)))
         return menu
     }
 

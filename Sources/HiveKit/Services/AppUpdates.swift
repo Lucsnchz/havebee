@@ -125,10 +125,10 @@ public final class AppUpdates {
 
     private static func confirmRestart(version: String, cost: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "¿Instalar Havebee \(version) y reiniciar?"
+        alert.messageText = String(localized: "¿Instalar Havebee \(version) y reiniciar?")
         alert.informativeText = cost
-        alert.addButton(withTitle: "Instalar y reiniciar")
-        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: String(localized: "Instalar y reiniciar"))
+        alert.addButton(withTitle: String(localized: "Cancelar"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 

@@ -124,7 +124,7 @@ public final class SessionRuntime {
     public var doing: String? {
         guard status == .working else { return nil }
         guard backgroundAgents == 0 else {
-            return backgroundAgents == 1 ? "Espera una tarea en segundo plano" : "Espera \(backgroundAgents) tareas en segundo plano"
+            return backgroundAgents == 1 ? String(localized: "Espera una tarea en segundo plano") : String(localized: "Espera \(backgroundAgents) tareas en segundo plano")
         }
         return activityText
     }

@@ -68,19 +68,21 @@ public struct PendingCheckout: Identifiable {
     /// Dónde quedó el pedido de la sesión que se iba a crear, si el checkout no se hace.
     var heldPromptNote: String? {
         guard case .createSession(_, let start?) = after, start.prompt != nil else { return nil }
-        return start.secondOpinionOf == nil ? "Guardé tu pedido: está en «Nueva sesión con un pedido…» de «\(branchName)»"
-            : "Guardé tu pedido: vuelve cuando pidas otra vez la segunda opinión"
+        return start.secondOpinionOf == nil ? String(localized: "Guardé tu pedido: está en «Nueva sesión con un pedido…» de «\(branchName)»")
+            : String(localized: "Guardé tu pedido: vuelve cuando pidas otra vez la segunda opinión")
     }
 
     /// Texto del diálogo de confirmación.
     public var message: String {
-        let head = currentHead.isEmpty ? "un commit suelto (HEAD desacoplado)" : "«\(currentHead)»"
-        var text = "La carpeta principal está en \(head). Esta rama no tiene worktree, así que para trabajar en ella hay que cambiar la carpeta principal."
+        let head = currentHead.isEmpty ? String(localized: "un commit suelto (HEAD desacoplado)") : "«\(currentHead)»"
+        var text = String(localized: "La carpeta principal está en \(head). Esta rama no tiene worktree, así que para trabajar en ella hay que cambiar la carpeta principal.")
         if dirty {
-            text += "\n\nHay cambios sin commitear: git los lleva a la nueva rama, o cancela el checkout si chocan."
+            text += "\n\n" + String(localized: "Hay cambios sin commitear: git los lleva a la nueva rama, o cancela el checkout si chocan.")
         }
         if runningElsewhere > 0 {
-            text += "\n\n\(runningElsewhere == 1 ? "Una sesión abierta" : "\(runningElsewhere) sesiones abiertas") en otras ramas de la carpeta principal van a quedar viendo esta rama."
+            text += "\n\n"
+            text += runningElsewhere == 1 ? String(localized: "Una sesión abierta en otra rama de la carpeta principal va a quedar viendo esta rama.")
+                : String(localized: "\(runningElsewhere) sesiones abiertas en otras ramas de la carpeta principal van a quedar viendo esta rama.")
         }
         return text
     }

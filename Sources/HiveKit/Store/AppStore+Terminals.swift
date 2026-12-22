@@ -24,17 +24,24 @@ extension AppStore {
     }
 
     private func commandFinished(_ command: LongCommandRule.Finished, in rt: SessionRuntime) {
-        let name = command.label.map { "«\($0)»" } ?? "Un comando"
+        let name = command.label.map { "«\($0)»" } ?? String(localized: "Un comando")
         let time = RelativeTime.elapsed(command.duration)
         // `text`: lo mismo para la tarjeta y la ayuda de la pestaña, que no tienen subtítulo.
-        let (label, body, text) = switch command.ending {
+        let failed: Bool
+        let (label, body, text): (String, String, String)
+        switch command.ending {
         case .code(let code) where code != 0:
-            ("Falló", "\(name) salió con el código \(code) después de \(time).", "\(name) falló con el código \(code) después de \(time).")
-        case .signal: ("Se cortó", "\(name) se cortó después de \(time).", "\(name) se cortó después de \(time).")
-        case .code, .unknown: ("Terminó", "\(name) tardó \(time).", "\(name) terminó en \(time).")
+            failed = true
+            (label, body, text) = (String(localized: "Falló"), String(localized: "\(name) salió con el código \(code) después de \(time)."), String(localized: "\(name) falló con el código \(code) después de \(time)."))
+        case .signal:
+            failed = true
+            (label, body, text) = (String(localized: "Se cortó"), String(localized: "\(name) se cortó después de \(time)."), String(localized: "\(name) se cortó después de \(time)."))
+        case .code, .unknown:
+            failed = false
+            (label, body, text) = (String(localized: "Terminó"), String(localized: "\(name) tardó \(time)."), String(localized: "\(name) terminó en \(time)."))
         }
         rt.unseen = true
-        rt.news = SessionNews(text: text, date: environment.now(), failed: label != "Terminó")
+        rt.news = SessionNews(text: text, date: environment.now(), failed: failed)
         updateBadge()
         postNotification(rt.sessionId, body: body, status: .idle, label: label)
     }
@@ -46,6 +53,7 @@ extension AppStore {
         guard !SessionKind.allCases.contains(where: { $0.binary != nil && $0.binary == program }),
               // No le saca el lugar a «Deshacer»: queda para la próxima.
               undoAction == nil, explainedSelection.insert(program ?? "").inserted else { return }
-        showNotice("\(program.map { "«\($0)»" } ?? "Este programa") usa el mouse. Para seleccionar texto, arrastrá con ⇧.")
+        showNotice(program.map { String(localized: "«\($0)» usa el mouse. Para seleccionar texto, arrastrá con ⇧.") }
+                   ?? String(localized: "Este programa usa el mouse. Para seleccionar texto, arrastrá con ⇧."))
     }
 }

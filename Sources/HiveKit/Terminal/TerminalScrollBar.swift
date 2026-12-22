@@ -37,7 +37,7 @@ final class TerminalScrollBar: NSView {
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.scrollBar)
-        setAccessibilityLabel("Desplazamiento de la terminal")
+        setAccessibilityLabel(String(localized: "Desplazamiento de la terminal"))
     }
 
     required init?(coder: NSCoder) { fatalError("No se usa desde storyboards") }

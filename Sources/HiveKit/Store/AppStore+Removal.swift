@@ -37,38 +37,38 @@ extension AppStore {
                                                 sessions: p.allSessions.filter { runtimes[$0.id]?.isRunning == true }.count)
             // Qué pasa y qué no: lo de Hive se va (se puede deshacer unos segundos), el disco no se toca.
             let message = [stopping, remoteSummary(Set(p.branches.map(\.id))),
-                           "Sus ramas, sesiones y comandos se quitan de Havebee. No se borra nada del disco: la carpeta y el repo quedan como están.",
-                           accountSync == nil ? nil : "Se quita también de tus otras computadoras."]
-            pendingRemoval = PendingRemoval(item: item, title: "¿Quitar «\(p.name)» de Havebee?",
+                           String(localized: "Sus ramas, sesiones y comandos se quitan de Havebee. No se borra nada del disco: la carpeta y el repo quedan como están."),
+                           accountSync == nil ? nil : String(localized: "Se quita también de tus otras computadoras.")]
+            pendingRemoval = PendingRemoval(item: item, title: String(localized: "¿Quitar «\(p.name)» de Havebee?"),
                                             message: message.compactMap { $0 }.joined(separator: " "), isWorktree: false)
         case .branch(let id):
             guard let ctx = branchContext(id) else { return }
             let worktree = ctx.branch.mode == .worktree
             let stopping = Self.stoppingSummary(commands: commandRuns.filter { $0.branchId == id && $0.running }.count,
                                                 sessions: ctx.branch.sessions.filter { runtimes[$0.id]?.isRunning == true }.count)
-            let message = [stopping, remoteSummary([id]), worktree ? nil : "La rama de git no se borra.",
-                           worktree ? "Podés quitarla de Havebee y conservar la carpeta, o borrar el worktree del disco." : nil,
-                           accountSync == nil ? nil : "La rama se quita también de tus otras computadoras."]
+            let message = [stopping, remoteSummary([id]), worktree ? nil : String(localized: "La rama de git no se borra."),
+                           worktree ? String(localized: "Podés quitarla de Havebee y conservar la carpeta, o borrar el worktree del disco.") : nil,
+                           accountSync == nil ? nil : String(localized: "La rama se quita también de tus otras computadoras.")]
                 .compactMap { $0 }.joined(separator: " ")
-            pendingRemoval = PendingRemoval(item: item, title: "¿Quitar la rama «\(ctx.branch.name)»?", message: message, isWorktree: worktree)
+            pendingRemoval = PendingRemoval(item: item, title: String(localized: "¿Quitar la rama «\(ctx.branch.name)»?"), message: message, isWorktree: worktree)
         case .session(let id):
             guard let ctx = sessionContext(id) else { return }
             let archived = ctx.session.isArchived
             // Qué pasa al eliminarla y, si sigue abierta, la alternativa (el botón «Archivarla»).
             let message = switch (ctx.session.kind.reportsConversation, archived) {
-            case (true, false): "Se cierra y se borra su historial en Havebee (todo lo anterior a cada /clear). No se puede deshacer. Si lo querés conservar, archivala."
-            case (false, false): "Se cierra su terminal y se quita de Havebee. Si la querés conservar, archivala."
+            case (true, false): String(localized: "Se cierra y se borra su historial en Havebee (todo lo anterior a cada /clear). No se puede deshacer. Si lo querés conservar, archivala.")
+            case (false, false): String(localized: "Se cierra su terminal y se quita de Havebee. Si la querés conservar, archivala.")
             // Ya archivada: no tiene sentido ofrecer archivarla.
-            case (true, true): "Se borra su historial en Havebee (todo lo anterior a cada /clear). No se puede deshacer."
-            case (false, true): "Se borra de las archivadas. No se puede deshacer."
+            case (true, true): String(localized: "Se borra su historial en Havebee (todo lo anterior a cada /clear). No se puede deshacer.")
+            case (false, true): String(localized: "Se borra de las archivadas. No se puede deshacer.")
             }
             // Si está en algo (la misma regla que ⌘W), que se sepa antes de elegir: «Archivarla» y
             // «Eliminar sesión» lo cortan sin volver a preguntar.
             let busy = runtimes[id].flatMap { rt in
                 rt.isRunning ? InterruptRule.removalNote(status: rt.status, isAgent: rt.kind.isAgent, foregroundJob: rt.runningJob) : nil
             }
-            let everywhere = accountSync == nil ? nil : "Se elimina también de tus otras computadoras."
-            pendingRemoval = PendingRemoval(item: item, title: "¿Eliminar «\(ctx.session.name)»?",
+            let everywhere = accountSync == nil ? nil : String(localized: "Se elimina también de tus otras computadoras.")
+            pendingRemoval = PendingRemoval(item: item, title: String(localized: "¿Eliminar «\(ctx.session.name)»?"),
                                             message: [busy, message, everywhere].compactMap { $0 }.joined(separator: " "), isWorktree: false,
                                             offersArchive: !archived)
         }
@@ -99,7 +99,7 @@ extension AppStore {
                 if force || deleteBranch {
                     guard let review, review.valid, confirmation == ctx.branch.name,
                           !deleteBranch || review.canDeleteBranch else {
-                        alert = AppAlert(title: "Hace falta confirmar el borrado", message: "Revisá el worktree y escribí exactamente el nombre de la rama.")
+                        alert = AppAlert(title: String(localized: "Hace falta confirmar el borrado"), message: String(localized: "Revisá el worktree y escribí exactamente el nombre de la rama."))
                         return false
                     }
                 }
@@ -121,7 +121,7 @@ extension AppStore {
                 if let review {
                     let fresh = await Task.detached { WorktreeRemovalReview.inspect(branch: name, path: path, repo: repo, git: git) }.value
                     guard fresh.valid, fresh == review, fresh.operation == nil else {
-                        alert = AppAlert(title: "El worktree cambió", message: "No borré nada. Revisá de nuevo sus cambios, commits y rama antes de confirmar.")
+                        alert = AppAlert(title: String(localized: "El worktree cambió"), message: String(localized: "No borré nada. Revisá de nuevo sus cambios, commits y rama antes de confirmar."))
                         return false
                     }
                 }
@@ -133,14 +133,14 @@ extension AppStore {
                     guard fresh.valid, fresh.tip == review.tip, fresh.baseTip == review.baseTip,
                           fresh.operation == nil,
                           Set(fresh.changes).isSubset(of: Set(review.changes)), !fresh.locked || review.locked else {
-                        alert = AppAlert(title: "La limpieza cambió el worktree", message: "Se conservó la carpeta. Revisá otra vez el estado antes de borrarla.")
+                        alert = AppAlert(title: String(localized: "La limpieza cambió el worktree"), message: String(localized: "Se conservó la carpeta. Revisá otra vez el estado antes de borrarla."))
                         return false
                     }
                 }
                 let r = await Task.detached { git.removeWorktree(path, force: force, in: repo) }.value
                 guard r.ok else {
-                    alert = AppAlert(title: "No pude borrar el worktree",
-                                     message: "\(r.errorMessage)\n\nVolvé a revisar el cierre. Si hay cambios sin guardar, se exige escribir el nombre de la rama.")
+                    alert = AppAlert(title: String(localized: "No pude borrar el worktree"),
+                                     message: String(localized: "\(r.errorMessage)\n\nVolvé a revisar el cierre. Si hay cambios sin guardar, se exige escribir el nombre de la rama."))
                     return false
                 }
                 await cleanHerdSite(ctx.branch, project: ctx.project, path: path)
@@ -148,7 +148,7 @@ extension AppStore {
                 if deleteBranch, let tip = review?.tip {
                     let deletion = await Task.detached { git.deleteBranch(name, expectedTip: tip, force: true, in: repo) }.value
                     if !deletion.ok {
-                        alert = AppAlert(title: "El worktree se borró; la rama se conservó", message: deletion.errorMessage)
+                        alert = AppAlert(title: String(localized: "El worktree se borró; la rama se conservó"), message: deletion.errorMessage)
                     }
                 }
             } else if let path = ctx.branch.worktreePath, ctx.branch.mode == .worktree {
@@ -170,7 +170,7 @@ extension AppStore {
             scheduleSave()
             // Se lleva sus sesiones (con la conversación), las archivadas, los comandos, el color y el
             // ícono: volver a agregar el repo no los recupera, así que se puede deshacer.
-            offerUndo("Quitaste «\(p.name)» de Havebee") { [weak self] in
+            offerUndo(String(localized: "Quitaste «\(p.name)» de Havebee")) { [weak self] in
                 self?.restoreProject(p, at: index, select: selectionWasInside)
             }
             return true
@@ -200,7 +200,7 @@ extension AppStore {
             return runner.run(executable, ["unlink", site], cwd: project.path, environment: ["PATH": pathEnvironment], timeout: 60)
         }.value
         if let result, !result.ok {
-            alert = AppAlert(title: "Quedó pendiente quitar el sitio de Herd", message: "El worktree se borró. Sitio: \(site).\n\(result.errorMessage)")
+            alert = AppAlert(title: String(localized: "Quedó pendiente quitar el sitio de Herd"), message: String(localized: "El worktree se borró. Sitio: \(site).\n\(result.errorMessage)"))
         }
     }
 
@@ -210,7 +210,7 @@ extension AppStore {
         guard let name = WorktreeDatabase.mysqlName(stored: branch.ownDatabase) else { return }
         let path = HerdSites.defaultRoot(home: environment.home).appendingPathComponent("bin").path + ":" + currentPATH
         guard let mysql = environment.processes.resolve("mysql", path: path) else {
-            alert = AppAlert(title: "Quedó pendiente borrar la base «\(name)»", message: "El worktree se borró, pero no encontré el cliente de MySQL para borrar su base.")
+            alert = AppAlert(title: String(localized: "Quedó pendiente borrar la base «\(name)»"), message: String(localized: "El worktree se borró, pero no encontré el cliente de MySQL para borrar su base."))
             return
         }
         let env = (try? String(contentsOfFile: (project.path as NSString).appendingPathComponent(".env"), encoding: .utf8)) ?? ""
@@ -225,7 +225,7 @@ extension AppStore {
             ProcessCommandRunner().run(mysql, args, cwd: project.path, environment: environment, timeout: 60)
         }.value
         if !result.ok {
-            alert = AppAlert(title: "Quedó pendiente borrar la base «\(name)»", message: "El worktree se borró.\n\(result.errorMessage)")
+            alert = AppAlert(title: String(localized: "Quedó pendiente borrar la base «\(name)»"), message: String(localized: "El worktree se borró.\n\(result.errorMessage)"))
         }
     }
 
@@ -256,7 +256,7 @@ extension AppStore {
         }.value
         // Sin carpeta no hay nada que limpiar (y git solo poda el registro).
         guard let command, FileManager.default.fileExists(atPath: path),
-              let runId = runScript(name: "Cerrar \(branch.name)", command: command, projectId: project.id, branchId: branch.id,
+              let runId = runScript(name: String(localized: "Cerrar \(branch.name)"), command: command, projectId: project.id, branchId: branch.id,
                                     environment: ProjectScripts.environment(rootPath: projectPath, worktreePath: path, branch: branch.name)),
               let run = commandRuns.first(where: { $0.id == runId }) else { return }
         let deadline = Date().addingTimeInterval(archiveTimeout)
@@ -267,13 +267,12 @@ extension AppStore {
             // Como «Detener»: Ctrl+C y cortarlo aunque el shell ignore SIGTERM. Al quitar la rama se cierra su terminal.
             run.terminal?.sendInput([3])
             run.terminal?.hangUp()
-            alert = AppAlert(title: "La limpieza de «\(branch.name)» tardó demasiado",
-                             message: "\(command)\n\nLa corté a los \(Int(archiveTimeout)) s y seguí con el borrado del worktree.")
+            alert = AppAlert(title: String(localized: "La limpieza de «\(branch.name)» tardó demasiado"),
+                             message: String(localized: "\(command)\n\nLa corté a los \(Int(archiveTimeout)) s y seguí con el borrado del worktree."))
         } else if let code = run.exitCode, code != 0 {
             let output = Self.lastLines(run.terminal?.fullText() ?? "", count: 8)
-            alert = AppAlert(title: "La limpieza de «\(branch.name)» terminó con error (código \(code))",
-                             message: ([command, output].filter { !$0.isEmpty }).joined(separator: "\n\n")
-                                + "\n\nSeguí con el borrado del worktree igual.")
+            alert = AppAlert(title: String(localized: "La limpieza de «\(branch.name)» terminó con error (código \(code))"),
+                             message: [command, output, String(localized: "Seguí con el borrado del worktree igual.")].filter { !$0.isEmpty }.joined(separator: "\n\n"))
         }
     }
 
@@ -306,16 +305,17 @@ extension AppStore {
     func remoteSummary(_ branchIds: Set<UUID>) -> String? {
         let labels = remoteOperations.filter { branchIds.contains($0.key) }.map(\.value.label)
         guard let first = labels.first else { return nil }
-        return labels.count == 1 ? "Se cancela «\(first)»." : "Se cancelan \(labels.count) operaciones con el remoto."
+        return labels.count == 1 ? String(localized: "Se cancela «\(first)».") : String(localized: "Se cancelan \(labels.count) operaciones con el remoto.")
     }
 
     /// «Se detienen 2 comandos y 1 sesión.» (nil si no corre nada).
     static func stoppingSummary(commands: Int, sessions: Int) -> String? {
         var parts: [String] = []
         if commands > 0 { parts.append(commands == 1 ? "1 comando" : "\(commands) comandos") }
-        if sessions > 0 { parts.append(sessions == 1 ? "1 sesión" : "\(sessions) sesiones") }
+        if sessions > 0 { parts.append(sessions == 1 ? String(localized: "1 sesión") : "\(sessions) sesiones") }
         guard !parts.isEmpty else { return nil }
-        return "\(commands + sessions == 1 ? "Se detiene" : "Se detienen") \(parts.joined(separator: " y "))."
+        let what = NameList.text(parts, quoted: false)
+        return commands + sessions == 1 ? String(localized: "Se detiene \(what).") : String(localized: "Se detienen \(what).")
     }
 
     /// Corta las sesiones pero las deja en Hive, dormidas (por si después no se pueden quitar). Una

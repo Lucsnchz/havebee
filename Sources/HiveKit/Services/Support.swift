@@ -67,7 +67,7 @@ enum ExternalApps {
     }
 
     private static func isXcodeProject(_ dir: String) -> Bool {
-        FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent("Package.swift"))
+        FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(String(localized: "Package.swift")))
             || ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).contains { $0.hasSuffix(".xcodeproj") }
     }
 

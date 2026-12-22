@@ -77,7 +77,7 @@ struct HiveCommands: Commands {
         let runtime = selected.flatMap { store.runtimes[$0.session.id] }
         let panels = HiveNavigator.sidePanels(selected)
         // Con el agente sin instalar, ⌘T no abre una sesión que no arranca: avisa cómo instalarlo.
-        Button(target.map { "Nueva sesión de \($0.kind.defaultName)" + (availability.isInstalled($0.kind) ? "" : " (no instalado)") }
+        Button(target.map { availability.isInstalled($0.kind) ? "Nueva sesión de \($0.kind.defaultName)" : "Nueva sesión de \($0.kind.defaultName) (no instalado)" }
                ?? "Nueva sesión") {
             HiveNavigator.newSession(store)
         }
@@ -94,7 +94,7 @@ struct HiveCommands: Commands {
                 Button {
                     HiveNavigator.newSession(store, kind: kind)
                 } label: {
-                    Label { Text(installed ? kind.label : "\(kind.label) (no instalado)") } icon: { Image(nsImage: AgentLogo.menuImage(kind)) }
+                    Label { Text(installed ? kind.label : String(localized: "\(kind.label) (no instalado)")) } icon: { Image(nsImage: AgentLogo.menuImage(kind)) }
                 }
                 .disabled(!installed)
             }
@@ -259,43 +259,43 @@ extension HiveCommands {
             return text
         }
 
-        static let addProject = Shortcut("Agregar proyecto", "o")
-        static let closeWindow = Shortcut("Cerrar ventana", "w", [.command, .shift])
-        static let newSession = Shortcut("Nueva sesión", "t")
-        static let newSessionWithPrompt = Shortcut("Nueva sesión con un pedido", "t", [.command, .shift])
-        static let newBranch = Shortcut("Nueva rama", "n", [.command, .shift])
-        static let restart = Shortcut("Reiniciar", "r")
-        static let stop = Shortcut("Detener", ".")
-        static let archive = Shortcut("Archivar", "w")
-        static let history = Shortcut("Historial", "1", [.command, .option])
-        static let changes = Shortcut("Cambios", "2", [.command, .option])
-        static let beside = Shortcut("Ver otra al lado", "d")
-        static let leftPane = Shortcut("Pasar al panel izquierdo", .leftArrow, [.command, .option])
-        static let rightPane = Shortcut("Pasar al panel derecho", .rightArrow, [.command, .option])
-        static let home = Shortcut("Inicio", "h", [.command, .shift])
-        static let search = Shortcut("Buscar", "k")
-        static let nextWaiting = Shortcut("Siguiente que te espera", "j")
-        static let nextSession = Shortcut("Sesión siguiente", "]", [.command, .shift])
-        static let previousSession = Shortcut("Sesión anterior", "[", [.command, .shift])
-        static let moveTabLeft = Shortcut("Mover pestaña a la izquierda", .leftArrow, [.command, .option, .shift])
-        static let moveTabRight = Shortcut("Mover pestaña a la derecha", .rightArrow, [.command, .option, .shift])
-        static let nextProject = Shortcut("Proyecto siguiente", .downArrow, [.command, .option])
-        static let previousProject = Shortcut("Proyecto anterior", .upArrow, [.command, .option])
-        static let find = Shortcut("Buscar en la terminal", "f")
-        static let findNext = Shortcut("Buscar siguiente", "g")
-        static let findPrevious = Shortcut("Buscar anterior", "g", [.command, .shift])
-        static let useSelection = Shortcut("Usar la selección para buscar", "e")
-        static let clearTerminal = Shortcut("Limpiar terminal", "k", [.command, .option])
-        static let zoomIn = Shortcut("Agrandar texto", "+")
+        static let addProject = Shortcut(String(localized: "Agregar proyecto"), "o")
+        static let closeWindow = Shortcut(String(localized: "Cerrar ventana"), "w", [.command, .shift])
+        static let newSession = Shortcut(String(localized: "Nueva sesión"), "t")
+        static let newSessionWithPrompt = Shortcut(String(localized: "Nueva sesión con un pedido"), "t", [.command, .shift])
+        static let newBranch = Shortcut(String(localized: "Nueva rama"), "n", [.command, .shift])
+        static let restart = Shortcut(String(localized: "Reiniciar"), "r")
+        static let stop = Shortcut(String(localized: "Detener"), ".")
+        static let archive = Shortcut(String(localized: "Archivar"), "w")
+        static let history = Shortcut(String(localized: "Historial"), "1", [.command, .option])
+        static let changes = Shortcut(String(localized: "Cambios"), "2", [.command, .option])
+        static let beside = Shortcut(String(localized: "Ver otra al lado"), "d")
+        static let leftPane = Shortcut(String(localized: "Pasar al panel izquierdo"), .leftArrow, [.command, .option])
+        static let rightPane = Shortcut(String(localized: "Pasar al panel derecho"), .rightArrow, [.command, .option])
+        static let home = Shortcut(String(localized: "Inicio"), "h", [.command, .shift])
+        static let search = Shortcut(String(localized: "Buscar"), "k")
+        static let nextWaiting = Shortcut(String(localized: "Siguiente que te espera"), "j")
+        static let nextSession = Shortcut(String(localized: "Sesión siguiente"), "]", [.command, .shift])
+        static let previousSession = Shortcut(String(localized: "Sesión anterior"), "[", [.command, .shift])
+        static let moveTabLeft = Shortcut(String(localized: "Mover pestaña a la izquierda"), .leftArrow, [.command, .option, .shift])
+        static let moveTabRight = Shortcut(String(localized: "Mover pestaña a la derecha"), .rightArrow, [.command, .option, .shift])
+        static let nextProject = Shortcut(String(localized: "Proyecto siguiente"), .downArrow, [.command, .option])
+        static let previousProject = Shortcut(String(localized: "Proyecto anterior"), .upArrow, [.command, .option])
+        static let find = Shortcut(String(localized: "Buscar en la terminal"), "f")
+        static let findNext = Shortcut(String(localized: "Buscar siguiente"), "g")
+        static let findPrevious = Shortcut(String(localized: "Buscar anterior"), "g", [.command, .shift])
+        static let useSelection = Shortcut(String(localized: "Usar la selección para buscar"), "e")
+        static let clearTerminal = Shortcut(String(localized: "Limpiar terminal"), "k", [.command, .option])
+        static let zoomIn = Shortcut(String(localized: "Agrandar texto"), "+")
         /// ⌘= hace lo mismo que ⌘+ (en un teclado de EE. UU. el + necesita Shift). No tiene ítem
         /// propio en el menú: lo atiende `handleKeyDown`.
-        static let zoomInAlternate = Shortcut("Agrandar texto (=)", "=")
-        static let zoomOut = Shortcut("Achicar texto", "-")
-        static let actualSize = Shortcut("Tamaño real", "0")
+        static let zoomInAlternate = Shortcut(String(localized: "Agrandar texto (=)"), "=")
+        static let zoomOut = Shortcut(String(localized: "Achicar texto"), "-")
+        static let actualSize = Shortcut(String(localized: "Tamaño real"), "0")
         /// ⌘1…⌘9: pestañas del proyecto abierto.
-        static let tabs = (1...9).map { Shortcut("Pestaña \($0)", KeyEquivalent(Character("\($0)"))) }
+        static let tabs = (1...9).map { Shortcut(String(localized: "Pestaña \($0)"), KeyEquivalent(Character("\($0)"))) }
         /// ⌃⌘1…⌃⌘9: proyectos en el orden en que se ven (fijados, activos, apagados y «Terminales»).
-        static let projects = (1...9).map { Shortcut("Proyecto \($0)", KeyEquivalent(Character("\($0)")), [.command, .control]) }
+        static let projects = (1...9).map { Shortcut(String(localized: "Proyecto \($0)"), KeyEquivalent(Character("\($0)")), [.command, .control]) }
 
         /// ⌘N de la pestaña en `index` (desde 0), si es una de las nueve primeras.
         static func tab(_ index: Int) -> Shortcut? { tabs.indices.contains(index) ? tabs[index] : nil }
@@ -313,13 +313,13 @@ extension HiveCommands {
 
         /// Atajos de macOS que Hive no reemplaza: ninguno de los nuestros puede coincidir.
         static let system: [Shortcut] = [
-            Shortcut("Salir", "q"), Shortcut("Ocultar", "h"), Shortcut("Ocultar otras", "h", [.command, .option]),
-            Shortcut("Minimizar", "m"), Shortcut("Ajustes", ","), Shortcut("Deshacer", "z"),
-            Shortcut("Rehacer", "z", [.command, .shift]), Shortcut("Cortar", "x"), Shortcut("Copiar", "c"),
-            Shortcut("Pegar", "v"), Shortcut("Seleccionar todo", "a"), Shortcut("Ayuda", "?"),
-            Shortcut("Pantalla completa", "f", [.command, .control]), Shortcut("Barra lateral", "s", [.command, .control]),
-            Shortcut("Barra lateral (oculto)", "s", [.command, .option]), Shortcut("Barra de herramientas", "t", [.command, .option]),
-            Shortcut("Cambiar de ventana", "`"), Shortcut("Emoji", " "), Shortcut("Emoji (oculto)", " ", [.command, .control]),
+            Shortcut(String(localized: "Salir"), "q"), Shortcut(String(localized: "Ocultar"), "h"), Shortcut(String(localized: "Ocultar otras"), "h", [.command, .option]),
+            Shortcut(String(localized: "Minimizar"), "m"), Shortcut(String(localized: "Ajustes"), ","), Shortcut(String(localized: "Deshacer"), "z"),
+            Shortcut(String(localized: "Rehacer"), "z", [.command, .shift]), Shortcut(String(localized: "Cortar"), "x"), Shortcut(String(localized: "Copiar"), "c"),
+            Shortcut(String(localized: "Pegar"), "v"), Shortcut(String(localized: "Seleccionar todo"), "a"), Shortcut(String(localized: "Ayuda"), "?"),
+            Shortcut(String(localized: "Pantalla completa"), "f", [.command, .control]), Shortcut(String(localized: "Barra lateral"), "s", [.command, .control]),
+            Shortcut(String(localized: "Barra lateral (oculto)"), "s", [.command, .option]), Shortcut(String(localized: "Barra de herramientas"), "t", [.command, .option]),
+            Shortcut(String(localized: "Cambiar de ventana"), "`"), Shortcut("Emoji", " "), Shortcut("Emoji (oculto)", " ", [.command, .control]),
         ]
     }
 }

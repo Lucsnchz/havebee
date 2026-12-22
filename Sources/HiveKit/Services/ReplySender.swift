@@ -93,20 +93,20 @@ enum ReplySender {
         case .permission:
             // Un aviso viejo de «Tu turno» puede llegar cuando la sesión ya pide permiso. Mejor que lo veas vos.
             handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                     alert: AppAlert(title: "La sesión está pidiendo permiso",
-                                     message: "No escribí tu respuesta para no contestar el pedido sin querer. Fijate qué pide; tu respuesta quedó en el portapapeles."))
+                     alert: AppAlert(title: String(localized: "La sesión está pidiendo permiso"),
+                                     message: String(localized: "No escribí tu respuesta para no contestar el pedido sin querer. Fijate qué pide; tu respuesta quedó en el portapapeles.")))
             return .heldForPermission
         case .limit:
             handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                     alert: AppAlert(title: "Claude está en pausa por el límite de uso",
-                                     message: "No escribí tu respuesta: Claude puede estar preguntando qué hacer hasta que se libere. Quedó en el portapapeles."))
+                     alert: AppAlert(title: String(localized: "Claude está en pausa por el límite de uso"),
+                                     message: String(localized: "No escribí tu respuesta: Claude puede estar preguntando qué hacer hasta que se libere. Quedó en el portapapeles.")))
             return .heldForLimit
         case nil:
             guard let rt = store.runtimes[sessionId], let terminal = rt.terminal else { return .missing }
             if rt.draft.hasAnyLetter {
                 handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                         alert: AppAlert(title: "La sesión tiene algo a medio escribir en la terminal",
-                                         message: "No escribí tu respuesta para no mandarla pegada a eso. Quedó en el portapapeles."))
+                         alert: AppAlert(title: String(localized: "La sesión tiene algo a medio escribir en la terminal"),
+                                         message: String(localized: "No escribí tu respuesta para no mandarla pegada a eso. Quedó en el portapapeles.")))
                 return .heldForDraft
             }
             let bracketed = terminal.terminalStateSnapshot().bracketedPasteMode
@@ -120,7 +120,7 @@ enum ReplySender {
         case .closed, .starting, .silent:
             // Sin proceso no hay a quién escribirle: abrimos la sesión y dejamos el texto a mano.
             handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
-                     alert: AppAlert(title: "Copié tu respuesta", message: "Pegala cuando arranque la sesión."))
+                     alert: AppAlert(title: String(localized: "Copié tu respuesta"), message: String(localized: "Pegala cuando arranque la sesión.")))
             return .copied
         }
     }

@@ -69,30 +69,30 @@ extension AppStore {
 
         var text: String {
             switch self {
-            case .ready: "Quedó a mitad de una tarea."
-            case .resuming: "Retomando la tarea…"
-            case .blocked(let reason): "Quedó a mitad de una tarea, pero \(reason)."
+            case .ready: String(localized: "Quedó a mitad de una tarea.")
+            case .resuming: String(localized: "Retomando la tarea…")
+            case .blocked(let reason): String(localized: "Quedó a mitad de una tarea, pero \(reason).")
             }
         }
     }
 
     func interruptedState(_ session: Session, branch: Branch, project: Project) -> InterruptedState {
         if let reason = resumeBlock(branch, project: project) { return .blocked(reason) }
-        if runtimes[session.id]?.lostConversation == true { return .blocked("no encuentro su conversación: al abrirla empieza una nueva") }
+        if runtimes[session.id]?.lostConversation == true { return .blocked(String(localized: "no encuentro su conversación: al abrirla empieza una nueva")) }
         return resuming.contains(session.id) || runtimes[session.id]?.isLaunching == true ? .resuming : .ready
     }
 
     /// Por qué no se puede poner a trabajar a nadie en esa rama: el agente seguiría su tarea en otra, o en
     /// una carpeta que no está.
     private func resumeBlock(_ branch: Branch, project: Project) -> String? {
-        if removingBranches.contains(branch.id) { return "la rama se está quitando" }
-        if branch.setupCommand != nil { return "la rama todavía se está preparando" }
-        if isMissing(branch) { return "no encuentro la carpeta de la rama" }
+        if removingBranches.contains(branch.id) { return String(localized: "la rama se está quitando") }
+        if branch.setupCommand != nil { return String(localized: "la rama todavía se está preparando") }
+        if isMissing(branch) { return String(localized: "no encuentro la carpeta de la rama") }
         if !isActive(branch, in: project) {
             let head = mainHead(of: project.id)
-            return head.isEmpty ? "la carpeta está en otra rama" : "la carpeta está en «\(head)»"
+            return head.isEmpty ? String(localized: "la carpeta está en otra rama") : String(localized: "la carpeta está en «\(head)»")
         }
-        return gitProblems[project.id] != nil && !headConfirmed(branch, in: project) ? "git no responde en este proyecto" : nil
+        return gitProblems[project.id] != nil && !headConfirmed(branch, in: project) ? String(localized: "git no responde en este proyecto") : nil
     }
 
     /// Las que se pueden retomar ahora: ni las que ya volvieron a arrancar, ni las que tienen algo que lo impide.
@@ -109,7 +109,7 @@ extension AppStore {
         let ready = resumable(ids)
         guard !ready.isEmpty else { return }
         resuming += ready
-        showNotice(ready.count == 1 ? "Retomando la tarea interrumpida" : "Retomando \(ready.count) tareas")
+        showNotice(ready.count == 1 ? String(localized: "Retomando la tarea interrumpida") : String(localized: "Retomando \(ready.count) tareas"))
         continueResuming()
     }
 

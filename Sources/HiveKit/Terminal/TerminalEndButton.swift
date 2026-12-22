@@ -22,7 +22,7 @@ struct TerminalEndButton: View {
     let terminal: HiveTerminalView
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static func text(hasNewOutput: Bool) -> String { hasNewOutput ? "Hay salida nueva" : "Ir al final" }
+    static func text(hasNewOutput: Bool) -> String { hasNewOutput ? String(localized: "Hay salida nueva") : String(localized: "Ir al final") }
 
     var body: some View {
         let reading = terminal.reading

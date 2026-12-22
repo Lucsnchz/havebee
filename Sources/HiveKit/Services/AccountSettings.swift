@@ -46,9 +46,9 @@ public enum AccountKeychainError: Error, Equatable {
     public var message: String {
         switch self {
         case .status(errSecUserCanceled), .status(errSecAuthFailed):
-            "No me diste permiso para usar el llavero. Sin eso Havebee no puede guardar la clave de tu cuenta."
+            String(localized: "No me diste permiso para usar el llavero. Sin eso Havebee no puede guardar la clave de tu cuenta.")
         case .status(let status):
-            "No pude usar el llavero de la Mac (\((SecCopyErrorMessageString(status, nil) as String?) ?? "error \(status)"))."
+            String(localized: "No pude usar el llavero de la Mac (\((SecCopyErrorMessageString(status, nil) as String?) ?? "error \(status)")).")
         }
     }
 }
@@ -89,7 +89,7 @@ public final class AccountKeychain: AccountSecretStoring, @unchecked Sendable {
         guard update == errSecItemNotFound else { throw AccountKeychainError.status(update) }
         var item = query
         item[kSecValueData as String] = data
-        item[kSecAttrLabel as String] = "Cuenta de Havebee"
+        item[kSecAttrLabel as String] = String(localized: "Cuenta de Havebee")
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw AccountKeychainError.status(status) }

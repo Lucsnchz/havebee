@@ -26,12 +26,18 @@ struct WaitingPermission: Equatable {
 
 /// Por qué un pedido ya no se puede contestar desde el Inicio.
 struct PermissionNote: Equatable {
-    enum Reason: String {
-        case seen = "Ya lo viste en la terminal: contestalo ahí."
-        case tooLong = "Es muy largo para leerlo acá: contestalo en la terminal."
-        case expired = "Pasaron 10 minutos: contestalo en la terminal."
-        case gone = "Claude ya no espera la respuesta desde acá: mirá la terminal."
-        case notDelivered = "Tu respuesta no le llegó: contestalo en la terminal."
+    enum Reason {
+        case seen, tooLong, expired, gone, notDelivered
+
+        var text: String {
+            switch self {
+            case .seen: String(localized: "Ya lo viste en la terminal: contestalo ahí.")
+            case .tooLong: String(localized: "Es muy largo para leerlo acá: contestalo en la terminal.")
+            case .expired: String(localized: "Pasaron 10 minutos: contestalo en la terminal.")
+            case .gone: String(localized: "Claude ya no espera la respuesta desde acá: mirá la terminal.")
+            case .notDelivered: String(localized: "Tu respuesta no le llegó: contestalo en la terminal.")
+            }
+        }
     }
 
     let key: PermissionRequestKey
@@ -68,7 +74,7 @@ extension AppStore {
         } catch {
             permissionDesk = nil
             permissionDeskFailed = true
-            showNotice("No pude preparar los permisos desde el Inicio: se contestan en la terminal.")
+            showNotice(String(localized: "No pude preparar los permisos desde el Inicio: se contestan en la terminal."))
         }
     }
 
@@ -99,7 +105,7 @@ extension AppStore {
         guard let rt = runtimes[sessionId], let index = rt.permissionOffers.firstIndex(where: { $0.id == id }), let desk = permissionDesk,
               environment.settings().answersPermissions, rt.status == .attention, rt.isRunning,
               environment.now() < rt.permissionOffers[index].expires else {
-            showNotice("Ese pedido ya no espera una respuesta: no se mandó nada.")
+            showNotice(String(localized: "Ese pedido ya no espera una respuesta: no se mandó nada."))
             return
         }
         guard rt.permissionOffers[index].answer == nil else { return }

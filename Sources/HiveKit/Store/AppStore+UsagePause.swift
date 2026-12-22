@@ -40,7 +40,7 @@ extension AppStore {
         guard let release = pause.releasesAt, now >= release else { return }
         rt.releasedTicks += 1
         guard rt.releasedTicks >= (pause.mayResumeAlone ? Self.resumeGrace : Self.pauseRefresh) else { return }
-        endPause(rt, "El límite ya se liberó: escribile para seguir.")
+        endPause(rt, String(localized: "El límite ya se liberó: escribile para seguir."))
     }
 
     /// Lo que dice Claude de su espera.
@@ -48,11 +48,11 @@ extension AppStore {
         guard var pause = rt.pause else { return }
         switch change {
         case .needsEnter:
-            endPause(rt, "El límite ya se liberó: apretá Enter para seguir.")
+            endPause(rt, String(localized: "El límite ya se liberó: apretá Enter para seguir."))
         case .cancelled:
             let now = environment.now()
             if let release = pause.releasesAt, now >= release {
-                endPause(rt, "El límite ya se liberó: escribile para seguir.")
+                endPause(rt, String(localized: "El límite ya se liberó: escribile para seguir."))
                 return
             }
             pause.stopWaiting()

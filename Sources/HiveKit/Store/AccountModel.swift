@@ -143,7 +143,7 @@ public final class AccountModel {
     public func sendCode(to email: String) async {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard Self.looksLikeEmail(email) else {
-            error = "Revisá el mail: tiene que ser como nombre@ejemplo.com."
+            error = String(localized: "Revisá el mail: tiene que ser como nombre@ejemplo.com.")
             return
         }
         notice = nil
@@ -157,7 +157,7 @@ public final class AccountModel {
         guard case .awaitingCode(let email) = phase else { return }
         let code = code.filter(\.isNumber)
         guard code.count == 6 else {
-            error = "El código tiene 6 cifras."
+            error = String(localized: "El código tiene 6 cifras.")
             return
         }
         await perform {
@@ -290,7 +290,7 @@ public final class AccountModel {
             info = accountInfo
             self.devices = devices.map { device in
                 let name = device.label.flatMap { try? DeviceLabel.open($0, device: device.id, key: key) }
-                return Device(id: device.id, name: name ?? (device.approved ? "Computadora sin nombre" : "Computadora nueva"),
+                return Device(id: device.id, name: name ?? (device.approved ? String(localized: "Computadora sin nombre") : String(localized: "Computadora nueva")),
                               approved: device.approved, current: device.current, lastSeen: device.lastSeenAt, via: device.approvedVia)
             }
             // Esta primero; después las aprobadas por nombre y al final las que esperan.
@@ -334,12 +334,12 @@ public final class AccountModel {
             do {
                 try await AccountFlows.approve(api: self.api, invite: invite, code: code, accountId: stored.accountId, key: key)
             } catch VaultError.wrongCode {
-                self.error = "El código no coincide. Revisá que sea el que muestra la computadora nueva."
+                self.error = String(localized: "El código no coincide. Revisá que sea el que muestra la computadora nueva.")
                 return
             }
             approved = true
             self.invites.removeAll { $0.id == invite.id }
-            self.notice = "Listo: la computadora nueva ya puede entrar."
+            self.notice = String(localized: "Listo: la computadora nueva ya puede entrar.")
         }
         if approved { await refresh() }
         return approved
@@ -389,7 +389,7 @@ public final class AccountModel {
     public func confirmKit(_ text: String) -> Bool {
         guard let kit, var stored = credentials else { return false }
         guard RecoveryKit.matches(text, group: kit.group, of: kit.code) else {
-            error = "Ese no es el grupo \(kit.group). Revisá el kit que guardaste."
+            error = String(localized: "Ese no es el grupo \(kit.group). Revisá el kit que guardaste.")
             return false
         }
         stored.kitSaved = true
@@ -441,13 +441,13 @@ public final class AccountModel {
     public func deleteAccount(code: String) async -> Bool {
         let code = code.filter(\.isNumber)
         guard code.count == 6 else {
-            error = "El código tiene 6 cifras."
+            error = String(localized: "El código tiene 6 cifras.")
             return false
         }
         var done = false
         await perform {
             if let due = try await self.api.deleteAccount(code: code) {
-                self.notice = "Tu cuenta se va a borrar el \(Self.dateText(due)). Hasta entonces lo podés cancelar desde cualquiera de tus computadoras aprobadas."
+                self.notice = String(localized: "Tu cuenta se va a borrar el \(Self.dateText(due)). Hasta entonces lo podés cancelar desde cualquiera de tus computadoras aprobadas.")
                 if let info = self.info {
                     self.info = AccountInfo(id: info.id, email: info.email, hasKey: info.hasKey, approved: info.approved,
                                             usageBytes: info.usageBytes, quotaBytes: info.quotaBytes, deletionDueAt: due,
@@ -455,7 +455,7 @@ public final class AccountModel {
                 }
             } else {
                 // Un servidor de antes de las 72 horas siempre.
-                self.clear(notice: "Borraste tu cuenta. Lo que está en esta computadora no se tocó.")
+                self.clear(notice: String(localized: "Borraste tu cuenta. Lo que está en esta computadora no se tocó."))
             }
             done = true
         }
@@ -514,15 +514,15 @@ public final class AccountModel {
                 }
                 guard now.timeIntervalSince(since) >= environment.signOutConfirmation else { return }
             }
-            clear(notice: "Esta computadora ya no está en la cuenta: la sacaron desde otra o se borró la cuenta.")
+            clear(notice: String(localized: "Esta computadora ya no está en la cuenta: la sacaron desde otra o se borró la cuenta."))
         case AccountAPIError.offline where quiet:
             break
         case let failure as AccountAPIError:
             error = failure.message
         case VaultError.wrongCode:
-            error = "Ese kit no es el de esta cuenta, o está mal escrito."
+            error = String(localized: "Ese kit no es el de esta cuenta, o está mal escrito.")
         case is VaultError:
-            error = "La respuesta del servidor no pasó la verificación de seguridad. No se usó."
+            error = String(localized: "La respuesta del servidor no pasó la verificación de seguridad. No se usó.")
         case let failure as AccountKeychainError:
             error = failure.message
         default:

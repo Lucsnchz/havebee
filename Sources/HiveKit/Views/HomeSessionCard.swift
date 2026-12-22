@@ -93,7 +93,7 @@ struct HomeSessionCard: View {
             if let permission {
                 HomePermissionView(session: session, offer: permission, count: rt?.permissionCount ?? 1).id(permission.id)
             } else if offer == nil, let note = rt?.permissionNote, note.key == rt?.pendingPermission {
-                Label(note.reason.rawValue, systemImage: "info.circle")
+                Label(note.reason.text, systemImage: "info.circle")
                     .font(HiveFont.secondary)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -174,18 +174,18 @@ enum HomeCardAction: Equatable {
 
     var title: String {
         switch self {
-        case .reply: "Responder"
-        case .resume: "Seguir escribiendo"
-        case .read: "Leer"
-        case .decide: "Ver el pedido"
+        case .reply: String(localized: "Responder")
+        case .resume: String(localized: "Seguir escribiendo")
+        case .read: String(localized: "Leer")
+        case .decide: String(localized: "Ver el pedido")
         }
     }
 
     var help: String {
         switch self {
-        case .reply, .resume: "Leer la respuesta entera y contestar sin salir del Inicio"
-        case .read: "Leer la última respuesta entera sin abrir la sesión"
-        case .decide: "Plegar la respuesta que tenés abierta (no se pierde) y ver este permiso para contestarlo"
+        case .reply, .resume: String(localized: "Leer la respuesta entera y contestar sin salir del Inicio")
+        case .read: String(localized: "Leer la última respuesta entera sin abrir la sesión")
+        case .decide: String(localized: "Plegar la respuesta que tenés abierta (no se pierde) y ver este permiso para contestarlo")
         }
     }
 

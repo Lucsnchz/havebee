@@ -65,10 +65,10 @@ public enum HandoffDestination: Equatable, Sendable {
 
 /// «Seguir en otro dispositivo»: mandar sesiones por la carpeta sincronizada y traer las que llegan.
 extension AppStore {
-    static let noHandoffFolderMessage = """
+    static let noHandoffFolderMessage = String(localized: """
         No encontré iCloud Drive en esta Mac. Activalo en Ajustes del Sistema › tu nombre › iCloud › iCloud Drive, \
         en las dos Macs y con la misma cuenta, o elegí otra carpeta que sincronicen las dos.
-        """
+        """)
 
     var handoffWorkDir: URL { environment.paths.root.appendingPathComponent("handoff/work", isDirectory: true) }
 
@@ -88,7 +88,7 @@ extension AppStore {
     /// Dónde van los paquetes, como lo ves en Finder.
     public var handoffFolderLabel: String {
         if let custom = environment.handoff.customFolder() { return custom.lastPathComponent }
-        return environment.handoff.root() == nil ? "Sin carpeta" : "iCloud Drive"
+        return environment.handoff.root() == nil ? String(localized: "Sin carpeta") : "iCloud Drive"
     }
 
     // MARK: - Mandar
@@ -125,7 +125,7 @@ extension AppStore {
         environment.handoff.enable()
         let ids = ids.filter { id in sessionContext(id).map { !$0.session.isArchived && $0.session.sentAway == nil } ?? false }
         guard !ids.isEmpty else { return }
-        handoffProgress = HandoffProgress(phase: .working("Cerrando las sesiones…"))
+        handoffProgress = HandoffProgress(phase: .working(String(localized: "Cerrando las sesiones…")))
         sendingAway.formUnion(ids)
         defer { sendingAway.subtract(ids) }
         await stopForHandoff(ids)
@@ -141,13 +141,13 @@ extension AppStore {
         let result: HandoffExporter.Result
         switch outcome {
         case .failure(let error):
-            handoffProgress = HandoffProgress(phase: .failed("No pude guardar las sesiones: \(error.localizedDescription)"))
+            handoffProgress = HandoffProgress(phase: .failed(String(localized: "No pude guardar las sesiones: \(error.localizedDescription)")))
             return
         case .success(let value):
             result = value
         }
         guard let package = result.package else {
-            handoffProgress = HandoffProgress(phase: .failed("No pude guardar ninguna sesión."), failures: result.failures)
+            handoffProgress = HandoffProgress(phase: .failed(String(localized: "No pude guardar ninguna sesión.")), failures: result.failures)
             return
         }
         for item in package.manifest.items {
@@ -235,8 +235,8 @@ extension AppStore {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Usar esta carpeta"
-        panel.message = "Elegí una carpeta que sincronicen tus dos Macs. Havebee guarda las sesiones en «Havebee/Sesiones en camino»."
+        panel.prompt = String(localized: "Usar esta carpeta")
+        panel.message = String(localized: "Elegí una carpeta que sincronicen tus dos Macs. Havebee guarda las sesiones en «Havebee/Sesiones en camino».")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         environment.handoff.setCustomFolder(url)
         Task { await scanIncomingHandoffs() }
@@ -272,15 +272,15 @@ extension AppStore {
     /// Archivo › Traer del otro dispositivo…
     public func openReceiveFromOtherMac() async {
         guard environment.handoff.root() != nil else {
-            alert = AppAlert(title: "No encontré iCloud Drive", message: Self.noHandoffFolderMessage)
+            alert = AppAlert(title: String(localized: "No encontré iCloud Drive"), message: Self.noHandoffFolderMessage)
             return
         }
         environment.handoff.enable()
         dismissedHandoffs.removeAll()
         await scanIncomingHandoffs()
         guard let first = incomingHandoffs.first else {
-            alert = AppAlert(title: "No hay sesiones en camino",
-                             message: "Cuando en tu otro dispositivo elijas «Seguir en otro dispositivo», van a aparecer acá. Si ya las mandaste, esperá un momento a que iCloud las traiga.")
+            alert = AppAlert(title: String(localized: "No hay sesiones en camino"),
+                             message: String(localized: "Cuando en tu otro dispositivo elijas «Seguir en otro dispositivo», van a aparecer acá. Si ya las mandaste, esperá un momento a que iCloud las traiga."))
             return
         }
         openReceive(first.id)
@@ -329,12 +329,12 @@ extension AppStore {
         while !(await Task.detached(priority: .userInitiated) { package.missingFiles() }.value).isEmpty {
             guard Date() < deadline, handoffSheet != nil else {
                 handoffProgress = HandoffProgress(phase: .failed(
-                    "iCloud todavía no terminó de bajar las sesiones. Dejá esta Mac conectada a internet y volvé a intentar."))
+                    String(localized: "iCloud todavía no terminó de bajar las sesiones. Dejá esta Mac conectada a internet y volvé a intentar.")))
                 return
             }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
-        handoffProgress = HandoffProgress(phase: .working("Buscando tus proyectos…"))
+        handoffProgress = HandoffProgress(phase: .working(String(localized: "Buscando tus proyectos…")))
         let importer = handoffImporter
         let snapshot = projects
         var known = await Task.detached(priority: .userInitiated) { importer.knownProjects(snapshot) }.value
@@ -344,7 +344,7 @@ extension AppStore {
         var progress = HandoffProgress(phase: .done)
         var done: [UUID] = []
         for var item in package.manifest.items where selected.contains(item.id) {
-            handoffProgress?.phase = .working("Trayendo «\(item.session.name)»…")
+            handoffProgress?.phase = .working(String(localized: "Trayendo «\(item.session.name)»…"))
             // La carpeta no está cifrada: lo que diga el paquete no pone a trabajar a nadie sin que lo pidas.
             item.session.pendingWork?.onlyIfAsked = true
             let result = await installHandoffItem(item, from: package.url, machine: machine, known: known, worktree: worktree,
@@ -369,7 +369,7 @@ extension AppStore {
         }.value
         await scanIncomingHandoffs()
         progress.sessions = done
-        if done.isEmpty { progress.phase = .failed("No pude traer ninguna sesión.") }
+        if done.isEmpty { progress.phase = .failed(String(localized: "No pude traer ninguna sesión.")) }
         handoffProgress = progress
         refreshGit()
         // Las que quedaron a medias te esperan en el Inicio, con «Retomar».
@@ -394,7 +394,7 @@ extension AppStore {
                             worktree: HandoffImporter.WorktreeOptions, sentTree: String?, backups: URL? = nil,
                             report: @escaping @Sendable (String) -> Void) async -> Result<(HandoffImporter.Imported, UUID?), Error> {
         if let rt = runtimes[item.id], rt.isRunning || rt.isLaunching {
-            return .failure(HandoffError("Está abierta en esta computadora. Detenela y volvé a intentar."))
+            return .failure(HandoffError(String(localized: "Está abierta en esta computadora. Detenela y volvé a intentar.")))
         }
         do { try Handoff.validateAgent(item, replacing: sessionContext(item.id)?.session) } catch { return .failure(error) }
         let importer = { () -> HandoffImporter in

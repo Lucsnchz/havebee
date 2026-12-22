@@ -54,7 +54,7 @@ extension AppStore {
     private func isPreparing(_ branch: Branch) -> Bool {
         guard branch.setupCommand != nil else { return false }
         if let runId = preparationRuns[branch.id] { showRun(runId) }
-        showNotice("La sesión estará disponible cuando termine la preparación")
+        showNotice(String(localized: "La sesión estará disponible cuando termine la preparación"))
         return true
     }
 
@@ -94,13 +94,13 @@ extension AppStore {
             }
             switch result {
             case .started:
-                tell("Terminó la preparación de la rama: ya podés usarla.", status: .idle)
+                tell(String(localized: "Terminó la preparación de la rama: ya podés usarla."), status: .idle)
             case .missingAgent:
-                tell("La rama está lista, pero no encontré \(kind.label) en esta computadora. En la sesión está cómo instalarlo.",
-                     status: rt.status, label: "No se abrió")
+                tell(String(localized: "La rama está lista, pero no encontré \(kind.label) en esta computadora. En la sesión está cómo instalarlo."),
+                     status: rt.status, label: String(localized: "No se abrió"))
             case .missingFolder:
-                tell("Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee.",
-                     status: rt.status, label: "No se abrió")
+                tell(String(localized: "Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee."),
+                     status: rt.status, label: String(localized: "No se abrió"))
             case .missingConversation, .nothingPending: break // es nueva
             }
         }
@@ -254,7 +254,9 @@ extension AppStore {
                 environment.processes.start(terminal, executable: executable, args: plan.args, environment: plan.environmentList, directory: dir)
             } else {
                 let kind = ctx.session.kind
-                terminal.feed(text: "\r\n  No encontré `\(binary)` en tu PATH.\r\n\r\n  Para instalar \(kind.label):\r\n    \(kind.installHint)\r\n\r\n  Después tocá «Reintentar».\r\n")
+                let lines = [String(localized: "No encontré `\(binary)` en tu PATH."), "", String(localized: "Para instalar \(kind.label):"),
+                             "  \(kind.installHint)", "", String(localized: "Después tocá «Reintentar».")]
+                terminal.feed(text: "\r\n" + lines.map { $0.isEmpty ? "\r\n" : "  \($0)\r\n" }.joined())
                 started = false
             }
         } else {
@@ -293,7 +295,7 @@ extension AppStore {
             history.append(HistoryEntry(date: now, role: .marker, text: InterruptedWork.marker),
                            sessionId: id, agentName: ctx.session.kind.label)
             historyVersions[id, default: 0] += 1
-            if announces { showNotice("Retomando la tarea interrumpida") }
+            if announces { showNotice(String(localized: "Retomando la tarea interrumpida")) }
         }
         return started ? .started : .missingAgent
     }
@@ -355,8 +357,8 @@ extension AppStore {
         Task { [weak self, weak rt, weak terminal] in
             try? await Task.sleep(nanoseconds: UInt64((grace + 3) * 1_000_000_000))
             guard let self, !isShuttingDown, let rt, let terminal, rt.terminal === terminal, terminal.isProcessRunning else { return }
-            alert = AppAlert(title: rt.status == .stopping(restarting: true) ? "No pude reiniciar la sesión" : "No pude detener la sesión",
-                             message: "El proceso sigue abierto aunque lo corté. Puede estar esperando un disco o una red que no contesta: se va a cerrar cuando macOS lo suelte.")
+            alert = AppAlert(title: rt.status == .stopping(restarting: true) ? String(localized: "No pude reiniciar la sesión") : String(localized: "No pude detener la sesión"),
+                             message: String(localized: "El proceso sigue abierto aunque lo corté. Puede estar esperando un disco o una red que no contesta: se va a cerrar cuando macOS lo suelte."))
         }
     }
 
@@ -466,7 +468,7 @@ extension AppStore {
                     await waitForExit(terminal)
                 }
                 guard !terminal.isProcessRunning else {
-                    alert = AppAlert(title: "No pude cambiar de IA", message: "El proceso anterior sigue abierto. Detenelo y volvé a intentar.")
+                    alert = AppAlert(title: String(localized: "No pude cambiar de IA"), message: String(localized: "El proceso anterior sigue abierto. Detenelo y volvé a intentar."))
                     return
                 }
             }
@@ -483,7 +485,7 @@ extension AppStore {
                 }.value
             } catch {
                 if canFinishAgentSwitch(id, runtime: rt) {
-                    alert = AppAlert(title: "No pude guardar el contexto para cambiar de IA", message: error.localizedDescription)
+                    alert = AppAlert(title: String(localized: "No pude guardar el contexto para cambiar de IA"), message: error.localizedDescription)
                 }
                 return
             }
@@ -584,7 +586,7 @@ extension AppStore {
                 }
             }
         }
-        summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { "el diff de " + ($0 as NSString).lastPathComponent }
+        summary.unsent += diffReviews.keys.sorted().filter { unsentDiffComments(in: $0) > 0 }.map { String(localized: "el diff de \(($0 as NSString).lastPathComponent)") }
         summary.lost += commandRuns.filter(\.running).map(\.name)
         summary.operations = runningOperations()
         return summary
@@ -600,7 +602,7 @@ extension AppStore {
             guard let rt = runtimes[session.id] else { return false }
             return rt.isRunning && rt.kind.isAgent && rt.draft.hasText
         }
-        return sessions.map(\.name) + (homeReplies.hasManyText ? ["Responder a varias"] : []) + unsentPrompts
+        return sessions.map(\.name) + (homeReplies.hasManyText ? [String(localized: "Responder a varias")] : []) + unsentPrompts
     }
 
     /// Los pedidos que esperan un checkout que no se hizo. No cuentan el de una segunda opinión sin cambiar, que ya
@@ -611,7 +613,7 @@ extension AppStore {
             if let other = held.start.secondOpinionOf {
                 guard held.start.prompt != AgentHandoff.secondOpinionPrompt, sessionContext(other)?.session.isArchived == false else { return nil }
             }
-            return "el pedido para la rama \(branch.name)"
+            return String(localized: "el pedido para la rama \(branch.name)")
         }
     }
 
@@ -620,14 +622,14 @@ extension AppStore {
     private func runningOperations() -> [String] {
         var operations: [String] = []
         let git = gitOperations + remoteOperations.count + removingBranches.count
-        if git > 0 { operations.append(git == 1 ? "una operación de git" : "\(git) operaciones de git") }
+        if git > 0 { operations.append(git == 1 ? String(localized: "una operación de git") : String(localized: "\(git) operaciones de git")) }
         for id in cloningAway {
-            operations.append(awayProjects.first { $0.id == id }.map { "el clon de «\($0.name)»" } ?? "un clon")
+            operations.append(awayProjects.first { $0.id == id }.map { String(localized: "el clon de «\($0.name)»") } ?? String(localized: "un clon"))
         }
         if !sendingAway.isEmpty {
-            operations.append("un envío a otra computadora")
+            operations.append(String(localized: "un envío a otra computadora"))
         } else if handoffProgress?.isBusy == true {
-            operations.append("las sesiones que estás trayendo")
+            operations.append(String(localized: "las sesiones que estás trayendo"))
         }
         return operations
     }
@@ -667,7 +669,7 @@ extension AppStore {
         if wasOpen {
             select(neighbor.map { .session($0) } ?? .branch(ctx.branch.id))
         }
-        offerUndo("Archivaste «\(ctx.session.name)»") { [weak self] in self?.restoreArchived(id, select: wasOpen, beside: pair) }
+        offerUndo(String(localized: "Archivaste «\(ctx.session.name)»")) { [weak self] in self?.restoreArchived(id, select: wasOpen, beside: pair) }
     }
 
     /// Una archivada deja de correr y ya no te espera.

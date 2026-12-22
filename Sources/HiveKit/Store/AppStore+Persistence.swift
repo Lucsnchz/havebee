@@ -20,17 +20,17 @@ extension AppStore {
         case .empty:
             break
         case .corrupted(let backup):
-            alert = AppAlert(title: "Tu estado anterior estaba dañado",
-                             message: "Quedó una copia en \(backup.path). Havebee arrancó de cero.",
-                             actionTitle: "Mostrar en Finder", cancelTitle: "OK",
+            alert = AppAlert(title: String(localized: "Tu estado anterior estaba dañado"),
+                             message: String(localized: "Quedó una copia en \(backup.path). Havebee arrancó de cero."),
+                             actionTitle: String(localized: "Mostrar en Finder"), cancelTitle: "OK",
                              action: { NSWorkspace.shared.activateFileViewerSelecting([backup]) })
         case .unreadable(let reason):
             // Mejor no guardar nada que pisar un estado que quizás está bien.
             persistenceBlocked = true
             let file = stateStore.file
-            alert = AppAlert(title: "No pude leer tu estado",
-                             message: "\(reason)\n\nPara no pisarlo, Havebee no va a guardar nada de lo que cambies. Revisá el archivo y volvé a abrir Havebee:\n\(file.path)",
-                             actionTitle: "Mostrar en Finder", cancelTitle: "OK",
+            alert = AppAlert(title: String(localized: "No pude leer tu estado"),
+                             message: String(localized: "\(reason)\n\nPara no pisarlo, Havebee no va a guardar nada de lo que cambies. Revisá el archivo y volvé a abrir Havebee:\n\(file.path)"),
+                             actionTitle: String(localized: "Mostrar en Finder"), cancelTitle: "OK",
                              action: { NSWorkspace.shared.activateFileViewerSelecting([file]) })
         }
         for i in projects.indices {
@@ -73,8 +73,8 @@ extension AppStore {
             // Se avisa una vez; si vuelve a andar y después falla de nuevo, se avisa otra vez.
             guard !saveFailed else { return }
             saveFailed = true
-            alert = AppAlert(title: "No pude guardar tu estado",
-                             message: "\(error.localizedDescription)\n\nLo que cambies ahora se puede perder al cerrar Havebee.")
+            alert = AppAlert(title: String(localized: "No pude guardar tu estado"),
+                             message: String(localized: "\(error.localizedDescription)\n\nLo que cambies ahora se puede perder al cerrar Havebee."))
         }
     }
 

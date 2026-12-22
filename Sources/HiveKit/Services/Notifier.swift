@@ -66,9 +66,7 @@ public final class SystemNotifier: NSObject, SessionNotifying, UNUserNotificatio
     }
 
     public func post(sessionId: UUID, title: String, subtitle: String, body: String) {
-        // Compatibilidad con quien todavía no pasa el tipo: el subtítulo dice si pide permiso.
-        post(sessionId: sessionId, title: title, subtitle: subtitle, body: body,
-             kind: subtitle.hasSuffix("Necesita permiso") ? .permission : .turn)
+        post(sessionId: sessionId, title: title, subtitle: subtitle, body: body, kind: .turn)
     }
 
     public func post(sessionId: UUID, title: String, subtitle: String, body: String, kind: NotificationKind) {
@@ -85,9 +83,9 @@ public final class SystemNotifier: NSObject, SessionNotifying, UNUserNotificatio
 
     /// Las categorías: «turno» se puede responder escribiendo; «permiso» solo se abre.
     nonisolated static func categories() -> Set<UNNotificationCategory> {
-        let reply = UNTextInputNotificationAction(identifier: Identifier.reply, title: "Responder", options: [],
-                                                  textInputButtonTitle: "Mandar", textInputPlaceholder: "Escribí tu respuesta…")
-        let open = UNNotificationAction(identifier: Identifier.open, title: "Abrir", options: [.foreground])
+        let reply = UNTextInputNotificationAction(identifier: Identifier.reply, title: String(localized: "Responder"), options: [],
+                                                  textInputButtonTitle: String(localized: "Mandar"), textInputPlaceholder: String(localized: "Escribí tu respuesta…"))
+        let open = UNNotificationAction(identifier: Identifier.open, title: String(localized: "Abrir"), options: [.foreground])
         return [
             UNNotificationCategory(identifier: Identifier.turnCategory, actions: [reply, open], intentIdentifiers: []),
             UNNotificationCategory(identifier: Identifier.permissionCategory, actions: [open], intentIdentifiers: []),

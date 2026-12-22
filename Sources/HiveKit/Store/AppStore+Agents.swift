@@ -198,12 +198,12 @@ extension AppStore {
             markSeen(rt)
         }
         if rt.announcesStart, outcome.status == .working, !isOnScreen(id) {
-            postNotification(id, body: "Terminó la preparación de la rama: \(session.kind.label) ya empezó con tu pedido.", status: .working)
+            postNotification(id, body: String(localized: "Terminó la preparación de la rama: \(session.kind.label) ya empezó con tu pedido."), status: .working)
         }
         rt.announcesStart = false
     }
 
-    static let startStalledNotice = "Todavía no empezó con tu pedido: fijate qué pregunta"
+    static let startStalledNotice = String(localized: "Todavía no empezó con tu pedido: fijate qué pregunta")
 
     /// Salió con un pedido, quedó en silencio y no confirmó que lo recibió: puede estar preguntando algo al
     /// arrancar. Desde ese aviso no se responde, porque el Enter elegiría la opción marcada.
@@ -327,7 +327,7 @@ extension AppStore {
         rt.answeredAt = nil
         // Si la estás mirando, ya lo ves.
         guard !isOnScreen(rt.sessionId) else { return }
-        let text = "Sigue esperando que le respondas"
+        let text = String(localized: "Sigue esperando que le respondas")
         rt.statusNotice = text
         markUnseen(rt, notify: text)
     }
@@ -365,7 +365,7 @@ extension AppStore {
             if sessionContext(rt.sessionId)?.session.start?.promptSent == true, rt.kind != .codex || rt.hasSpoken || !verdict.notify {
                 startStalled(rt)
             } else {
-                setStatus(rt, .waiting, notify: verdict.notify ? "Espera tu respuesta." : nil)
+                setStatus(rt, .waiting, notify: verdict.notify ? String(localized: "Espera tu respuesta.") : nil)
             }
         }
     }

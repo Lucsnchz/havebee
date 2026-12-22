@@ -105,7 +105,7 @@ struct SettingsGeneralPane: View {
     var agents: AgentStorage?
     /// El aviso de que el notify de Codex no se pudo leer (nil si está bien o no hay).
     @State private var codexNotifyWarning: String?
-    static let historyHintText = "Claude, Codex y Grok saben dónde está el historial completo de la sesión (incluido lo anterior a cada /clear) y lo leen solo si hace falta."
+    static let historyHintText = String(localized: "Claude, Codex y Grok saben dónde está el historial completo de la sesión (incluido lo anterior a cada /clear) y lo leen solo si hace falta.")
 
     var body: some View {
         Form {
@@ -116,7 +116,7 @@ struct SettingsGeneralPane: View {
             } header: {
                 Text("Apariencia")
             } footer: {
-                SettingsFooter("Cambia toda la app al instante. En Terminal podés elegir otro tema o seguir el de la aplicación.")
+                SettingsFooter(String(localized: "Cambia toda la app al instante. En Terminal podés elegir otro tema o seguir el de la aplicación."))
             }
             SettingsLanguageSection()
             Section {
@@ -131,7 +131,7 @@ struct SettingsGeneralPane: View {
             } header: {
                 Text("Historial")
             } footer: {
-                SettingsFooter("Los cambios se aplican al abrir o reiniciar cada sesión.")
+                SettingsFooter(String(localized: "Los cambios se aplican al abrir o reiniciar cada sesión."))
             }
             Section("Agentes") {
                 Toggle(isOn: $showClaudeUsage) {
@@ -172,7 +172,7 @@ struct SettingsGeneralPane: View {
                     Text("Actualizaciones")
                 } footer: {
                     if let version = AppUpdates.versionText(Bundle.main.infoDictionary) {
-                        SettingsFooter("Versión instalada: \(version).")
+                        SettingsFooter(String(localized: "Versión instalada: \(version)."))
                     }
                 }
             }
@@ -196,7 +196,7 @@ struct SettingsGeneralPane: View {
     nonisolated static func codexNotifyWarning(_ agents: AgentStorage) -> String? {
         guard agents.codexNotifyStatus().unreadable else { return nil }
         let file = agents.codexHome.appendingPathComponent("config.toml").path.tildePath
-        return "Revisá la línea notify de \(file): tiene que ser una lista, como notify = [\"programa\", \"argumento\"]."
+        return String(localized: "Revisá la línea notify de \(file): tiene que ser una lista, como notify = [\"programa\", \"argumento\"].")
     }
 }
 
@@ -301,7 +301,7 @@ struct SettingsTerminalPane: View {
             } header: {
                 Text("Terminal")
             } footer: {
-                SettingsFooter("Se aplica al instante en todas las terminales abiertas.")
+                SettingsFooter(String(localized: "Se aplica al instante en todas las terminales abiertas."))
             }
             Section("Editor") {
                 Picker(selection: $preferredEditor) {
@@ -377,7 +377,7 @@ struct SettingsNotificationsPane: View {
             } header: {
                 Text("Avisos")
             } footer: {
-                SettingsFooter("Havebee avisa cuando algo que no estás mirando te espera, termina o se corta, y al acercarte al límite de uso.")
+                SettingsFooter(String(localized: "Havebee avisa cuando algo que no estás mirando te espera, termina o se corta, y al acercarte al límite de uso."))
             }
             Section {
                 Toggle(isOn: $answersPermissions) {
@@ -387,7 +387,7 @@ struct SettingsNotificationsPane: View {
             } header: {
                 Text("Permisos")
             } footer: {
-                SettingsFooter("Se aplica al abrir o reiniciar cada sesión de Claude. Las preguntas y los planes se contestan en la sesión.")
+                SettingsFooter(String(localized: "Se aplica al abrir o reiniciar cada sesión de Claude. Las preguntas y los planes se contestan en la sesión."))
             }
         }
         .formStyle(.grouped)
@@ -404,13 +404,13 @@ struct SettingsNotificationsPane: View {
     }
 
     private var statusText: String {
-        guard Self.canAskSystem else { return "Solo desde Havebee.app" }
+        guard Self.canAskSystem else { return String(localized: "Solo desde Havebee.app") }
         switch status {
-        case .authorized, .provisional, .ephemeral: return "Activados"
-        case .denied: return "Desactivados"
-        case .notDetermined: return "Todavía no los permitiste"
-        case nil: return "Consultando…"
-        @unknown default: return "Desconocido"
+        case .authorized, .provisional, .ephemeral: return String(localized: "Activados")
+        case .denied: return String(localized: "Desactivados")
+        case .notDetermined: return String(localized: "Todavía no los permitiste")
+        case nil: return String(localized: "Consultando…")
+        @unknown default: return String(localized: "Desconocido")
         }
     }
 

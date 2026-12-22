@@ -168,7 +168,7 @@ extension AppStore {
         homeReplies.showsMany = false
         homeReplies.manyText = ""
         let missed = ids.filter { !sent.contains($0) }.compactMap { sessionContext($0)?.session.name }
-        showNotice((sent.count == 1 ? "Tu respuesta fue a una sesión." : "Tu respuesta fue a \(sent.count) sesiones.")
-            + (missed.isEmpty ? "" : " No la recibió " + NameList.text(missed) + "."))
+        let went = sent.count == 1 ? String(localized: "Tu respuesta fue a una sesión.") : String(localized: "Tu respuesta fue a \(sent.count) sesiones.")
+        showNotice(missed.isEmpty ? went : String(localized: "\(went) \(String(localized: "No la recibió \(NameList.text(missed))."))"))
     }
 }

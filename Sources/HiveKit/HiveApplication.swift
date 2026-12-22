@@ -106,8 +106,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
                 let alert = NSAlert()
                 alert.messageText = message
                 alert.informativeText = QuitWarning.detail(AppStore.shared.restartSummary())
-                alert.addButton(withTitle: "Salir")
-                alert.addButton(withTitle: "Cancelar")
+                alert.addButton(withTitle: String(localized: "Salir"))
+                alert.addButton(withTitle: String(localized: "Cancelar"))
                 return alert.runModal() == .alertFirstButtonReturn
             }
             if reply == .terminateCancel {
@@ -230,29 +230,28 @@ enum QuitWarning {
     static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0,
                         texts: Int = 0, comments: Int = 0) -> String? {
         var parts: [String] = []
-        if working > 0 { parts.append(working == 1 ? "una sesión trabajando" : "\(working) sesiones trabajando") }
+        if working > 0 { parts.append(working == 1 ? String(localized: "una sesión trabajando") : "\(working) sesiones trabajando") }
         if permission > 0 {
-            parts.append(permission == 1 ? "una sesión esperando tu permiso" : "\(permission) sesiones esperando tu permiso")
+            parts.append(permission == 1 ? String(localized: "una sesión esperando tu permiso") : String(localized: "\(permission) sesiones esperando tu permiso"))
         }
         if paused > 0 {
-            parts.append(paused == 1 ? "una sesión en pausa por el límite de uso" : "\(paused) sesiones en pausa por el límite de uso")
+            parts.append(paused == 1 ? String(localized: "una sesión en pausa por el límite de uso") : String(localized: "\(paused) sesiones en pausa por el límite de uso"))
         }
         if processes > 0 {
-            parts.append(processes == 1 ? "un proceso corriendo en una terminal" : "\(processes) procesos corriendo en terminales")
+            parts.append(processes == 1 ? String(localized: "un proceso corriendo en una terminal") : String(localized: "\(processes) procesos corriendo en terminales"))
         }
-        if commands > 0 { parts.append(commands == 1 ? "un comando corriendo" : "\(commands) comandos corriendo") }
-        if texts > 0 { parts.append(texts == 1 ? "un texto sin mandar" : "\(texts) textos sin mandar") }
-        if comments > 0 { parts.append(comments == 1 ? "un comentario de un diff sin mandar" : "\(comments) comentarios de un diff sin mandar") }
-        guard let last = parts.popLast() else { return nil }
-        return "Hay " + (parts.isEmpty ? last : parts.joined(separator: ", ") + " y " + last)
+        if commands > 0 { parts.append(commands == 1 ? String(localized: "un comando corriendo") : "\(commands) comandos corriendo") }
+        if texts > 0 { parts.append(texts == 1 ? String(localized: "un texto sin mandar") : String(localized: "\(texts) textos sin mandar")) }
+        if comments > 0 { parts.append(comments == 1 ? String(localized: "un comentario de un diff sin mandar") : String(localized: "\(comments) comentarios de un diff sin mandar")) }
+        return parts.isEmpty ? nil : String(localized: "Hay \(NameList.text(parts, limit: parts.count, quoted: false))")
     }
 
     /// Qué pasa si salís igual: lo que se corta y vuelve, y dónde está lo escrito que se pierde.
     static func detail(_ summary: RestartSummary) -> String {
         let lost = RestartSummary(unsent: summary.unsent).lines.map(\.text)
         guard !summary.isEmpty else { return lost.joined() }
-        return ([lost.isEmpty ? "Si salís se cortan." : "Si salís, lo que está corriendo se corta."] + lost
-            + ["Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada."])
+        return ([lost.isEmpty ? String(localized: "Si salís se cortan.") : String(localized: "Si salís, lo que está corriendo se corta.")] + lost
+            + [String(localized: "Al volver a abrir cada conversación, Havebee retoma automáticamente el trabajo que quedó pendiente en Claude, Codex o Grok. Si ya terminó o espera tu respuesta, no envía nada.")])
             .joined(separator: " ")
     }
 }
