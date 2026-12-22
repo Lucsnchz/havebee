@@ -41,6 +41,7 @@ El código está en `Sources/HiveCore/Account/`. El spec de la función es `docs
   - **crear la cuenta:** la primera computadora que entró pone la clave (sección 7) y queda aprobada; ninguna otra puede ponerla;
   - **emparejamiento:** otra computadora aprobada la aprueba con el código que se ve en la nueva (sección 6); el servidor la aprueba en ese momento y anota cuál la aprobó;
   - **kit:** muestra la prueba que sale del kit (sección 7).
+- **El código del mail** vale solo con el pedido que lo mandó: `auth/code` devuelve un `request`, que va con el código en `auth/verify`. Así, quien sabe tu mail no te gasta los intentos.
 - **Por qué no alcanza con saber `AK`.** Una computadora que sacaste, o una robada, la sigue teniendo. Si pudiera volver a entrar mostrando algo que sale de `AK`, con el código del mail (que suele estar abierto en esa misma computadora) quedaría aprobada de nuevo.
 - **Aviso.** Cuando entra una computadora nueva, las demás avisan, y dicen si entró con el kit.
 
@@ -283,6 +284,9 @@ MAC(etiqueta, campos…) = HMAC-SHA256(K, "havebee/v1/pair-" ‖ etiqueta ‖ (u
   - los ids, las cantidades, los tamaños y las fechas de los objetos;
   - la IP de cada pedido mientras lo atiende.
 - **Tamaños.** El tamaño cifrado deja ver más o menos cuánto pesa cada cosa.
+- **Lo que llega se mide antes de bajarlo.** Tope por tipo, sin cifrar: `lease` 64 KB, `settings` 1 MB, `project` 32 MB, `history` 512 MB, `conversation` 1 GB y `transfer` 2 GB. Lo que pasa del tope no se baja ni se sube.
+- **Los ids** van en minúsculas, como los escribe `uuid`. Lo que venga con otra forma se ignora: sería la misma cosa dos veces.
+- **Lo que no pasa la verificación** no se usa, y la app dice cuántas cosas son.
 - **Subidas grandes.** La app marca las subidas grandes, que son las conversaciones y el código. Así, si el disco se llena, el servidor frena primero esas. Por eso el servidor sabe qué objetos son conversaciones o código, aunque no puede leerlos.
 - **La primera lectura.** La primera vez que una computadora lee un objeto, no tiene un `last` para comparar. Si el servidor le diera una versión vieja, no lo notaría hasta ver una más nueva.
 - **Un dispositivo que se saca.** Sigue conociendo `AK`. Sacarlo le corta el acceso al servidor y no puede volver a entrar: haría falta que lo apruebe otra computadora, o el kit (sección 3). Lo que ya tenía en su disco queda ahí. Si además alguien consiguiera los datos del servidor, con `AK` podría leer lo que se guardó después. Cambiar `AK` al sacar un dispositivo queda para una versión futura.
