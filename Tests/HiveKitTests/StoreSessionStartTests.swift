@@ -125,9 +125,23 @@ struct StoreSessionStartTests {
         #expect(f.world.notifier.posts.count == 2 && post.body == "Listo" && post.kind == .turn)
     }
 
-    @Test("Uno que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido: el aviso no dice que no empezó")
+    @Test("Si tardó en arrancar y recién ahí pregunta, también avisa que no empezó, y desde ese aviso no se responde",
+          arguments: [SessionKind.claude, .grok])
+    func slowStart(kind: SessionKind) throws {
+        let f = try StartFixture(kind)
+        f.store.select(nil)
+        let rt = try f.runtime
+        f.world.advance(5)
+        rt.lastOutput = f.world.now
+        for _ in 0..<8 { f.world.advance(1); f.store.tick() }
+        #expect(rt.status == .waiting && rt.unseen && rt.notice == "Todavía no empezó con tu pedido: fijate qué pregunta")
+        let post = try #require(f.world.notifier.posts.last)
+        #expect(f.world.notifier.posts.count == 1 && post.body == rt.notice && post.kind == .info)
+    }
+
+    @Test("Un Codex que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido: el aviso no dice que no empezó")
     func silentAgent() throws {
-        let f = try StartFixture()
+        let f = try StartFixture(.codex)
         f.store.select(nil)
         let rt = try f.runtime
         f.world.advance(10)

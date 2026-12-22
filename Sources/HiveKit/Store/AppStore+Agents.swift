@@ -348,8 +348,9 @@ extension AppStore {
             guard rt.turnSignal != .working else { continue }
             let verdict = SilenceRule.evaluate(now: now, workingSince: rt.workingSince, lastOutput: rt.lastOutput, hooksSeen: rt.hooksSeen)
             guard verdict.stopWorking else { continue }
-            // Uno que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido.
-            if sessionContext(rt.sessionId)?.session.start?.promptSent == true, rt.hasSpoken || !verdict.notify {
+            // Un Codex viejo no avisa nada: si estuvo un rato imprimiendo, pudo haber hecho el pedido. Claude y Grok
+            // avisan que lo recibieron.
+            if sessionContext(rt.sessionId)?.session.start?.promptSent == true, rt.kind != .codex || rt.hasSpoken || !verdict.notify {
                 startStalled(rt)
             } else {
                 setStatus(rt, .waiting, notify: verdict.notify ? "Espera tu respuesta." : nil)
