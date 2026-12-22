@@ -126,7 +126,10 @@ final class TestWorld {
     let defaults = UserDefaults(suiteName: "hive-world-\(UUID().uuidString)")!
 
     init() {
-        paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
+        var paths = HivePaths(root: dir.url.appendingPathComponent("Hive"))
+        // La dirección de un socket tiene que ser corta.
+        paths.permissionsDir = TestTemp.root.appendingPathComponent("p" + UUID().uuidString.prefix(8))
+        self.paths = paths
         home = dir.subdir("home")
         agents = AgentStorage(claudeConfigDir: dir.subdir("claude"), codexHome: dir.subdir("codex"), geminiHome: dir.subdir("gemini"))
     }

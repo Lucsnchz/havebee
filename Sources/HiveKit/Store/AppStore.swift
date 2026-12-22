@@ -157,6 +157,10 @@ public final class AppStore {
     @ObservationIgnored var loginPATH: String?
     @ObservationIgnored var saveWork: DispatchWorkItem?
     @ObservationIgnored var watcher: EventWatcher?
+    /// Donde esperan los permisos que se pueden contestar desde el Inicio (nil si está apagado).
+    @ObservationIgnored var permissionDesk: PermissionDesk?
+    /// No se pudo escuchar: no se insiste hasta que lo apagues y lo prendas.
+    @ObservationIgnored var permissionDeskFailed = false
     /// Cola serie donde el watcher lee los eventos de los agentes (fuera del hilo principal).
     nonisolated static let eventsQueue = DispatchQueue(label: "hive.events", qos: .userInitiated)
     @ObservationIgnored var timers: [Timer] = []
@@ -249,6 +253,7 @@ public final class AppStore {
             }
         }
         watcher?.start()
+        syncPermissionDesk()
         environment.notifier.onOpen = { [weak self] id in self?.openFromNotification(id) }
         environment.notifier.setup()
         timers.append(Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -404,6 +409,7 @@ public final class AppStore {
     public func activate(_ id: UUID) {
         guard let ctx = sessionContext(id), let rt = runtimes[id] else { return }
         markSeen(rt)
+        withdrawPermissions(rt, .seen)
         // La que está en tu otro dispositivo no se abre acá (ver «Retomar acá igual»), ni la que vive en
         // otra computadora de la cuenta.
         guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project), ctx.session.sentAway == nil,
@@ -423,7 +429,11 @@ public final class AppStore {
     }
 
     public func appBecameActive() {
-        for id in shownSessions { if let rt = runtimes[id] { markSeen(rt) } }
+        for id in shownSessions {
+            guard let rt = runtimes[id] else { continue }
+            markSeen(rt)
+            withdrawPermissions(rt, .seen)
+        }
         refreshGitChanges()
         checkIncomingHandoffs()
         syncSoon()

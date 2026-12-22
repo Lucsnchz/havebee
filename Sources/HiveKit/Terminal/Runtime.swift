@@ -18,8 +18,14 @@ public final class SessionRuntime {
     /// está en pausa o cómo seguir cuando se liberó el límite (nil si no hay nada que explicar).
     public var notice: String? { status.needsYou || status == .paused ? statusNotice : nil }
     var statusNotice: String?
+    /// El permiso que muestra la tarjeta del Inicio.
+    var permissionOffer: PermissionOffer? { status == .attention ? permissionOffers.first : nil }
     /// La herramienta que pidió permiso, mientras siga en «Necesita permiso».
-    @ObservationIgnored var pendingPermission: PermissionRequestKey?
+    var pendingPermission: PermissionRequestKey?
+    /// Los permisos que se pueden contestar desde el Inicio, primero el que espera hace más.
+    var permissionOffers: [PermissionOffer] = []
+    /// Por qué el que pide ahora ya no se puede contestar desde ahí.
+    var permissionNote: PermissionNote?
     /// Mientras esté «En pausa»: hasta cuándo, y cuántos segundos lleva con la Mac despierta (en
     /// total y desde que se liberó el límite).
     @ObservationIgnored var pause: UsagePause?

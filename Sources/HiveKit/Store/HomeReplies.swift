@@ -62,6 +62,19 @@ final class HomeReplies {
         action()
     }
 
+    /// Si contestar un permiso fue a propósito: ni una tecla, ni el segundo de un doble clic, ni un clic de antes de
+    /// `ready` (la app pudo estar trabada y atenderlo recién ahora).
+    func isDeliberate(since ready: TimeInterval, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        guard now >= ready else { return false }
+        guard let event = currentEvent() else { return true }
+        switch event.type {
+        case .keyDown, .keyUp: return now - event.timestamp > 1
+        // VoiceOver aprieta el botón sin mandar ningún evento: el último puede ser un clic viejo.
+        case .leftMouseDown, .leftMouseUp: return NSWorkspace.shared.isVoiceOverEnabled || (event.clickCount == 1 && event.timestamp >= ready)
+        default: return true
+        }
+    }
+
     /// Cuánto mide la tarjeta desplegada y cuánto de ella queda más abajo que la ventana.
     struct Fit: Equatable {
         let height: CGFloat

@@ -13,12 +13,16 @@ public struct AppSettings: Equatable, Sendable {
     public var showClaudeUsage: Bool
     /// Avisar cuando termina algo largo en una Terminal que no estás mirando.
     public var notifiesLongCommands: Bool
+    /// Contestar permisos de Claude desde el Inicio (apagado por defecto).
+    public var answersPermissions: Bool
 
-    public init(claudeInline: Bool = true, historyHint: Bool = true, showClaudeUsage: Bool = true, notifiesLongCommands: Bool = true) {
+    public init(claudeInline: Bool = true, historyHint: Bool = true, showClaudeUsage: Bool = true, notifiesLongCommands: Bool = true,
+                answersPermissions: Bool = false) {
         self.claudeInline = claudeInline
         self.historyHint = historyHint
         self.showClaudeUsage = showClaudeUsage
         self.notifiesLongCommands = notifiesLongCommands
+        self.answersPermissions = answersPermissions
     }
 
     static let claudeInlineKey = "claudeInlineTerminal"
@@ -27,6 +31,8 @@ public struct AppSettings: Equatable, Sendable {
     static let notificationSoundKey = "notificationSound"
     /// Aviso de lo que termina en una Terminal (Bool, true por defecto).
     static let longCommandsKey = "notifyLongCommands"
+    /// Contestar permisos de Claude desde el Inicio (Bool, false por defecto). No viaja con la cuenta.
+    static let answersPermissionsKey = "answersPermissionsFromHome"
     /// Uso de Claude en su barra de estado (Bool, true por defecto).
     static let showClaudeUsageKey = "showClaudeUsage"
     /// «Qué se guarda» en la cuenta, en esta computadora (no viajan: cada una elige).
@@ -38,7 +44,8 @@ public struct AppSettings: Equatable, Sendable {
         AppSettings(claudeInline: defaults.object(forKey: claudeInlineKey) as? Bool ?? true,
                     historyHint: defaults.object(forKey: historyHintKey) as? Bool ?? true,
                     showClaudeUsage: defaults.object(forKey: showClaudeUsageKey) as? Bool ?? true,
-                    notifiesLongCommands: defaults.object(forKey: longCommandsKey) as? Bool ?? true)
+                    notifiesLongCommands: defaults.object(forKey: longCommandsKey) as? Bool ?? true,
+                    answersPermissions: defaults.object(forKey: answersPermissionsKey) as? Bool ?? false)
     }
 }
 
@@ -298,6 +305,7 @@ struct SettingsTerminalPane: View {
 struct SettingsNotificationsPane: View {
     @AppStorage(AppSettings.notificationSoundKey) private var notificationSound = true
     @AppStorage(AppSettings.longCommandsKey) private var longCommands = true
+    @AppStorage(AppSettings.answersPermissionsKey) private var answersPermissions = false
     @State private var status: UNAuthorizationStatus?
 
     /// Los avisos solo existen dentro de Hive.app (con bundle). En los tests y con `swift run`,
@@ -332,6 +340,16 @@ struct SettingsNotificationsPane: View {
                 Text("Avisos")
             } footer: {
                 SettingsFooter("Havebee avisa cuando una sesión que no estás mirando te espera.")
+            }
+            Section {
+                Toggle(isOn: $answersPermissions) {
+                    Text("Contestar permisos de Claude desde el Inicio")
+                    Text("La tarjeta muestra el pedido entero, con «Permitir una vez» y «Rechazar». La terminal lo pregunta igual que siempre, y vale lo que contestes primero.")
+                }
+            } header: {
+                Text("Permisos")
+            } footer: {
+                SettingsFooter("Se aplica al abrir o reiniciar cada sesión de Claude. Las preguntas y los planes se contestan en la sesión.")
             }
         }
         .formStyle(.grouped)

@@ -21,15 +21,18 @@ struct HomeSessionCard: View {
         let rt = store.runtimes[session.id]
         let style = StatusStyle.of(status: rt?.status ?? .dormant, unseen: rt?.unseen ?? false, kind: session.kind,
                                    background: (rt?.backgroundAgents ?? 0) > 0)
-        let summary = session.wasInterrupted(status: rt?.status)
-            ? SessionCard.Summary(text: store.interruptedState(session, branch: branch, project: project).text, isNotice: true)
-            : SessionCard.summary(session: session, branchName: branch.name, runtime: rt)
         let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
         let replies = store.homeReplies
         let expanded = replies.openId == session.id
+        // Con una respuesta desplegada ninguna tarjeta cambia de alto: se te correría el campo donde escribís.
+        let offer = rt?.permissionOffer
+        let permission = replies.openId == nil ? offer : nil
+        let summary = permission.map { SessionCard.Summary(text: $0.details.title, isNotice: true) } ?? (session.wasInterrupted(status: rt?.status)
+            ? SessionCard.Summary(text: store.interruptedState(session, branch: branch, project: project).text, isNotice: true)
+            : SessionCard.summary(session: session, branchName: branch.name, runtime: rt))
         let usage = monitor.text(for: session, runtime: rt)
-        let action = expanded ? nil : HomeCardAction.of(gate: store.replyGate(session.id), hasReply: session.lastMessage?.isEmpty == false,
-                                                        hasDraft: replies.hasDraft(session.id))
+        let action = expanded ? nil : offer != nil && permission == nil ? .decide
+            : HomeCardAction.of(gate: store.replyGate(session.id), hasReply: session.lastMessage?.isEmpty == false, hasDraft: replies.hasDraft(session.id))
         // Abrir la sesión es un botón debajo de todo, no la tarjeta: dentro de un botón no puede haber otro ni
         // un campo donde escribir. Lo que solo se lee deja pasar los clics.
         let open = Button { replies.click { SessionCard.open(session.id, in: store) } } label: { Color.clear }
@@ -70,7 +73,9 @@ struct HomeSessionCard: View {
                             .justForReading()
                         Spacer(minLength: 0)
                         if let action {
-                            HomeReplyButton(action: action) { replies.click { store.openHomeReply(session.id) } }
+                            HomeReplyButton(action: action) {
+                                replies.click { if action == .decide { replies.close() } else { store.openHomeReply(session.id) } }
+                            }
                                 .accessibilityLabel("\(action.title): \(session.name)")
                                 .opacity(action.isAlwaysShown || hovering ? 1 : 0)
                         }
@@ -81,6 +86,15 @@ struct HomeSessionCard: View {
                 }
             }
             .background { if expanded { open } }
+            if let permission {
+                HomePermissionView(session: session, offer: permission, count: rt?.permissionOffers.count ?? 1).id(permission.id)
+            } else if offer == nil, let note = rt?.permissionNote, note.key == rt?.pendingPermission {
+                Label(note.reason.rawValue, systemImage: "info.circle")
+                    .font(HiveFont.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .justForReading()
+            }
             if expanded { HomeReplyView(session: session) }
         }
         .padding(12)
@@ -136,6 +150,8 @@ enum HomeCardAction: Equatable {
     case resume
     /// No se le puede contestar, pero su respuesta se puede leer sin abrirla.
     case read
+    /// Pide un permiso que se contesta desde acá, pero hay una respuesta desplegada en otra tarjeta.
+    case decide
 
     static func of(gate: ReplyGate, hasReply: Bool, hasDraft: Bool) -> HomeCardAction? {
         if hasDraft { return .resume }
@@ -152,6 +168,7 @@ enum HomeCardAction: Equatable {
         case .reply: "Responder"
         case .resume: "Seguir escribiendo"
         case .read: "Leer"
+        case .decide: "Ver el pedido"
         }
     }
 
@@ -159,6 +176,7 @@ enum HomeCardAction: Equatable {
         switch self {
         case .reply, .resume: "Leer la respuesta entera y contestar sin salir del Inicio"
         case .read: "Leer la última respuesta entera sin abrir la sesión"
+        case .decide: "Plegar la respuesta que tenés abierta (no se pierde) y ver este permiso para contestarlo"
         }
     }
 

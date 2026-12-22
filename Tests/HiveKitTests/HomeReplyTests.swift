@@ -19,6 +19,7 @@ final class HomeBench {
         _ = NSApplication.shared
         self.world = world
         host = NSHostingView(rootView: (content ?? AnyView(EmptyDetailView())).environment(world.store).environment(\.hiveNow, Snapshot.now)
+            .environment(\.controlActiveState, .key)
             .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
             .defaultAppStorage(defaults.defaults))
         window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],

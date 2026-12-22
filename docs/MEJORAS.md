@@ -351,6 +351,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
 | Terminal › Editor | **Abrir archivos con** (⌘clic y «Abrir en el editor») | El primero instalado; Android Studio y Xcode se eligen solos según el proyecto |
 | Avisos | Estado de los avisos de macOS, con «Abrir Ajustes del Sistema» si están desactivados | — |
 | Avisos | **Sonido en los avisos** | Sí |
+| Avisos | **Contestar permisos de Claude desde el Inicio** | No |
 
 Hive también recuerda solo algunas cosas: el modo y la primera sesión de «Nueva rama», el panel abierto de la sesión (Historial o Cambios), los proyectos fijados y si los «Sugeridos» de MCP de cada proyecto quedaron abiertos.
 
@@ -418,6 +419,7 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | **Grok** | Instalalo, abrí una sesión de Grok, pedile algo y salí: tiene que pasar a «Trabajando» y después a «Tu turno» con aviso. Reiniciala: tiene que retomar la misma conversación. Fijate en `grok inspect` que aparezca el hook de Hive y si Grok lee el `.mcp.json` del proyecto. | Grok no está instalado en esta Mac: el formato de sus hooks y de `~/.grok/sessions` sale de la documentación de xAI. |
 | **Shift+Enter** | En Claude, Codex y Gemini: hace salto de línea sin enviar, y después de un `/clear` lo anterior sigue en el scroll. | Probado con eventos simulados, no con los agentes reales. |
 | **Notificaciones con respuesta** | Con Havebee.app: «Responder» a un aviso de turno → la sesión pasa a «Trabajando». Con la sesión pidiendo permiso → la abre y deja el texto en el portapapeles. Probá también el sonido. | Los tests nunca llaman al centro de avisos de macOS, y los avisos solo existen dentro de un `.app`. |
+| **Permitir desde el Inicio** | Con el ajuste prendido (Ajustes › Avisos), los seis pasos de la decisión 4 de `specs/mejoras-0.2.md`. | Los tests corren el hook de verdad con pedidos inventados, no con Claude. |
 | **Herd** | En un proyecto Laravel servido por Herd, una rama nueva «Junto al proyecto»: tiene que abrir `https://<repo>-<rama>.test`, con el `.env` y su `APP_URL`, «Preparar» (y `herd secure` si el principal tiene certificado) y «Abrir sitio». | Los tests usan una configuración de Herd falsa en una carpeta temporal. |
 | **Publicar a GitLab** | «Publicar rama», «Crear MR en GitLab» (abre el MR nuevo), «Traer cambios», y cancelar con la X durante un pre-push lento. | Los tests usan repos locales y un git falso lento, no GitLab. |
 | **Workflow en segundo plano** | Pedile a Claude algo que lance un workflow o subagentes en segundo plano y salí de la sesión: tiene que seguir en «En segundo plano…», sin globito, y avisarte recién cuando Claude cuente que terminó. | Los hooks están simulados con el formato que documenta Claude Code 2.1.301. |

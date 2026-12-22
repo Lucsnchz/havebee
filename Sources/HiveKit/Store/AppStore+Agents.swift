@@ -8,6 +8,7 @@ extension AppStore {
     func userInput(_ id: UUID, _ data: ArraySlice<UInt8>) {
         guard !isShuttingDown, let rt = runtimes[id], !rt.isSwitchingAgent, !rt.status.isStopping, !rt.isStopping else { return }
         if rt.unseen { markSeen(rt) }
+        withdrawPermissions(rt, .seen)
         guard rt.kind.isAgent else {
             rt.lastKey = environment.now()
             if ["c", "d", "\\"].contains(where: { TerminalInput.isControl($0, data) }) { rt.lastInterrupt = rt.lastKey }
@@ -128,6 +129,7 @@ extension AppStore {
             // El aviso de un turno que terminó no tapa lo que Codex está pidiendo ahora.
             if rt.turnSignal != .blocked { applyStatus(outcome, to: rt) }
             if let request = outcome.permissionRequest, rt.status == .attention { rt.pendingPermission = request }
+            trackPermissions(event, in: rt)
             if let step = AgentStep(event) { rt.activity.apply(step, at: environment.now()) }
             refreshActivity(rt)
         }
@@ -236,7 +238,10 @@ extension AppStore {
         guard rt.status != status else { return }
         rt.status = status
         if notice == nil { rt.statusNotice = nil }
-        if status != .attention { rt.pendingPermission = nil }
+        if status != .attention {
+            rt.pendingPermission = nil
+            withdrawPermissions(rt, .gone) { status != .working || $0.isAnnounced }
+        }
         if status != .paused { rt.pause = nil }
         // Lo que hacía vale hasta que termina el turno: un permiso lo deja en el medio.
         if status != .working && status != .attention {
@@ -280,6 +285,8 @@ extension AppStore {
     func tick() {
         guard !isShuttingDown else { return }
         let now = environment.now()
+        syncPermissionDesk()
+        for rt in runtimes.values where !rt.permissionOffers.isEmpty { withdrawPermissions(rt, .expired) { $0.expires <= now } }
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }

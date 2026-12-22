@@ -162,7 +162,7 @@ extension AppStore {
             session: session, project: project, branch: branch, directory: directory, path: currentPATH,
             inheritedEnvironment: environment.inheritedEnvironment, paths: environment.paths, agents: environment.agents,
             claudeInline: settings.claudeInline, historyHint: settings.historyHint, claudeUsage: settings.showClaudeUsage,
-            claimedAgentIds: projects.claimedAgentIds(session.kind, except: session.id), now: environment.now())
+            answersPermissions: settings.answersPermissions, claimedAgentIds: projects.claimedAgentIds(session.kind, except: session.id), now: environment.now())
     }
 
     /// Crea la terminal y arranca el proceso según el plan. Nil si ya no había que lanzarla.
@@ -182,6 +182,7 @@ extension AppStore {
             }
             guard isActive(ctx.branch, in: ctx.project) else { return nil }
         }
+        withdrawPermissions(rt, .gone)
         rt.launchId = UUID()
         rt.isStopping = false
         rt.manuallyInterrupted = false

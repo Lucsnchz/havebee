@@ -88,6 +88,7 @@ extension AppStore {
         }
         for run in commandRuns where run.running { run.terminal?.terminate() }
         watcher?.stop()
+        syncPermissionDesk()
         timers.forEach { $0.invalidate() }
         stopAccountSync()
     }
