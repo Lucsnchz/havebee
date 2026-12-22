@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- El identificador es el de Havebee: así lo que abre tiene los permisos que le diste a ella. Con la extensión
+	     .bundle, macOS no lo cuenta como otra Havebee (docs/specs/agentes-que-siguen.md, 5.1). -->
+	<key>CFBundleExecutable</key>
+	<string>hive-host</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.lucianosanchez.hive</string>
+	<key>CFBundleName</key>
+	<string>Havebee</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.3.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Un programa que corre en Havebee, como la voz de Claude, quiere usar el micrófono. Havebee no graba nada por su cuenta.</string>
+</dict>
+</plist>

@@ -27,15 +27,20 @@ if [ -d "$FRAMEWORK" ]; then
   sign "$V/Updater.app"
   sign "$FRAMEWORK"
 fi
-# La app lleva sus entitlements (el micrófono, para lo que corre en sus terminales); Sparkle, los suyos.
-sign --entitlements "$(dirname "$0")/../Resources/Havebee.entitlements" "$APP"
+# La app y el guardián llevan sus entitlements (el micrófono, para lo que corre en sus terminales); Sparkle, los suyos.
+ENTITLEMENTS="$(dirname "$0")/../Resources/Havebee.entitlements"
+HELPERS="$APP/Contents/Helpers"
+[ -d "$HELPERS/menu.app" ] && sign "$HELPERS/menu.app"
+[ -d "$HELPERS/guardian.bundle" ] && sign --entitlements "$ENTITLEMENTS" "$HELPERS/guardian.bundle"
+sign --entitlements "$ENTITLEMENTS" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # Todas las piezas con el mismo Team ID (o ninguna, si es ad hoc): si no, dyld no carga Sparkle.
 team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
 EXPECTED=$(team "$APP")
 for piece in "$FRAMEWORK" "$FRAMEWORK/Versions/B/Autoupdate" "$FRAMEWORK/Versions/B/Updater.app" \
-             "$FRAMEWORK/Versions/B/XPCServices/Installer.xpc" "$FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"; do
+             "$FRAMEWORK/Versions/B/XPCServices/Installer.xpc" "$FRAMEWORK/Versions/B/XPCServices/Downloader.xpc" \
+             "$HELPERS/guardian.bundle" "$HELPERS/menu.app"; do
   [ -e "$piece" ] || continue
   if [ "$(team "$piece")" != "$EXPECTED" ]; then
     echo "Firma inconsistente: $piece tiene Team ID «$(team "$piece")» y la app «${EXPECTED}»." >&2

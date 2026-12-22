@@ -40,15 +40,30 @@ done
 # Sparkle (actualizaciones): el framework entero, con sus servicios y su Updater.app.
 ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# El guardián, que sigue cuando Havebee se cierra, y su ícono. Corren desde una copia en la carpeta de datos.
+GUARDIAN="$APP/Contents/Helpers/guardian.bundle"
+MENU="$APP/Contents/Helpers/menu.app"
+mkdir -p "$GUARDIAN/Contents/MacOS" "$MENU/Contents/MacOS" "$MENU/Contents/Resources"
+cp "$BIN/hive-host" "$GUARDIAN/Contents/MacOS/hive-host"
+cp "$BIN/havebee-menu" "$MENU/Contents/MacOS/havebee-menu"
+cp Resources/Guardian-Info.plist "$GUARDIAN/Contents/Info.plist"
+cp Resources/Menu-Info.plist "$MENU/Contents/Info.plist"
 # El número de build crece con cada commit: es lo que compara la actualización automática.
 BUILD=${HAVEBEE_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
-# Solo para scripts/release.sh y sus pruebas: otra versión, u otro identificador para que una copia
-# de prueba no comparta ajustes con la app instalada.
-[ -n "${HAVEBEE_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HAVEBEE_VERSION" "$APP/Contents/Info.plist"
-[ -n "${HAVEBEE_BUNDLE_ID:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $HAVEBEE_BUNDLE_ID" "$APP/Contents/Info.plist"
+VERSION=${HAVEBEE_VERSION:-$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)}
+# HAVEBEE_VERSION y HAVEBEE_BUNDLE_ID son solo para scripts/release.sh y sus pruebas: otra versión, u otro
+# identificador para que una copia de prueba no comparta ajustes con la app instalada.
+IDENTIFIER=${HAVEBEE_BUNDLE_ID:-$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Resources/Info.plist)}
+for piece in "$APP" "$GUARDIAN" "$MENU"; do
+  own=$IDENTIFIER
+  [ "$piece" = "$MENU" ] && own=$IDENTIFIER.menu
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" -c "Set :CFBundleShortVersionString $VERSION" \
+    -c "Set :CFBundleIdentifier $own" "$piece/Contents/Info.plist"
+done
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 scripts/compilar-textos.sh "$APP/Contents/Resources"
+cp Resources/AppIcon.icns "$MENU/Contents/Resources/AppIcon.icns"
+scripts/compilar-textos.sh "$MENU/Contents/Resources"
 cp Resources/Credits.rtf "$APP/Contents/Resources/Credits.rtf"
 cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 cp -R LICENSES "$APP/Contents/Resources/LICENSES"
