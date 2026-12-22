@@ -13,16 +13,16 @@ struct HomeSessionGroups {
     struct Group: Identifiable {
         let title: String
         /// El estado que junta al grupo, dibujado como en el sidebar y las tarjetas (`.none` en
-        /// «Recientes», que lleva un reloj).
-        let ring: Activity.Ring
+        /// «Recientes», que no es un estado: lleva el ícono del historial).
+        let glyph: StatusGlyph
         let items: [Item]
         var id: String { title }
     }
 
     static let recentLimit = 6
 
-    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando» y las 6 más recientes del resto.
-    /// Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
+    /// «Necesitan permiso», «Se cortaron», «Tu turno», «Trabajando», «En pausa» y las 6 más recientes
+    /// del resto. Los grupos vacíos no se incluyen. Dentro de cada grupo, primero lo más reciente.
     static func build(projects: [Project], status: (UUID) -> SessionStatus?) -> [Group] {
         var all: [Item] = []
         for project in projects {
@@ -35,14 +35,16 @@ struct HomeSessionGroups {
         let failed = all.filter { status($0.id) == .failed }
         let waiting = all.filter { status($0.id) == .waiting }
         let working = all.filter { status($0.id) == .working }
-        let shown = Set((attention + failed + waiting + working).map(\.id))
+        let paused = all.filter { status($0.id) == .paused }
+        let shown = Set((attention + failed + waiting + working + paused).map(\.id))
         let recent = Array(all.filter { !shown.contains($0.id) }.prefix(recentLimit))
         return [
-            Group(title: "Necesitan permiso", ring: .attention, items: attention),
-            Group(title: "Se cortaron", ring: .failed, items: failed),
-            Group(title: "Tu turno", ring: .pending, items: waiting),
-            Group(title: "Trabajando", ring: .working, items: working),
-            Group(title: "Recientes", ring: .none, items: recent),
+            Group(title: "Necesitan permiso", glyph: .attention, items: attention),
+            Group(title: "Se cortaron", glyph: .failed, items: failed),
+            Group(title: "Tu turno", glyph: .pending, items: waiting),
+            Group(title: "Trabajando", glyph: .working, items: working),
+            Group(title: "En pausa", glyph: .paused, items: paused),
+            Group(title: "Recientes", glyph: .none, items: recent),
         ].filter { !$0.items.isEmpty }
     }
 
@@ -76,7 +78,7 @@ struct HomeSessionGroups {
         var rows: [[Placement]] = []
         var used = columns
         for group in groups {
-            let span = group.ring == .none ? columns : min(max(group.items.count, 1), columns)
+            let span = group.glyph == .none ? columns : min(max(group.items.count, 1), columns)
             if used + span > columns {
                 rows.append([])
                 used = 0
@@ -146,7 +148,7 @@ struct HomeView: View {
     }
 
     private func header(_ groups: [HomeSessionGroups.Group]) -> some View {
-        let waiting = groups.filter { [.attention, .failed, .pending].contains($0.ring) }.map(\.items.count).reduce(0, +)
+        let waiting = groups.filter { [.attention, .failed, .pending].contains($0.glyph) }.map(\.items.count).reduce(0, +)
         let working = groups.first { $0.title == "Trabajando" }?.items.count ?? 0
         return VStack(alignment: .leading, spacing: 4) {
             Text("Inicio")
@@ -179,11 +181,11 @@ private struct HomeGroupSection: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Group {
-                    if group.ring == .none {
-                        Image(systemName: "clock")
+                    if group.glyph == .none {
+                        Image(systemName: "clock.arrow.circlepath")
                             .foregroundStyle(.secondary)
                     } else {
-                        RingIndicator(ring: group.ring, size: 12)
+                        StatusGlyphView(glyph: group.glyph, size: 12)
                     }
                 }
                 .frame(width: 18)

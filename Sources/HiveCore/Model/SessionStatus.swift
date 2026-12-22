@@ -12,6 +12,8 @@ public enum SessionStatus: Equatable, Sendable {
     case attention
     /// El turno se cortó por un error (el servicio caído, la cuenta vencida): hay que reintentar.
     case failed
+    /// Claude llegó al límite de uso: espera a que se libere (ver `UsagePause`). No te pide nada.
+    case paused
     case exited(Int32?)
 
     public func label(for kind: SessionKind) -> String {
@@ -22,6 +24,7 @@ public enum SessionStatus: Equatable, Sendable {
         case .waiting: "Tu turno"
         case .attention: "Necesita permiso"
         case .failed: "Se cortó"
+        case .paused: "En pausa"
         case .exited(let code): code == nil || code == 0 ? "Terminada" : "Terminada (código \(code!))"
         }
     }

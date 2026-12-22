@@ -323,7 +323,7 @@ struct HomeAndWelcomeTests {
         #expect(layout(groups, columns: 2) == [["Necesitan permiso 1", "Tu turno 1"], ["Trabajando 1"], ["Recientes 2"]])
         #expect(layout(groups, columns: 1) == [["Necesitan permiso 1"], ["Tu turno 1"], ["Trabajando 1"], ["Recientes 1"]])
         // Un grupo con más tarjetas ocupa más columnas y, si no entra, pasa a la fila siguiente.
-        let busy = HomeSessionGroups.Group(title: "Trabajando", ring: .working, items: Array(repeating: groups[2].items[0], count: 5))
+        let busy = HomeSessionGroups.Group(title: "Trabajando", glyph: .working, items: Array(repeating: groups[2].items[0], count: 5))
         #expect(layout([groups[0], busy], columns: 3) == [["Necesitan permiso 1"], ["Trabajando 3"]])
         #expect(layout([groups[0], groups[1], busy, groups[3]], columns: 3)
                 == [["Necesitan permiso 1", "Tu turno 1"], ["Trabajando 3"], ["Recientes 3"]])

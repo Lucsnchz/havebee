@@ -58,15 +58,24 @@ public struct AgentStorage: Sendable {
         return nil
     }
 
-    /// El statusLine que ya tenías en Claude, para que el de Hive lo siga mostrando. Gana el más específico:
+    /// Tu configuración de Claude para una carpeta, de la más específica a la general:
     /// .claude/settings.local.json y .claude/settings.json de la carpeta, y después <config>/settings.json.
-    public func claudeUserStatusLine(directory: String) -> String? {
+    private func claudeSettings(directory: String) -> [JSONValue] {
         let project = URL(fileURLWithPath: directory).appendingPathComponent(".claude")
         let files = [project.appendingPathComponent("settings.local.json"), project.appendingPathComponent("settings.json"),
                      claudeConfigDir.appendingPathComponent("settings.json")]
-        for file in files {
-            guard let data = try? Data(contentsOf: file), let settings = JSONValue.parse(data),
-                  let statusLine = settings["statusLine"] else { continue }
+        return files.compactMap { (try? Data(contentsOf: $0)).flatMap(JSONValue.parse) }
+    }
+
+    /// Si Claude espera a que se libere el límite de uso y sigue solo (así viene; se puede apagar).
+    public func claudeContinuesAfterLimit(directory: String) -> Bool {
+        claudeSettings(directory: directory).lazy.compactMap { $0["autoContinueAtUsageLimit"]?.asBool }.first ?? true
+    }
+
+    /// El statusLine que ya tenías en Claude, para que el de Hive lo siga mostrando. Gana el más específico.
+    public func claudeUserStatusLine(directory: String) -> String? {
+        for settings in claudeSettings(directory: directory) {
+            guard let statusLine = settings["statusLine"] else { continue }
             let type = statusLine["type"]?.string ?? "command"
             guard type == "command", let command = statusLine["command"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !command.isEmpty else { continue }

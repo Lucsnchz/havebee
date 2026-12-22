@@ -97,6 +97,7 @@ struct StatusStyleTests {
         #expect(StatusStyle.of(status: .working, unseen: false, kind: .claude, background: true)
             == StatusStyle(glyph: .working, color: Theme.accent, text: "En segundo plano…"))
         #expect(StatusStyle.of(status: .waiting, unseen: true, kind: .claude, background: true).text == "Tu turno")
+        check(.paused, unseen: false, .paused, nil, "En pausa")
         check(.idle, unseen: false, .idle, nil, "Lista")
         check(.idle, unseen: false, .idle, nil, "Abierta", kind: .shell)
         check(.exited(0), unseen: false, .exited, nil, "Terminada")
@@ -120,21 +121,21 @@ struct StatusStyleTests {
             let ring = Activity.Ring.of(status: status, unseen: unseen)
             #expect(StatusStyle.of(status: status, unseen: unseen, kind: .codex).glyph == StatusStyle.of(ring: ring).glyph)
         }
-        // El Inicio titula cada grupo con el ícono de su estado (y un reloj en «Recientes»).
+        // El Inicio titula cada grupo con el ícono de su estado («Recientes» no es un estado).
         let sessions = [Session(name: "a", kind: .claude), Session(name: "b", kind: .codex), Session(name: "c", kind: .claude),
-                        Session(name: "d", kind: .shell), Session(name: "e", kind: .codex)]
+                        Session(name: "d", kind: .shell), Session(name: "e", kind: .codex), Session(name: "f", kind: .claude)]
         let statuses: [UUID: SessionStatus] = [sessions[0].id: .attention, sessions[1].id: .waiting, sessions[2].id: .working,
-                                               sessions[4].id: .failed]
+                                               sessions[4].id: .failed, sessions[5].id: .paused]
         let project = Project(name: "p", path: "/tmp/p", branches: [Branch(name: "main", mode: .main, sessions: sessions)])
         let groups = HomeSessionGroups.build(projects: [project], status: { statuses[$0] })
-        #expect(groups.map { $0.title } == ["Necesitan permiso", "Se cortaron", "Tu turno", "Trabajando", "Recientes"])
-        #expect(groups.map { $0.ring } == [.attention, .failed, .pending, .working, .none])
+        #expect(groups.map { $0.title } == ["Necesitan permiso", "Se cortaron", "Tu turno", "Trabajando", "En pausa", "Recientes"])
+        #expect(groups.map { $0.glyph } == [.attention, .failed, .pending, .working, .paused, .none])
     }
 
     @Test("Muestrario: los estados en el sidebar, la tarjeta y ⌘K se ven iguales")
     func swatches() async {
         let statuses: [(SessionStatus, Bool)] = [(.attention, false), (.failed, false), (.waiting, true), (.waiting, false), (.working, false),
-                                                 (.idle, false), (.exited(0), false)]
+                                                 (.paused, false), (.idle, false), (.exited(0), false)]
         let view = VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(statuses.enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 12) {
@@ -157,7 +158,7 @@ struct StatusStyleTests {
         #expect(StatusPill(status: .waiting, unseen: false, kind: .claude).indicator.style.glyph == .seen)
         #expect(StatusPill(status: .waiting, unseen: true, kind: .claude).indicator.style.glyph == .pending)
         let defaults = SnapshotDefaults()
-        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 310), name: "estados-muestrario", defaults: defaults.defaults)
+        let reps = await Snapshot.render(view, size: CGSize(width: 360, height: 340), name: "estados-muestrario", defaults: defaults.defaults)
         #expect(reps.count == 2)
         for rep in reps { #expect(Snapshot.distinctColors(rep) > 3) }
     }
@@ -186,6 +187,7 @@ struct StatusStyleTests {
     func symbolsAndLabels() {
         #expect(SessionStatus.attention.symbol == "exclamationmark.circle.fill")
         #expect(SessionStatus.failed.symbol == "exclamationmark.triangle.fill")
+        #expect(SessionStatus.paused.symbol == "clock")
         #expect(SessionStatus.exited(0).symbol == "stop.circle")
         #expect(SessionStatus.working.symbol == nil)
         #expect(StatusIndicator.accessibilityText(status: .waiting, unseen: true, kind: .claude) == "Tu turno, sin ver")

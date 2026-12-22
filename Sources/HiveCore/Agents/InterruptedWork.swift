@@ -69,8 +69,9 @@ public enum InterruptedWork {
             if let next = outcome.status { status = next }
             if let request = outcome.permissionRequest { permission = request }
         }
-        // Un turno que terminó esperando comandos en segundo plano también sigue pendiente.
-        return status == .working || (status == .waiting && pending.backgroundCommands > 0) ? pending : nil
+        // También sigue pendiente un turno que terminó esperando comandos en segundo plano o que frenó el
+        // límite de uso: al cerrar, Claude pierde esa espera y no retoma solo.
+        return status == .working || status == .paused || (status == .waiting && pending.backgroundCommands > 0) ? pending : nil
     }
 
     /// Última evidencia del transcript nativo. Evita repetir un turno terminado cuyo hook no llegó.
@@ -110,7 +111,7 @@ public enum InterruptedWork {
                     let name = payload?["name"]?.string ?? ""
                     allowed = !["request_user_input", "request_user_input_async"].contains { name == $0 || name.hasSuffix("." + $0) }
                 }
-            } else if agent == .claude, json["isSidechain"]?.asBool != true {
+            } else if agent == .claude, json["isSidechain"]?.asBool != true, json["isApiErrorMessage"]?.asBool != true {
                 let message = json["message"]
                 if json["type"]?.string == "assistant" {
                     let tools = (message?["content"]?.array ?? []).filter { $0["type"]?.string == "tool_use" }

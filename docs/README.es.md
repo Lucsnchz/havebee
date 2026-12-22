@@ -97,7 +97,7 @@ Al cerrar un worktree elegís conservar su carpeta o borrarla y, por separado, e
 
 Los worktrees que ya existían (creados por Warp, Claude, a mano…) se detectan solos. Si quitás uno de Hive sin borrarlo, no vuelve a aparecer. Si borrás uno por fuera, desaparece solo de Hive, salvo que tenga algo corriendo: ahí avisa y se va cuando termina.
 
-Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron, las que te esperan, las que trabajan y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
+Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las que se cortaron, las que te esperan, las que trabajan, las que están en pausa por el límite de uso y las recientes. Sin proyectos, una bienvenida donde podés soltar carpetas.
 
 ## Dos vistas
 
@@ -110,7 +110,7 @@ En las dos, los proyectos van en el mismo orden (el mismo de ⌃⌘1…⌃⌘9):
 
 El ícono de cada proyecto tiene un solo aro, y es de estado: un arco que gira si alguna sesión está trabajando, naranja si alguna necesita permiso, rojo si alguna se cortó y todavía no la viste y verde si alguna terminó y te espera. Un globito dice cuántas sesiones te esperan; si alguna pide permiso es naranja y cuenta solo esas, con «!» delante, y si alguna se cortó hace lo mismo en rojo (es igual en el árbol y en la vista compacta, y el detalle completo aparece al dejar el puntero encima).
 
-La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso, o por qué se cortó y qué hacer), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
+La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesión (estado, hace cuánto se usó y lo último que respondió la IA, o lo que pide si necesita permiso, o por qué se cortó y qué hacer, o cuándo se libera el límite), los cambios, los últimos commits y las archivadas. En el encabezado, «Abrir sitio» y el menú del remoto. Si la rama está inactiva, a mitad de un rebase o sin carpeta, la vista lo dice y solo ofrece lo que se puede hacer.
 
 ## Más funciones
 
@@ -198,7 +198,7 @@ En el Resumen de cada proyecto, la sección **MCP** muestra los servidores del `
 
 Las sesiones siguen corriendo aunque cambies de sesión o cierres la ventana. Al salir de Hive se cortan, pero al volver a abrir cada sesión de agente **retoma su conversación** (`claude --resume` / `codex resume`) cuando la seleccionás.
 
-Si Claude, Codex o Grok estaban trabajando, Hive guarda ese pendiente también durante la ejecución (para cubrir una caída). Al reabrir esa conversación, le pasa un único mensaje de continuación al proceso que la reanuda. Incluye los workflows y subagentes que seguían pendientes al terminar el turno principal, y los turnos que terminaron esperando un comando en segundo plano (tests, un build, un render): al cerrar, esos comandos se cortan y nadie despertaría al agente. El mensaje pide revisar los resultados y procesos antes de retomarlos, y volver a correr solo los comandos que la tarea todavía necesita. No abre todos los chats ni relanza comandos del proyecto.
+Si Claude, Codex o Grok estaban trabajando (o Claude quedó en pausa por el límite de uso), Hive guarda ese pendiente también durante la ejecución (para cubrir una caída). Al reabrir esa conversación, le pasa un único mensaje de continuación al proceso que la reanuda. Incluye los workflows y subagentes que seguían pendientes al terminar el turno principal, y los turnos que terminaron esperando un comando en segundo plano (tests, un build, un render): al cerrar, esos comandos se cortan y nadie despertaría al agente. El mensaje pide revisar los resultados y procesos antes de retomarlos, y volver a correr solo los comandos que la tarea todavía necesita. No abre todos los chats ni relanza comandos del proyecto.
 
 Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc sin trabajo en segundo plano, Ctrl+C, Detener o Archivar cancelan la continuación automática. Antes de retomarla, Hive revisa los hooks que quedaron sin procesar y el final del transcript de Claude/Codex, para no repetir una tarea que terminó justo al cerrar. Hace falta recuperar la conversación nativa: sin ella no envía el mensaje. La reanudación queda marcada en el historial y respeta los permisos del agente. Las sesiones guardadas por versiones anteriores, sin un pendiente registrado, no se reactivan por el solo hecho de tener historial. Gemini sigue recuperando el chat sin enviar un prompt automático: Hive todavía no tiene señales confiables de fin y permisos para ese proveedor.
 
@@ -211,10 +211,13 @@ Un turno terminado, un corte por un error, un pedido de permiso/respuesta, Esc s
 | aro verde | Terminó y ya lo viste |
 | «!» naranja | Necesita permiso o una respuesta |
 | triángulo rojo | Se cortó por un error (el servicio caído, la cuenta vencida): la tarjeta y una franja en la sesión dicen por qué y qué hacer |
+| reloj gris | En pausa: Claude llegó al límite de uso. Dice cuándo se libera (si Claude lo informó) y si sigue solo |
 | punto gris | Terminal abierta |
 | ⏹ | El proceso terminó; «Reanudar conversación» lo vuelve a abrir |
 
 Son los mismos íconos y colores en el sidebar, las pestañas, las tarjetas, el Inicio y el buscador. Las ramas y los proyectos muestran un resumen de sus sesiones, más archivos modificados (±) y commits ↑ sin pushear / ↓ sin traer. Cuando una sesión termina, se corta o pide permiso y no la estás mirando, llega una notificación de macOS; al hacerle clic, Hive abre esa sesión. El ícono del Dock muestra cuántas sesiones esperan. En una sesión de agente, Esc la saca de «Necesita permiso».
+
+«En pausa» no suma al Dock ni avisa: Claude espera y sigue solo cuando se libera el límite. Si falta más de un día, si apagaste esa espera en Claude o si no se sabe la hora, llega un solo aviso. Archivarla o detenerla en ese momento pregunta antes, porque la tarea quedó a medias; reiniciarla (la retoma) o cambiar de IA, no.
 
 ## Cómo sabe Hive qué hace cada agente
 

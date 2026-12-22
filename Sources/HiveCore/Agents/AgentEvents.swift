@@ -245,10 +245,15 @@ public enum AgentEventInterpreter {
             let error = errorCode(payload["error"])
             outcome.history = [(.marker, "\(stopFailureMarker) \(error)")]
             outcome.touchesActivity = true
-            outcome.status = .failed
             outcome.backgroundAgents = 0
             outcome.backgroundCommands = 0
-            outcome.notification = stopFailureText(error)
+            if error == "rate_limit" {
+                // No hay nada para resolver ahora: el store dice cuándo se libera y si sigue solo.
+                outcome.status = .paused
+            } else {
+                outcome.status = .failed
+                outcome.notification = stopFailureText(error)
+            }
             outcome.transcript = transcript(payload, agentSessionId: agentSessionId)
         case ("grok", let name):
             return grokOutcome(name, payload: payload, status: status, agentSessionId: agentSessionId, inBackground: inBackground)

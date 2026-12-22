@@ -146,6 +146,24 @@ struct InterruptedWorkTests {
         #expect(InterruptedWork.reconcile(session, events: [stop([])]) == nil)
     }
 
+    @Test("Una tarea que frenó el límite de uso sigue pendiente; una que se cortó por otro error, no")
+    func usageLimitRemainsPending() throws {
+        var session = Session(name: "Chat", kind: .claude)
+        let pending = PendingAgentWork(launchId: UUID(), since: since)
+        session.pendingWork = pending
+        func failure(_ error: JSONValue) -> HiveEvent {
+            HiveEvent(sessionId: session.id, source: "claude", name: "StopFailure", payload: ["error": error], launchId: pending.launchId)
+        }
+        #expect(InterruptedWork.reconcile(session, events: [failure("rate_limit")]) == pending)
+        #expect(InterruptedWork.reconcile(session, events: [failure("billing_error")]) == nil)
+
+        // El error que Claude anota en su transcript no es el final de la tarea.
+        let dir = TempDir()
+        let error: JSONValue = ["type": "assistant", "isApiErrorMessage": true, "message": ["stop_reason": "end_turn", "content": []]]
+        let file = dir.write("claude.jsonl", try line(error, at: since.addingTimeInterval(2)))
+        #expect(InterruptedWork.allowsContinuation(transcript: file, agent: .claude, pending: pending))
+    }
+
     @Test("Reconoce el mensaje automático de versiones anteriores en los historiales")
     func previousPrompt() {
         #expect(InterruptedWork.isPrompt(InterruptedWork.prompt))

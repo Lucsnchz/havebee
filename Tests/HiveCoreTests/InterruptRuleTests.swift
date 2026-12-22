@@ -4,9 +4,9 @@ import Testing
 
 @Suite("Confirmar antes de cortar una sesión")
 struct InterruptRuleTests {
-    @Test("Un agente pregunta si trabaja o espera permiso; nunca si está listo, te toca, se cortó, duerme o terminó")
+    @Test("Un agente pregunta si trabaja, espera permiso o está en pausa; nunca si está listo, te toca, se cortó, duerme o terminó")
     func agentStates() {
-        let asks: [SessionStatus] = [.working, .attention]
+        let asks: [SessionStatus] = [.working, .attention, .paused]
         let silent: [SessionStatus] = [.idle, .waiting, .failed, .dormant, .exited(0), .exited(nil), .exited(1)]
         for status in asks {
             #expect(InterruptRule.needsConfirmation(status: status, isAgent: true, foregroundJob: nil), "\(status)")
@@ -68,11 +68,26 @@ struct InterruptRuleTests {
         #expect(!archive.message.contains("Esc"))
     }
 
+    @Test("En pausa: dice que no va a seguir sola y cómo cancelar solo la espera; reiniciarla o cambiar de IA no pregunta")
+    func agentPausedTexts() throws {
+        func ask(_ action: SessionInterruption) -> InterruptConfirmation? {
+            InterruptRule.confirmation(for: action, sessionName: "Claude 1", isAgent: true, status: .paused, foregroundJob: nil)
+        }
+        let archive = try #require(ask(.archive))
+        #expect(archive.title == "«Claude 1» está en pausa")
+        #expect(archive.message == "Llegó al límite de uso con una tarea a medias. Si la archivás, no va a seguir sola cuando se libere. La conversación queda guardada y la podés restaurar.")
+        #expect(try #require(ask(.stop)).message.hasSuffix("Para cancelar solo la espera, apretá Esc en la terminal."))
+        #expect(ask(.restart) == nil)
+        #expect(ask(.switchAgent) == nil)
+    }
+
     @Test("Eliminar una sesión avisa, con la misma regla, qué se corta")
     func removalNotes() {
         #expect(InterruptRule.removalNote(status: .working, isAgent: true, foregroundJob: nil) == "Está trabajando: se corta lo que está haciendo.")
         #expect(InterruptRule.removalNote(status: .attention, isAgent: true, foregroundJob: nil)
             == "Está esperando tu permiso: se corta lo que estaba haciendo.")
+        #expect(InterruptRule.removalNote(status: .paused, isAgent: true, foregroundJob: nil)
+            == "Está en pausa por el límite de uso: no va a seguir cuando se libere.")
         #expect(InterruptRule.removalNote(status: .idle, isAgent: false, foregroundJob: "npm") == "«npm» está corriendo: se corta.")
         #expect(InterruptRule.removalNote(status: .idle, isAgent: false, foregroundJob: "") == "Tiene un proceso corriendo: se corta.")
         // Sin nada en curso, nada que agregar.

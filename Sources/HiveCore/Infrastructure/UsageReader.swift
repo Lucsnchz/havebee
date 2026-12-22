@@ -195,14 +195,19 @@ public enum UsageReader {
     /// «se reinicia hoy 14:00», «se reinicia mañana 9:30» o «se reinicia el jueves 14:00».
     public static func resetText(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                                  locale: Locale = Locale(identifier: "es")) -> String {
+        "se reinicia " + dayAndTime(date, now: now, calendar: calendar, locale: locale)
+    }
+
+    /// «hoy 14:00», «mañana 9:30» o «el jueves 14:00».
+    static func dayAndTime(_ date: Date, now: Date, calendar: Calendar, locale: Locale = Locale(identifier: "es")) -> String {
         let time = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
-        if calendar.isDate(date, inSameDayAs: now) { return "se reinicia hoy \(time)" }
+        if calendar.isDate(date, inSameDayAs: now) { return "hoy \(time)" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
-            return "se reinicia mañana \(time)"
+            return "mañana \(time)"
         }
         // El día entero («el jueves»): «el jue» parecía cortado.
         let day = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
-        return "se reinicia el \(day) \(time)"
+        return "el \(day) \(time)"
     }
 }
 

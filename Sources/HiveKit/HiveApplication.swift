@@ -95,7 +95,8 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     static func terminateReply(store: AppStore, confirm: (String) -> Bool) -> NSApplication.TerminateReply {
         if let message = QuitWarning.message(working: store.workingCount, commands: store.runningCommandsCount,
-                                             permission: store.permissionCount, processes: store.busyTerminalsCount),
+                                             permission: store.permissionCount, paused: store.pausedCount,
+                                             processes: store.busyTerminalsCount),
            !confirm(message) {
             return .terminateCancel
         }
@@ -142,14 +143,17 @@ private final class WindowChromeView: NSView {
     }
 }
 
-/// Aviso al salir si hay cosas corriendo: sesiones trabajando o esperando permiso, procesos en
+/// Aviso al salir si hay cosas corriendo: sesiones trabajando, esperando permiso o en pausa, procesos en
 /// terminales (un `npm run dev`) y comandos.
 enum QuitWarning {
-    static func message(working: Int, commands: Int, permission: Int = 0, processes: Int = 0) -> String? {
+    static func message(working: Int, commands: Int, permission: Int = 0, paused: Int = 0, processes: Int = 0) -> String? {
         var parts: [String] = []
         if working > 0 { parts.append(working == 1 ? "una sesión trabajando" : "\(working) sesiones trabajando") }
         if permission > 0 {
             parts.append(permission == 1 ? "una sesión esperando tu permiso" : "\(permission) sesiones esperando tu permiso")
+        }
+        if paused > 0 {
+            parts.append(paused == 1 ? "una sesión en pausa por el límite de uso" : "\(paused) sesiones en pausa por el límite de uso")
         }
         if processes > 0 {
             parts.append(processes == 1 ? "un proceso corriendo en una terminal" : "\(processes) procesos corriendo en terminales")

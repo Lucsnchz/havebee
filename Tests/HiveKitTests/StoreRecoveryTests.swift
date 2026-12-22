@@ -81,6 +81,34 @@ struct StoreRecoveryTests {
         #expect(reopened.runtimes[s.id]?.status == .working)
     }
 
+    @Test("Salir en pausa por el límite de uso conserva la tarea a medias: al reabrir, se retoma")
+    func usageLimitPause() throws {
+        let s = try RecoverySetup()
+        try s.transcript()
+        s.working()
+        let work = s.session.pendingWork
+        s.event("StopFailure", payload: ["error": "rate_limit"])
+        #expect(s.runtime.status == .paused)
+        #expect(work != nil && s.session.pendingWork == work)
+        s.store.shutdown()
+        let reopened = s.reopen()
+        #expect(s.world.processes.launches.last?.args.last == InterruptedWork.prompt)
+        #expect(reopened.runtimes[s.id]?.status == .working)
+    }
+
+    @Test("Reiniciarla en pausa no pregunta y retoma la tarea")
+    func restartWhilePaused() async throws {
+        let s = try RecoverySetup()
+        try s.transcript()
+        s.working()
+        s.event("StopFailure", payload: ["error": "rate_limit"])
+        s.store.requestRestart(s.id)
+        #expect(s.store.alert == nil)
+        #expect(await waitUntil { s.world.processes.launches.count == 2 })
+        #expect(s.world.processes.launches.last?.args.last == InterruptedWork.prompt)
+        #expect(s.runtime.status == .working)
+    }
+
     @Test("Un workflow largo sin señales no se da por terminado al guardar")
     func quietWorkflowRemainsPending() throws {
         let s = try RecoverySetup()

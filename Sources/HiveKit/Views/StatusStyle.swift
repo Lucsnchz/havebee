@@ -2,7 +2,8 @@ import HiveCore
 import SwiftUI
 
 // Única fuente de verdad de cómo se ve cada estado: naranja = necesita permiso, rojo = se cortó por
-// un error, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar.
+// un error, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar (en
+// pausa, lista, terminada).
 // Prioridad en un grupo: permiso > se cortó > sin ver > trabajando. Todas las vistas (Inicio, ⌘K, tarjetas, sidebar, pestañas y riel) dibujan
 // los estados con `StatusStyle` y `StatusGlyphView`: nadie elige su propio ícono ni su color.
 
@@ -18,6 +19,8 @@ enum StatusGlyph: Equatable, CaseIterable {
     case seen
     /// Arco miel que gira: trabajando.
     case working
+    /// Reloj gris: en pausa hasta que se libere el límite de uso.
+    case paused
     /// Punto gris: abierta, sin actividad del agente.
     case idle
     /// ⏹ gris: terminó.
@@ -45,6 +48,7 @@ struct StatusStyle: Equatable {
         case .waiting: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
                                      : StatusStyle(glyph: .seen, color: nil, text: text)
         case .working: return StatusStyle(glyph: .working, color: Theme.accent, text: text)
+        case .paused: return StatusStyle(glyph: .paused, color: nil, text: text)
         case .idle: return StatusStyle(glyph: .idle, color: nil, text: text)
         case .exited: return StatusStyle(glyph: .exited, color: nil, text: text)
         case .dormant: return StatusStyle(glyph: .none, color: nil, text: text)
@@ -108,6 +112,7 @@ extension SessionStatus {
         switch self {
         case .attention: "exclamationmark.circle.fill"
         case .failed: "exclamationmark.triangle.fill"
+        case .paused: "clock"
         case .exited: "stop.circle"
         default: nil
         }
@@ -123,11 +128,12 @@ extension SessionStatus {
         case .attention: 4
         case .exited: 5
         case .failed: 6
+        case .paused: 7
         }
     }
 
-    /// El estado con lo que pide o por qué se cortó: «Necesita permiso: Pide permiso para editar
-    /// app.php». nil sin nada que agregar al nombre del estado.
+    /// El estado con lo que pide, por qué se cortó o hasta cuándo está en pausa:
+    /// «Necesita permiso: Pide permiso para editar app.php». nil sin nada que agregar al nombre del estado.
     func explained(by notice: String?) -> String? {
         guard let notice = notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty else { return nil }
         return "\(label(for: .claude)): \(notice)"
@@ -166,13 +172,19 @@ struct StatusGlyphView: View {
                 .frame(width: size * 0.6, height: size * 0.6)
                 .accessibilityHidden(true)
         case .exited:
-            Image(systemName: SessionStatus.exited(nil).symbol ?? "stop.circle")
-                .font(.system(size: size * 1.2))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            graySymbol(SessionStatus.exited(nil).symbol ?? "stop.circle")
+        case .paused:
+            graySymbol(SessionStatus.paused.symbol ?? "clock")
         case .none:
             EmptyView()
         }
+    }
+
+    private func graySymbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size * 1.2))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 }
 

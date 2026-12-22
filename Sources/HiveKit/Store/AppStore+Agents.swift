@@ -18,13 +18,13 @@ extension AppStore {
             return
         }
         if TerminalInput.isLoneEscape(data) {
-            // Esc rechaza el pedido de permiso o interrumpe al agente: ya no trabaja ni espera que
-            // le des permiso, te toca a vos. No hace falta avisarte: lo acabás de hacer vos.
+            // Esc rechaza el pedido de permiso, interrumpe al agente o cancela la espera del límite: ya no
+            // trabaja ni espera nada, te toca a vos. No hace falta avisarte: lo acabás de hacer vos.
             if rt.backgroundAgents > 0 {
                 // Esc no frena a los subagentes ni al workflow en segundo plano: si rechazaste un permiso
                 // de uno de ellos, los demás siguen trabajando.
                 if rt.status == .attention { setStatus(rt, .working) }
-            } else if rt.status == .attention || rt.status == .working {
+            } else if [.attention, .working, .paused].contains(rt.status) {
                 rt.workingSince = nil
                 rt.manuallyInterrupted = true
                 setStatus(rt, .waiting, quiet: true)
@@ -41,6 +41,9 @@ extension AppStore {
         let now = environment.now()
         projects.updateSession(id) { $0.lastActivityAt = now }
         scheduleSave()
+        // En pausa, Enter puede ser del menú que abre Claude al llegar al límite. Si le escribiste algo,
+        // lo confirma su hook.
+        guard rt.status != .paused else { return }
         // En Claude/Grok los hooks confirman el envío real: Enter en un menú o /status no es trabajo.
         // Codex no tiene hook de inicio; al recuperar se exige evidencia nueva en su rollout.
         setStatus(rt, .working, recordWork: rt.kind == .codex)
@@ -110,7 +113,11 @@ extension AppStore {
     }
 
     private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime) {
-        if let status = outcome.status { setStatus(rt, status, notify: outcome.notification) }
+        if outcome.status == .paused {
+            pause(rt)
+        } else if let status = outcome.status {
+            setStatus(rt, status, notify: outcome.notification)
+        }
         // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
         if outcome.permissionSettled, rt.unseen, rt.unseenByPermission { markSeen(rt) }
     }
@@ -151,13 +158,15 @@ extension AppStore {
     func setStatus(_ rt: SessionRuntime, _ status: SessionStatus, notify body: String? = nil, quiet: Bool = false,
                    recordWork: Bool = true) {
         if recordWork { recordPendingWork(rt, status: status) }
-        // Lo que pide o por qué se cortó se ve en la tarjeta mientras dure; un aviso nuevo lo reemplaza.
-        let notice = status == .attention || status == .failed ? body : nil
+        // Lo que pide, por qué se cortó o hasta cuándo está en pausa se ve en la tarjeta mientras dure;
+        // un aviso nuevo lo reemplaza.
+        let notice = [.attention, .failed, .paused].contains(status) ? body : nil
         if let notice { rt.statusNotice = notice }
         guard rt.status != status else { return }
         rt.status = status
         if notice == nil { rt.statusNotice = nil }
         if status != .attention { rt.pendingPermission = nil }
+        if status != .paused { rt.pause = nil }
         if status == .working {
             rt.workingSince = environment.now()
         } else if status.needsYou && !quiet {
@@ -176,6 +185,7 @@ extension AppStore {
     func tick() {
         guard !isShuttingDown else { return }
         let now = environment.now()
+        for rt in runtimes.values where rt.status == .paused { tickPause(rt, now: now) }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {
             if rt.backgroundAgents > 0 {
                 guard BackgroundRule.expired(now: now, lastEvent: rt.lastEventAt) else { continue }
@@ -190,14 +200,19 @@ extension AppStore {
         }
     }
 
-    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso solo se abre; lo demás
-    /// (tu turno, un corte) se puede responder desde el aviso.
+    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso o una pausa solo se abren;
+    /// lo demás (tu turno, un corte) se puede responder desde el aviso.
     func postNotification(_ id: UUID, body: String, status: SessionStatus) {
         guard let ctx = sessionContext(id) else { return }
+        let kind: NotificationKind = switch status {
+        case .attention: .permission
+        case .paused: .info
+        default: .turn
+        }
         environment.notifier.post(sessionId: id,
                                   title: ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)",
                                   subtitle: "\(ctx.session.name) · \(status.label(for: ctx.session.kind))",
-                                  body: body, kind: status == .attention ? .permission : .turn)
+                                  body: body, kind: kind)
     }
 
     func updateBadge() {

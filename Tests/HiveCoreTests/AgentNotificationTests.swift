@@ -5,7 +5,7 @@ import Testing
 /// Cada `notification_type` de Claude 2.1.x en cada estado posible de la sesión.
 @Suite("Notification de Claude por tipo y estado")
 struct AgentNotificationTests {
-    static let states: [SessionStatus] = [.idle, .working, .waiting, .attention, .failed]
+    static let states: [SessionStatus] = [.idle, .working, .waiting, .attention, .failed, .paused]
 
     func notify(_ type: String?, message: String = "Mensaje", status: SessionStatus) -> AgentEventOutcome {
         var payload: [String: JSONValue] = ["message": .string(message)]

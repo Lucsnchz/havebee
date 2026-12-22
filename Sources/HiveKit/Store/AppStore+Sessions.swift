@@ -353,7 +353,7 @@ extension AppStore {
     }
 
     /// Lo que hay que confirmar antes de `action`, o nil si no corta nada en curso: un agente que
-    /// trabaja o espera permiso, o una Terminal con un proceso en primer plano.
+    /// trabaja, espera permiso o está en pausa, o una Terminal con un proceso en primer plano.
     func interruptConfirmation(_ action: SessionInterruption, of id: UUID) -> InterruptConfirmation? {
         guard let rt = runtimes[id], rt.isRunning, let ctx = sessionContext(id) else { return nil }
         return InterruptRule.confirmation(for: action, sessionName: ctx.session.name, isAgent: rt.kind.isAgent,
@@ -371,6 +371,9 @@ extension AppStore {
 
     /// Sesiones de agente esperando tu permiso (a mitad de una herramienta): al salir también se cortan.
     var permissionCount: Int { runtimes.values.filter { $0.kind.isAgent && $0.isRunning && $0.status == .attention }.count }
+
+    /// Sesiones en pausa por el límite de uso: al salir, Claude pierde la espera.
+    var pausedCount: Int { runtimes.values.filter { $0.isRunning && $0.status == .paused }.count }
 
     /// Sesiones de Terminal con un proceso en primer plano (un `npm run dev`, un build).
     var busyTerminalsCount: Int {

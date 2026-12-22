@@ -561,6 +561,19 @@ struct AgentStorageTests {
         #expect(storage.claudeUserStatusLine(directory: repo.path) == "~/.claude/statusline.sh")
     }
 
+    @Test("Si Claude sigue solo al liberarse el límite: sí, salvo que lo apagues; el del repo le gana al global")
+    func continuesAfterLimit() {
+        let (storage, claude, _, _) = storage()
+        let repo = TempDir()
+        #expect(storage.claudeContinuesAfterLimit(directory: repo.path))
+        claude.write("settings.json", #"{"autoContinueAtUsageLimit": false}"#)
+        #expect(!storage.claudeContinuesAfterLimit(directory: repo.path))
+        repo.write(".claude/settings.json", #"{"model": "opus"}"#)
+        #expect(!storage.claudeContinuesAfterLimit(directory: repo.path))
+        repo.write(".claude/settings.local.json", #"{"autoContinueAtUsageLimit": true}"#)
+        #expect(storage.claudeContinuesAfterLimit(directory: repo.path))
+    }
+
     @Test("Gemini: gana el chat que empezó más cerca del arranque")
     func geminiStartTime() throws {
         let (storage, _, _, gemini) = storage()

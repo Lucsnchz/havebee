@@ -1,0 +1,46 @@
+import Foundation
+
+/// Claude llegó al límite de uso en mitad de una tarea: hasta cuándo queda en pausa y si después
+/// sigue solo. Claude espera y retoma por su cuenta, salvo que falte más de un día o que lo hayas
+/// apagado en su configuración; con una API key no espera, y ahí tampoco informa sus límites.
+public struct UsagePause: Equatable, Sendable {
+    public let since: Date
+    /// Cuándo se libera; nil si no se sabe (no se inventa: en la terminal lo dice Claude).
+    public private(set) var releasesAt: Date?
+    private let autoContinues: Bool
+
+    /// Desde acá un límite cuenta como el que frenó el turno: lo último que informó Claude puede ser de
+    /// un instante antes de llegar al 100 %.
+    static let exhaustedPercent: Double = 95
+    static let longestWait: TimeInterval = 24 * 3600
+
+    public init(since: Date, usage: UsageSnapshot?, autoContinues: Bool) {
+        self.since = since
+        self.autoContinues = autoContinues
+        update(usage)
+    }
+
+    /// Con lo último que informó Claude. Al liberarse el límite deja de informarlo: lo que ya se sabía queda.
+    public mutating func update(_ usage: UsageSnapshot?) {
+        let limits = (usage?.activeLimits(now: since) ?? []).filter { $0.usedPercent >= Self.exhaustedPercent }
+        let full = limits.filter { $0.usedPercent >= 99 }
+        // Con dos agotados manda el último en liberarse. Con dos cerca y ninguno lleno, no se sabe cuál fue.
+        let candidates = full.isEmpty && limits.count > 1 ? [] : (full.isEmpty ? limits : full)
+        let dates = candidates.compactMap(\.resetsAt)
+        guard dates.count == candidates.count, let last = dates.max() else { return }
+        releasesAt = last
+    }
+
+    /// Sigue solo cuando se libera (lo decide Claude al llegar al límite, no al ir acercándose la hora).
+    public var resumesAlone: Bool {
+        guard autoContinues, let releasesAt else { return false }
+        return releasesAt.timeIntervalSince(since) <= Self.longestWait
+    }
+
+    /// «Llegaste al límite de uso. Se libera hoy 15:45 y Claude sigue solo.»
+    public func text(now: Date, calendar: Calendar = .current) -> String {
+        guard let releasesAt else { return "Llegaste al límite de uso. En la terminal dice cuándo se libera." }
+        let when = UsageReader.dayAndTime(releasesAt, now: now, calendar: calendar)
+        return "Llegaste al límite de uso. Se libera \(when)" + (resumesAlone ? " y Claude sigue solo." : ": ahí escribile para seguir.")
+    }
+}

@@ -12,7 +12,6 @@ struct AgentHooksTests {
     }
 
     @Test("StopFailure: «Se cortó», con el motivo y qué hacer en español", arguments: [
-        ("rate_limit", "Llegaste al límite de uso: reintentá cuando se libere"),
         ("overloaded", "Anthropic está saturado: reintentá en un rato"),
         ("server_error", "Anthropic está saturado: reintentá en un rato"),
         ("authentication_failed", "Tenés que volver a iniciar sesión (/login)"),
@@ -34,6 +33,14 @@ struct AgentHooksTests {
         #expect(o.touchesActivity)
         #expect(o.history.map(\.role) == [.marker])
         #expect(o.history.first?.text == "⚠︎ Se cortó: \(error)")
+    }
+
+    @Test("Llegar al límite de uso no es un error para resolver: queda «En pausa»")
+    func usageLimit() {
+        let o = run("StopFailure", ["error": "rate_limit", "last_assistant_message": "You've hit your session limit · resets 3pm"])
+        #expect(o.status == .paused)
+        #expect(o.notification == nil && o.reply == nil) // el texto lo arma `UsagePause`, con la hora
+        #expect(o.history.map(\.text) == ["⚠︎ Se cortó: rate_limit"])
     }
 
     @Test("StopFailure guarda la marca y el transcript, no el error como si lo hubiera dicho Claude")

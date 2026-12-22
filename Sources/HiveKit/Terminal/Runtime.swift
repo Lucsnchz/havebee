@@ -14,12 +14,15 @@ public final class SessionRuntime {
     @ObservationIgnored var unseenByPermission = false
     public internal(set) var title = ""
     var terminal: HiveTerminalView?
-    /// Lo que pide el agente si espera tu permiso, o por qué se cortó y qué hacer (nil en cualquier
-    /// otro estado).
-    public var notice: String? { status == .attention || status == .failed ? statusNotice : nil }
+    /// Lo que pide el agente si espera tu permiso, por qué se cortó y qué hacer, o hasta cuándo está en
+    /// pausa (nil en cualquier otro estado).
+    public var notice: String? { [.attention, .failed, .paused].contains(status) ? statusNotice : nil }
     var statusNotice: String?
     /// La herramienta que pidió permiso, mientras siga en «Necesita permiso».
     @ObservationIgnored var pendingPermission: PermissionRequestKey?
+    /// Mientras esté «En pausa»: hasta cuándo, y cuántos segundos lleva con la Mac despierta.
+    @ObservationIgnored var pause: UsagePause?
+    @ObservationIgnored var pauseTicks = 0
     /// Se está armando su lanzamiento (búsquedas en disco fuera del hilo principal).
     public internal(set) var isLaunching = false
     public internal(set) var isSwitchingAgent = false

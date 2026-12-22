@@ -56,7 +56,7 @@ struct SessionDetailView: View {
                                         .environment(\.colorScheme, terminalIsLight ? .light : .dark)
                                 }
                             }
-                        if rt.status == .failed, let notice = rt.notice {
+                        if rt.status == .failed || rt.status == .paused, let notice = rt.notice {
                             SessionNoticeBar(status: rt.status, notice: notice)
                         }
                         if case .exited(let code) = rt.status {
