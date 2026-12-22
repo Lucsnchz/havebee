@@ -379,29 +379,24 @@ struct StoreProjectOrderTests {
         #expect(store.projects.last?.isScratch == true)
     }
 
-    @Test("Arrastrar en el riel: toma el lugar del otro dentro del grupo y se guarda")
+    @Test("Arrastrar en el riel: entre los fijados lo fija en ese lugar, sacarlo lo desfija, y se guarda")
     func dragInRail() throws {
         let w = try RielWorld()
         let store = w.makeStore()
-        store.setPinned(true, project: w.old.id)
-        #expect(store.visibleProjects.map(\.project.name) == ["fijado", "viejo", "hoy", "Terminales"])
-        #expect(store.moveProject(w.old.id, onto: w.pinned.id))
+        #expect(store.visibleProjects.map(\.project.name) == ["fijado", "hoy", "viejo", "Terminales"])
+        store.placeProject(w.old.id, at: .init(pinned: true, index: 0))
         #expect(store.visibleProjects.map(\.project.name) == ["viejo", "fijado", "hoy", "Terminales"])
-        #expect(w.makeStore().visibleProjects.map(\.project.name) == ["viejo", "fijado", "hoy", "Terminales"])
-        // «hoy» no es fijado: no se mete entre ellos (y el riel no deja soltarlo ahí).
-        #expect(store.canMoveProject(w.old.id, onto: w.pinned.id))
-        #expect(!store.canMoveProject(w.today.id, onto: w.old.id))
-        #expect(!store.moveProject(w.today.id, onto: w.old.id))
-        #expect(store.visibleProjects.map(\.project.name) == ["viejo", "fijado", "hoy", "Terminales"])
-    }
-
-    @Test("El arrastre del riel usa un tipo propio: soltarlo en una terminal no escribe nada")
-    func railDragType() {
-        let type = RailReorderDelegate.type
-        #expect(!TerminalDrop.types.map(\.rawValue).contains(type.identifier))
-        #expect(!type.conforms(to: .text) && !type.conforms(to: .url))
-        let id = UUID()
-        #expect(RailReorderDelegate.provider(for: id).registeredTypeIdentifiers == [type.identifier])
+        #expect(store.project(w.old.id)?.pinned == true)
+        let again = w.makeStore()
+        #expect(again.visibleProjects.map(\.project.name) == ["viejo", "fijado", "hoy", "Terminales"])
+        // Y afuera: vuelve al grupo que le toca por su uso.
+        again.placeProject(w.old.id, at: .init(pinned: false, index: 0))
+        again.placeProject(w.pinned.id, at: .init(pinned: true, index: 0)) // donde ya está
+        #expect(again.visibleProjects.map(\.project.name) == ["fijado", "hoy", "viejo", "Terminales"])
+        #expect(again.project(w.old.id)?.pinned == false)
+        // «Terminales» no se mueve.
+        let scratch = try #require(again.projects.first { $0.isScratch })
+        #expect(again.railPlaces(for: scratch.id) == nil)
     }
 
     @Test("El riel dice si el proyecto está fijado o sin actividad")

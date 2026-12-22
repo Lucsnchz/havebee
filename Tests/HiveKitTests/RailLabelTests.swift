@@ -62,7 +62,13 @@ struct RailLabelTests {
         let b = try await RailBench(DailyWorld())
         try await b.hover(b.point("bevo"))
         #expect(b.rail.label != nil)
-        NotificationCenter.default.post(name: notification, object: nil)
+        // Con su objeto de verdad: el sistema también los escucha, y sin una ventana se cae.
+        let sender: AnyObject = switch notification {
+        case NSWindow.didResignKeyNotification: b.window
+        case NSMenu.didBeginTrackingNotification: NSMenu()
+        default: NSApplication.shared
+        }
+        NotificationCenter.default.post(name: notification, object: sender)
         #expect(await waitUntil { b.rail.label == nil })
         try await b.hover(b.point("bevo", along: 0.6))
         #expect(b.rail.label?.item == b.item("bevo"))
@@ -109,7 +115,7 @@ struct RailLabelTests {
             let window = try await WindowBench(daily, appearance: appearance)
             try await window.hover(NSPoint(x: 36, y: window.host.bounds.height - 160))
             try await window.pause(250)
-            try window.picture("diseno-08-nombre\(suffix)")
+            try window.snapshot("diseno-08-nombre\(suffix)")
         }
     }
 }

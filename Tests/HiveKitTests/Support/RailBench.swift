@@ -19,6 +19,7 @@ final class RailBench: MouseBench {
         self.daily = daily
         let size = CGSize(width: 900, height: height)
         host = NSHostingView(rootView: CompactLayout(rail: rail).environment(daily.store).environment(\.hiveNow, daily.world.now)
+            .environment(\.floatingMaterial, .translucent)
             .defaultAppStorage(preferences.defaults).frame(width: size.width, height: size.height))
         window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],
                               backing: .buffered, defer: false)

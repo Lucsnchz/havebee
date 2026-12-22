@@ -127,7 +127,7 @@ final class WindowBench: MouseBench {
 
     /// Con HIVE_SNAPSHOTS guarda la imagen.
     @discardableResult
-    func picture(_ name: String) throws -> NSBitmapImageRep {
+    func snapshot(_ name: String) throws -> NSBitmapImageRep {
         let rep = try image()
         if let folder = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] {
             try rep.representation(using: .png, properties: [:])?

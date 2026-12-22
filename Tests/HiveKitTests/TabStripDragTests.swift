@@ -65,20 +65,6 @@ final class TabBarBench: MouseBench {
         } while strip.frames != before
     }
 
-    /// Con HIVE_SNAPSHOTS guarda cómo se ve ahora, en claro y en oscuro.
-    func picture(_ name: String) async throws {
-        guard let folder = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] else { return }
-        for (appearance, suffix) in [(NSAppearance.Name.darkAqua, ""), (.aqua, "-claro")] {
-            window.appearance = NSAppearance(named: appearance)
-            try await pause(150)
-            let rep = try #require(Snapshot.bitmap(for: host))
-            host.cacheDisplay(in: host.bounds, to: rep)
-            try rep.representation(using: .png, properties: [:])?
-                .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)\(suffix).png"))
-        }
-        window.appearance = nil
-    }
-
     /// Cuánta tinta hay entre dos columnas de la barra: los píxeles que contrastan con su fondo de cerca.
     func ink() throws -> (CGFloat, CGFloat) -> Int {
         let rep = try #require(Snapshot.bitmap(for: host))

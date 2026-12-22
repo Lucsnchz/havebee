@@ -1,7 +1,6 @@
 import AppKit
 import HiveCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Vista compacta: barra angosta con los proyectos y las sesiones del proyecto como pestañas.
 struct CompactLayout: View {
@@ -39,15 +38,13 @@ private struct ProjectRail: View {
     let current: UUID?
     let rail: RailModel
     @State private var dropTargeted = false
-    /// El proyecto que se está arrastrando para reordenar el riel.
-    @State private var dragging: UUID?
+    @GestureState private var isDragging = false
     /// Con «Reducir movimiento», los proyectos cambian de lugar sin deslizarse.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // El mismo orden que el árbol y que ⌃⌘1…⌃⌘9: fijados, activos de hoy, apagados y «Terminales».
         let items = store.visibleProjects
-        let pinnedCount = items.filter { $0.group == .pinned }.count
         VStack(spacing: 0) {
             HomeRailItem(selected: current == nil)
                 .railRow(.home, in: rail)
@@ -56,28 +53,10 @@ private struct ProjectRail: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 8) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if item.group != .scratch {
-                            // Un divisor fino entre los fijados y el resto.
-                            if index == pinnedCount && pinnedCount > 0 {
-                                RailDivider()
-                            }
-                            RailItem(project: item.project, isCurrent: item.id == current, isActive: item.isActive,
-                                     shortcut: HiveCommands.Shortcut.project(index))
-                                .railRow(.project(item.id), in: rail, isListed: true)
-                                // Arrastrar para reordenar, dentro de su grupo (fijar es con el menú).
-                                .onDrag {
-                                    dragging = item.id
-                                    return RailReorderDelegate.provider(for: item.id)
-                                }
-                                .onDrop(of: [RailReorderDelegate.type],
-                                        delegate: RailReorderDelegate(target: item.id, dragging: $dragging, store: store, animated: !reduceMotion))
-                        }
-                    }
-                }
-                .padding(.vertical, 14)
-                .animation(reduceMotion ? nil : .snappy, value: items.map(\.id))
+                projectList(items)
+                    .background(RailAnchor(rail: rail))
+                    .padding(.vertical, 14)
+                    .animation(slide, value: items.map(\.id))
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(RailModel.space)) } action: { rail.showList($0) }
             Divider().padding(.horizontal, 16)
@@ -103,7 +82,7 @@ private struct ProjectRail: View {
             .accessibilityLabel("Agregar proyecto")
             .padding(.vertical, 12)
         }
-        .frame(width: 72)
+        .frame(width: RailModel.width)
         .background(VisualEffectBackground(material: .sidebar))
         .overlay {
             if dropTargeted {
@@ -123,16 +102,143 @@ private struct ProjectRail: View {
             return true
         } isTargeted: { dropTargeted = $0 }
         // Con el puntero encima, los proyectos no cambian de lugar solos: el clic cae donde apuntás.
-        .onHover { store.holdProjectOrder($0) }
+        .onHover { store.holdProjectOrder($0 || rail.drag != nil) }
         .onDisappear { store.holdProjectOrder(false) }
         .onContinuousHover(coordinateSpace: .named(RailModel.space)) { phase in
             if case .active(let point) = phase { rail.hover(point) } else { rail.hover(nil) }
         }
         .onChange(of: store.navigationVersion) { rail.navigated() }
+        .onChange(of: items.map(\.id)) {
+            if let id = rail.drag?.id { rail.projectsChanged(store.railPlaces(for: id)) }
+        }
+        // El sistema puede cortar un gesto sin avisar que terminó: el proyecto no queda en el aire.
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging { endDrag() }
+        }
         // En estos casos el sistema no siempre avisa que el puntero salió.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in rail.hide() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in rail.hide() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in rail.hide() }
+    }
+
+    private var slide: Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
+
+    /// Los proyectos, con un divisor fino después de los fijados. Mientras arrastrás uno, los demás ya están donde
+    /// quedarían, y si no hay ninguno fijado aparece dónde soltarlo para fijarlo.
+    private func projectList(_ items: [ProjectOrdering.Item]) -> some View {
+        let drag = rail.drag
+        let shown = drag.map { store.projectsPreview($0.id, at: $0.slot) } ?? items
+        let order = shown.filter { $0.group != .scratch }
+        let pinned = order.filter { $0.group == .pinned }.count
+        let placement = RailList.place(pinned: pinned, others: order.count - pinned, dragging: drag != nil)
+        return RailListLayout(order: order.map(\.id), placement: placement, drag: drag) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if item.group != .scratch {
+                    let dragged = drag?.id == item.id
+                    RailItem(project: item.project, isCurrent: item.id == current, isActive: item.isActive,
+                             shortcut: HiveCommands.Shortcut.project(index))
+                        .scaleEffect(dragged && !reduceMotion ? 1.06 : 1)
+                        .shadow(color: .black.opacity(dragged ? 0.35 : 0), radius: 6, y: 2)
+                        .railRow(.project(item.id), in: rail, isListed: true)
+                        .animation(dragged && drag?.isOutside == false ? nil : slide, value: drag?.slot)
+                        // Antes que el botón: hasta los 10 puntos es un clic.
+                        .highPriorityGesture(reorder(item.id))
+                        .layoutValue(key: RailListLayout.Piece.self, value: .project(item.id))
+                        .zIndex(dragged ? 1 : 0)
+                }
+            }
+            if placement.divider != nil {
+                RailDivider()
+                    .animation(slide, value: drag?.slot)
+                    .layoutValue(key: RailListLayout.Piece.self, value: .divider)
+            }
+            if placement.pinHere != nil {
+                PinHere()
+                    .transition(.opacity)
+                    .layoutValue(key: RailListLayout.Piece.self, value: .pinHere)
+            }
+        }
+    }
+
+    /// Arrastrar un proyecto a otro lugar. Con el puntero fuera del riel vuelve a donde estaba, y soltarlo ahí no
+    /// cambia nada.
+    private func reorder(_ id: UUID) -> some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .named(RailModel.space))
+            .updating($isDragging) { _, dragging, _ in dragging = true }
+            .onChanged { move(id, $0) }
+            .onEnded { value in
+                // Un salto: apretaste y soltaste más allá sin que llegara un movimiento en el medio.
+                if rail.drag == nil { move(id, value) }
+                let drop = withAnimation(slide) {
+                    let drop = rail.drop(at: value.location)
+                    if case .place(let slot)? = drop { store.placeProject(id, at: slot) }
+                    return drop
+                }
+                store.holdProjectOrder(rail.contains(value.location))
+                if drop == .click { store.openProject(id) }
+            }
+    }
+
+    private func move(_ id: UUID, _ value: DragGesture.Value) {
+        // Aparece «Fijar acá» y los demás le hacen lugar.
+        withAnimation(rail.drag == nil ? slide : nil) {
+            rail.dragged(id, start: value.startLocation, pointer: value.location) { store.railPlaces(for: id) }
+        }
+    }
+
+    private func endDrag() {
+        withAnimation(slide) { rail.endGesture() }
+    }
+}
+
+/// Dónde soltar un proyecto para fijarlo, cuando no hay ninguno fijado.
+private struct PinHere: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "pin.fill")
+                .font(HiveFont.secondary)
+            Text("Fijar acá")
+                .font(HiveFont.meta)
+        }
+        .foregroundStyle(.secondary)
+        .frame(width: 62, height: RailList.rowHeight)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+    }
+}
+
+/// Ubica los proyectos del riel con las cuentas de `RailList`; el que se arrastra va debajo del puntero.
+private struct RailListLayout: Layout {
+    enum PieceKind: Equatable {
+        case project(UUID)
+        case divider, pinHere
+    }
+
+    struct Piece: LayoutValueKey {
+        static let defaultValue: PieceKind? = nil
+    }
+
+    let order: [UUID]
+    let placement: RailList.Placement
+    let drag: RailDrag?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: RailModel.width, height: placement.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let index = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        for view in subviews {
+            let y: CGFloat? = switch view[Piece.self] {
+            case .project(let id): drag?.id == id ? drag?.y : index[id].map { placement.rows[$0] }
+            case .divider: placement.divider
+            case .pinHere: placement.pinHere
+            case nil: nil
+            }
+            view.place(at: CGPoint(x: bounds.midX, y: bounds.minY + (y ?? 0)), anchor: .top, proposal: .unspecified)
+        }
     }
 }
 
@@ -258,49 +364,6 @@ struct RailItem: View {
     /// alguna pide permiso o trabaja, lo dice después (`accessibilityValue`).
     static func accessibilityText(project: Project, activity: Activity, isActive: Bool = true) -> String {
         ActivityBadge.projectAccessibilityLabel(project.name, pinned: project.pinned, activity: activity, isActive: isActive)
-    }
-}
-
-/// Reordena el riel mientras arrastrás: al pasar sobre otro proyecto del mismo grupo, el arrastrado
-/// toma su lugar (lo que se guarda es el orden que se ve). Solo acepta arrastres que empezaron en el
-/// riel: las carpetas que soltás para agregar proyectos las sigue tomando el riel entero.
-struct RailReorderDelegate: DropDelegate {
-    /// Tipo propio del arrastre, que no sale de Hive: si fuera texto, al soltarlo sobre una terminal
-    /// se escribiría el id del proyecto.
-    static let type = UTType(filenameExtension: "hive-proyecto-del-riel", conformingTo: .data) ?? .data
-
-    static func provider(for id: UUID) -> NSItemProvider {
-        let provider = NSItemProvider()
-        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { completion in
-            completion(Data(id.uuidString.utf8), nil)
-            return nil
-        }
-        return provider
-    }
-
-    let target: UUID
-    @Binding var dragging: UUID?
-    let store: AppStore
-    /// Deslizar al reordenar (no con «Reducir movimiento»).
-    var animated = true
-
-    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target else { return }
-        withAnimation(animated ? .snappy : nil) { _ = store.moveProject(dragging, onto: target) }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        guard let dragging else { return nil }
-        // Sobre un proyecto de otro grupo no se puede soltar (fijar es con el menú): que se note.
-        return DropProposal(operation: store.canMoveProject(dragging, onto: target) ? .move : .forbidden)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        let handled = dragging != nil
-        dragging = nil
-        return handled
     }
 }
 

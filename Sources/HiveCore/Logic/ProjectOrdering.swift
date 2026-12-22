@@ -111,22 +111,44 @@ public struct ProjectOrdering: Sendable {
         return moving(projects, in: group(of: project), fromOffsets: [index], toOffset: delta > 0 ? target + 1 : target)
     }
 
-    /// Si se puede soltar el proyecto arrastrado sobre otro (o sobre sí mismo): los dos del mismo
-    /// grupo y que no sea «Terminales». Un proyecto no cambia de grupo por arrastrarlo.
-    public func canDrag(_ id: UUID, onto target: UUID, in projects: [Project]) -> Bool {
-        guard let dragged = projects.first(where: { $0.id == id }),
-              let destination = projects.first(where: { $0.id == target }) else { return false }
-        let group = group(of: dragged)
-        return group != .scratch && group == self.group(of: destination)
+    /// Un lugar donde puede caer un proyecto que se arrastra en el riel: entre los fijados, y queda fijado, o en
+    /// el grupo que le toca por su uso, y no.
+    public struct Slot: Equatable, Sendable {
+        public let pinned: Bool
+        /// Entre los de ese grupo, contados sin él.
+        public let index: Int
+
+        public init(pinned: Bool, index: Int) {
+            self.pinned = pinned
+            self.index = index
+        }
     }
 
-    /// Arrastrar un proyecto sobre otro (el riel): toma su lugar, si son del mismo grupo. Si venía
-    /// de arriba queda abajo del otro, y al revés. nil si no hay nada que mover.
-    public func moving(_ projects: [Project], dragging id: UUID, onto target: UUID) -> [Project]? {
-        guard id != target, canDrag(id, onto: target, in: projects),
-              let dragged = projects.first(where: { $0.id == id }),
-              let (from, _) = position(of: id, in: projects), let (to, _) = position(of: target, in: projects) else { return nil }
-        return moving(projects, in: group(of: dragged), fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+    /// Los lugares donde puede caer, de arriba hacia abajo. «Terminales» no se mueve.
+    public func slots(for id: UUID, in projects: [Project]) -> [Slot] {
+        guard var project = projects.first(where: { $0.id == id }), !project.isScratch else { return [] }
+        project.pinned = false
+        let others = sections(projects.filter { $0.id != id })
+        return (0...others[Group.pinned.rawValue].count).map { Slot(pinned: true, index: $0) }
+            + (0...others[group(of: project).rawValue].count).map { Slot(pinned: false, index: $0) }
+    }
+
+    /// El lugar donde está ahora.
+    public func slot(of id: UUID, in projects: [Project]) -> Slot? {
+        guard let project = projects.first(where: { $0.id == id }), !project.isScratch,
+              let (index, _) = position(of: id, in: projects) else { return nil }
+        return Slot(pinned: project.pinned, index: index)
+    }
+
+    /// Pone un proyecto en un lugar de `slots`: lo fija, lo desfija o lo mueve dentro de su grupo. Entre activos y
+    /// apagados no se cambia arrastrando: eso lo decide el uso.
+    public func placing(_ projects: [Project], id: UUID, at slot: Slot) -> [Project] {
+        guard var project = projects.first(where: { $0.id == id }), !project.isScratch else { return projects }
+        project.pinned = slot.pinned
+        var sections = sections(projects.filter { $0.id != id })
+        let group = group(of: project).rawValue
+        sections[group].insert(project, at: min(max(slot.index, 0), sections[group].count))
+        return sections.flatMap { $0 }
     }
 
     /// Fija o desfija un proyecto. Al fijarlo queda último entre los fijados (justo arriba del

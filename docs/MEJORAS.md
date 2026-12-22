@@ -246,7 +246,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
   Dentro de cada grupo manda tu orden.
 - **Abrir un proyecto apagado no lo prende**, así no salta debajo del puntero. Pasa a los activos recién cuando le escribís.
 - **Al cambiar el día**, lo de ayer pasa solo a los apagados. Hive se entera por un aviso del sistema, sin timers.
-- **Arrastrar para reordenar**, en el árbol y (nuevo) en el riel, siempre dentro del grupo: entre grupos el puntero muestra que no se puede. El arrastre es solo de Hive: soltarlo sobre una terminal no escribe nada, y soltar carpetas sigue agregando proyectos.
+- **Arrastrar para reordenar**, en el árbol (dentro del grupo) y en el riel. En el riel, entre los fijados lo fija y sacarlo de ahí lo desfija; entre activos y apagados decide el uso. Soltarlo afuera, también sobre una terminal, no hace nada, y soltar carpetas sigue agregando proyectos.
 - **Un solo aro, solo de estado:** arco miel que gira, naranja lleno o verde. Ya no está el borde del color del proyecto, que queda como fondo tenue detrás del logo. Un proyecto apagado nunca tiene aro.
 - **Un solo globito** (`ActivityBadge`), igual en el Inicio, el árbol, el riel y el encabezado del Resumen. Si hay permisos dice «!1» en naranja y cuenta solo esos; si no, dice cuántas sesiones te esperan. El detalle completo está en la ayuda y en VoiceOver.
 - El menú Ir se rearma solo cuando cambia el orden o un nombre.

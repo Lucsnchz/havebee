@@ -12,13 +12,13 @@ struct DisenoViewTests {
         let daily = try DailyWorld()
         for (appearance, suffix) in [(NSAppearance.Name.darkAqua, ""), (.aqua, "-claro")] {
             daily.open(DailyWorld.working)
-            try await WindowBench(daily, appearance: appearance).picture("diseno-01-sesion\(suffix)")
-            try await WindowBench(daily, appearance: appearance, panel: "history").picture("diseno-02-historial\(suffix)")
-            try await WindowBench(daily, layout: .tree, appearance: appearance).picture("diseno-03-arbol\(suffix)")
+            try await WindowBench(daily, appearance: appearance).snapshot("diseno-01-sesion\(suffix)")
+            try await WindowBench(daily, appearance: appearance, panel: "history").snapshot("diseno-02-historial\(suffix)")
+            try await WindowBench(daily, layout: .tree, appearance: appearance).snapshot("diseno-03-arbol\(suffix)")
             daily.store.select(.project(daily.id("tienda")))
-            try await WindowBench(daily, appearance: appearance).picture("diseno-04-resumen\(suffix)")
+            try await WindowBench(daily, appearance: appearance).snapshot("diseno-04-resumen\(suffix)")
             daily.store.select(nil)
-            try await WindowBench(daily, appearance: appearance).picture("diseno-05-inicio\(suffix)")
+            try await WindowBench(daily, appearance: appearance).snapshot("diseno-05-inicio\(suffix)")
         }
     }
 
@@ -61,7 +61,7 @@ struct DisenoViewTests {
     private func colors(_ daily: DailyWorld, _ appearance: NSAppearance.Name, theme: TerminalPreferences.Theme = .system,
                         panel: String = "", name: String? = nil) async throws -> [String: String] {
         let bench = try await WindowBench(daily, appearance: appearance, panel: panel, theme: theme)
-        let rep = try name.map { try bench.picture($0) } ?? bench.image()
+        let rep = try name.map { try bench.snapshot($0) } ?? bench.image()
         return Dictionary(uniqueKeysWithValues: Self.bars.map { bar in
             let color = WindowBench.color(rep, bar.x, bar.y)
             return (bar.name, [color.redComponent, color.greenComponent, color.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ","))

@@ -75,20 +75,24 @@ extension AppStore {
         scheduleSave()
     }
 
-    /// Si el proyecto arrastrado en el riel se puede soltar sobre `target` (del mismo grupo). Si no,
-    /// el puntero lo muestra como prohibido: fijar es con el menú.
-    public func canMoveProject(_ id: UUID, onto target: UUID) -> Bool {
-        projectOrdering.canDrag(id, onto: target, in: projects)
+    /// Dónde está un proyecto en el riel y dónde puede caer si lo arrastrás. nil si no se mueve («Terminales»).
+    func railPlaces(for id: UUID) -> (home: ProjectOrdering.Slot, places: [RailList.Place])? {
+        let ordering = projectOrdering
+        return ordering.slot(of: id, in: projects).map { ($0, RailList.places(for: id, in: projects, by: ordering)) }
     }
 
-    /// Arrastrar un proyecto sobre otro en el riel: toma su lugar si son del mismo grupo.
-    /// Devuelve si se movió.
-    @discardableResult
-    public func moveProject(_ id: UUID, onto target: UUID) -> Bool {
-        guard let moved = projectOrdering.moving(projects, dragging: id, onto: target) else { return false }
-        projects = moved
+    /// El riel como quedaría si soltaras ahí el proyecto que arrastrás.
+    func projectsPreview(_ id: UUID, at slot: ProjectOrdering.Slot) -> [ProjectOrdering.Item] {
+        let ordering = projectOrdering
+        return ordering.arrange(ordering.placing(projects, id: id, at: slot))
+    }
+
+    /// Arrastraste un proyecto en el riel hasta un lugar: entre los fijados lo fija, y afuera de ellos lo desfija.
+    public func placeProject(_ id: UUID, at slot: ProjectOrdering.Slot) {
+        let ordering = projectOrdering
+        guard let current = ordering.slot(of: id, in: projects), current != slot else { return }
+        projects = ordering.placing(projects, id: id, at: slot)
         scheduleSave()
-        return true
     }
 
     /// Copia el orden a `menuProjects` y se queda mirando lo que lo decide. El orden depende del estado

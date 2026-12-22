@@ -112,6 +112,8 @@ struct HistoryReadingTests {
 
         /// Un clic donde aparece «↓ N mensajes nuevos».
         func clickNotice() async throws {
+            await SharedMouse.take()
+            defer { SharedMouse.release() }
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: host.bounds.midX, y: 26), modifierFlags: [],
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

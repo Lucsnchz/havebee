@@ -198,34 +198,83 @@ struct ProjectOrderingTests {
         #expect(order.moving(manual, id: UUID(), by: 1) == nil)
     }
 
-    @Test("Arrastrar uno sobre otro (el riel): toma su lugar, solo dentro del grupo")
-    func dragOnto() throws {
-        let p = rielProject("p", pinned: true)
+    @Test("Arrastrar en el riel: entre los fijados lo fija ahí, afuera lo desfija, y entre activos y apagados no se cruza")
+    func dragInRail() throws {
+        let p1 = rielProject("p1", pinned: true)
+        let p2 = rielProject("p2", used: today, pinned: true)
         let a1 = rielProject("a1", used: today)
         let a2 = rielProject("a2", used: today)
-        let a3 = rielProject("a3", used: today)
-        let i = rielProject("i")
+        let i1 = rielProject("i1")
+        let i2 = rielProject("i2")
         let scratch = Project.scratch(home: "/h")
-        let manual = [i, a1, p, a2, a3, scratch]
+        let manual = [i1, a1, p1, a2, p2, scratch, i2]
         let order = ordering()
-        // De arriba hacia abajo queda abajo del otro; de abajo hacia arriba, arriba.
-        #expect(try #require(order.moving(manual, dragging: a1.id, onto: a3.id)).map(\.name) == ["p", "a2", "a3", "a1", "i", "Terminales"])
-        #expect(try #require(order.moving(manual, dragging: a3.id, onto: a1.id)).map(\.name) == ["p", "a3", "a1", "a2", "i", "Terminales"])
-        #expect(try #require(order.moving(manual, dragging: a2.id, onto: a3.id)).map(\.name) == ["p", "a1", "a3", "a2", "i", "Terminales"])
-        // Entre grupos, sobre sí mismo, con «Terminales» o con un id desconocido: nada.
-        #expect(order.moving(manual, dragging: a1.id, onto: p.id) == nil)
-        #expect(order.moving(manual, dragging: i.id, onto: a1.id) == nil)
-        #expect(order.moving(manual, dragging: a1.id, onto: a1.id) == nil)
-        #expect(order.moving(manual, dragging: scratch.id, onto: i.id) == nil)
-        #expect(order.moving(manual, dragging: UUID(), onto: a1.id) == nil)
+        func placed(_ project: Project, pinned: Bool, _ index: Int) -> String {
+            let result = order.placing(manual, id: project.id, at: .init(pinned: pinned, index: index))
+            let boundary = result.filter { $0.pinned }.count
+            return result.prefix(boundary).map(\.name).joined(separator: " ") + " | " + result.dropFirst(boundary).map(\.name).joined(separator: " ")
+        }
+        // Uno apagado y uno activo, entre los fijados.
+        #expect(placed(i2, pinned: true, 0) == "i2 p1 p2 | a1 a2 i1 Terminales")
+        #expect(placed(a1, pinned: true, 1) == "p1 a1 p2 | a2 i1 i2 Terminales")
+        #expect(placed(a1, pinned: true, 2) == "p1 p2 a1 | a2 i1 i2 Terminales")
+        // Un fijado sale a su grupo: p2 se usó hoy y p1 no.
+        #expect(placed(p2, pinned: false, 1) == "p1 | a1 p2 a2 i1 i2 Terminales")
+        #expect(placed(p1, pinned: false, 2) == "p2 | a1 a2 i1 i2 p1 Terminales")
+        // Dentro de su grupo.
+        #expect(placed(a1, pinned: false, 1) == "p1 p2 | a2 a1 i1 i2 Terminales")
+        #expect(placed(p2, pinned: true, 0) == "p2 p1 | a1 a2 i1 i2 Terminales")
+        #expect(placed(i1, pinned: false, 99) == "p1 p2 | a1 a2 i2 i1 Terminales")
 
-        // Lo mismo decide si el riel deja soltarlo (si no, el puntero lo muestra prohibido).
-        #expect(order.canDrag(a1.id, onto: a3.id, in: manual))
-        #expect(order.canDrag(a1.id, onto: a1.id, in: manual)) // sobre sí mismo, después de moverse
-        #expect(!order.canDrag(a1.id, onto: p.id, in: manual))
-        #expect(!order.canDrag(i.id, onto: a1.id, in: manual))
-        #expect(!order.canDrag(scratch.id, onto: scratch.id, in: manual))
-        #expect(!order.canDrag(a1.id, onto: UUID(), in: manual))
+        // Los lugares: los fijados y los de su propio grupo, contados sin él.
+        func slots(_ project: Project) -> [String] {
+            order.slots(for: project.id, in: manual).map { "\($0.pinned ? "fijado" : "suelto") \($0.index)" }
+        }
+        #expect(slots(a1) == ["fijado 0", "fijado 1", "fijado 2", "suelto 0", "suelto 1"])
+        #expect(slots(p1) == ["fijado 0", "fijado 1", "suelto 0", "suelto 1", "suelto 2"])
+        #expect(slots(scratch).isEmpty && order.slots(for: UUID(), in: manual).isEmpty)
+
+        // Donde está ahora: ponerlo ahí no cambia nada.
+        #expect(order.slot(of: p2.id, in: manual) == .init(pinned: true, index: 1))
+        #expect(order.slot(of: i2.id, in: manual) == .init(pinned: false, index: 1))
+        #expect(order.slot(of: scratch.id, in: manual) == nil)
+        for project in manual where !project.isScratch {
+            let slot = try #require(order.slot(of: project.id, in: manual))
+            #expect(order.placing(manual, id: project.id, at: slot).map(\.id) == order.arrange(manual).map(\.id), "\(project.name)")
+        }
+        #expect(order.placing(manual, id: scratch.id, at: .init(pinned: true, index: 0)) == manual)
+    }
+
+    @Test("La lista del riel: 56 puntos por proyecto, el divisor después de los fijados y «Fijar acá» si no hay")
+    func railPlacement() {
+        let normal = RailList.place(pinned: 2, others: 2, dragging: false)
+        #expect(normal.rows == [0, 64, 137, 201] && normal.divider == 128 && normal.pinHere == nil && normal.height == 257)
+        #expect(RailList.place(pinned: 0, others: 2, dragging: false) == .init(rows: [0, 64], divider: nil, pinHere: nil, height: 120))
+        #expect(RailList.place(pinned: 2, others: 0, dragging: false).divider == nil)
+        #expect(RailList.place(pinned: 0, others: 0, dragging: false).height == 0)
+        // Arrastrando: el lugar del primer fijado mide lo mismo que él, así nada se corre al soltarlo ahí.
+        let empty = RailList.place(pinned: 0, others: 2, dragging: true)
+        #expect(empty.pinHere == 0 && empty.divider == 64 && empty.rows == [73, 137])
+        #expect(RailList.place(pinned: 1, others: 1, dragging: true) == .init(rows: [0, 73], divider: 64, pinHere: nil, height: 129))
+    }
+
+    @Test("Los lugares donde cae, de arriba hacia abajo")
+    func railPlaces() {
+        let p1 = rielProject("p1", pinned: true)
+        let a1 = rielProject("a1", used: today)
+        let a2 = rielProject("a2", used: today)
+        let i1 = rielProject("i1")
+        let i2 = rielProject("i2")
+        let manual = [p1, a1, a2, i1, i2]
+        func ys(_ project: Project, _ projects: [Project]) -> [CGFloat] {
+            RailList.places(for: project.id, in: projects, by: ordering()).map(\.y)
+        }
+        // Dos lugares entre los fijados; después, los de su grupo, que en los apagados van debajo de los activos.
+        #expect(ys(a1, manual) == [0, 64, 73, 137])
+        #expect(ys(i2, manual) == [0, 64, 201, 265])
+        // El único fijado: su lugar, o el de «Fijar acá» si se va.
+        #expect(ys(p1, manual) == [0, 201, 265, 329])
+        #expect(ys(a1, [a1, a2]) == [0, 73, 137])
     }
 
     @Test("Fijar lo deja último de los fijados; desfijarlo, primero de su grupo")
