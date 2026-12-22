@@ -41,7 +41,7 @@ Es **solo para vos, en tus computadoras**.
 
 1. Elegís **Archivo › Seguir en otro dispositivo…**, o la misma opción en el menú de una sesión.
 2. Aparece la lista de sesiones. Vienen marcadas las abiertas y las que usaste en las últimas 12 horas.
-3. Havebee cierra las sesiones elegidas y las guarda en un paquete. Si un agente estaba trabajando, lo anota para que en la otra siga solo.
+3. Havebee cierra las sesiones elegidas y las guarda en un paquete. Si un agente estaba trabajando, lo anota para que en la otra lo puedas retomar.
 4. Muestra «Subiendo a iCloud… no apagues esta Mac» hasta que el paquete termina de subir.
 5. Las sesiones quedan marcadas **«En tu otro dispositivo»** y acá no se abren. Cada una tiene «Retomar acá igual».
 
@@ -52,7 +52,7 @@ Es **solo para vos, en tus computadoras**.
    - busca el proyecto por su remoto de git y, si no está, lo clona en la misma ruta dentro de tu carpeta personal (decisión A2);
    - deja la rama en el mismo commit; si era un worktree, lo crea como «Nueva rama» (copia el `.env` de la carpeta principal y corre la preparación de Laravel);
    - aplica los cambios sin commitear y los archivos nuevos;
-   - pone la conversación donde la busca el agente y la abre con `--resume`. Si estaba trabajando, sigue sola (decisión A1).
+   - pone la conversación donde la busca el agente y la abre con `--resume`. Si estaba trabajando, no se abre: queda en el Inicio, en «Quedaron a medias», y sigue cuando tocás «Retomar» (decisión A1).
 
 **La vuelta** es igual. Si la carpeta de origen quedó como la dejaste, se reemplaza por lo que trae. Si la tocaste en el medio, lo tuyo queda en un `git stash`.
 
@@ -92,7 +92,7 @@ manifest.json              sesiones, dispositivo de origen, proyecto, rama, carp
 
 | # | Decisión | Estado |
 |---|---|---|
-| A1 | Una sesión trabajando al pasarla | **Decidido:** se corta y sigue sola en la otra |
+| A1 | Una sesión trabajando al pasarla | **Decidido:** se corta y sigue sola en la otra. **Cambió en la 0.2:** la carpeta no está cifrada y un paquete armado a mano podría poner a trabajar a un agente, así que por acá sigue recién cuando tocás «Retomar». Por la cuenta sigue sola |
 | A2 | Un proyecto que hubo que clonar | **Decidido:** solo se clona y se avisa que falta el entorno, hasta que exista la pieza B |
 | A3 | Transporte | **Decidido:** iCloud Drive, con opción de otra carpeta sincronizada |
 
@@ -126,7 +126,7 @@ Los MCP de cada proyecto ya viajan con git (`.mcp.json`).
 | Fase | Qué | Criterio de aceptación |
 |---|---|---|
 | A1. Núcleo | Armar y leer el paquete; mover el código con git; instalar las conversaciones | Tests con repos reales: ida, vuelta, rama divergida, stash, carpeta ocupada, Codex, paquete incompleto |
-| A2. App | Mandar, recibir, estado «En tu otro dispositivo», «Retomar acá igual» | Tests del store: la sesión mandada no se lanza; la traída se lanza con `--resume` y, si estaba trabajando, sigue sola; en la vuelta se reemplaza |
+| A2. App | Mandar, recibir, estado «En tu otro dispositivo», «Retomar acá igual» | Tests del store: la sesión mandada no se lanza; la traída se lanza con `--resume` y, si estaba trabajando, sigue recién con «Retomar»; en la vuelta se reemplaza |
 | A3. Interfaz | Hoja de mandar y traer, aviso de llegada, menús | Revisión visual en claro y oscuro |
 | A4. Prueba real | Tus dos Macs de verdad, con iCloud | Ida y vuelta de una sesión de Claude y una de Codex en un worktree de Laravel |
 | A5. Publicación | README, notas, versión 0.1.3 | Solo con tu aprobación |
@@ -138,7 +138,7 @@ Los MCP de cada proyecto ya viajan con git (`.mcp.json`).
 | Fase | Estado |
 |---|---|
 | A1. Núcleo | Hecha: 15 tests con repos reales |
-| A2. App | Hecha: 6 tests del store (mandar, no se abre acá, se trae con `--resume` y sigue sola, vuelta sin stash, «Retomar acá igual», sin carpeta) |
+| A2. App | Hecha: 6 tests del store (mandar, no se abre acá, se trae con `--resume` y sigue con «Retomar», vuelta sin stash, «Retomar acá igual», sin carpeta) |
 | A3. Interfaz | Hecha: hoja de pasar y traer, aviso de llegada, sesión «En tu otro dispositivo», menús (Archivo, sesión y Acciones). Revisada en claro y oscuro con capturas |
 | A4. Prueba real | Pendiente: necesita la app instalada en tus dos Macs |
 | A5. Publicación | Sale escondida en la 0.1.3 (decidido el 7/12/2026): no aparece en los menús hasta pasar A4. Para la prueba, en cada Mac: `defaults write com.lucianosanchez.hive handoffAvailable -bool true` |

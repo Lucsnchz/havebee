@@ -217,6 +217,7 @@ Siempre se reemplaza entero, con la versión del servidor que se tenía. Si otra
 - **Borradores** (`recoveredDraft` de la sesión): lo que escribiste y el agente no confirmó va en este paquete, que está cifrado. En los de la carpeta de iCloud, que no lo están, no va ningún borrador, ni el nombre de la sesión si salió de ahí, tampoco como título del historial. El pedido que todavía no salió no va en ninguno de los dos.
 - **Cómo arranca el agente** (`start` de la sesión, en el manifiesto) no lo elige el paquete. La que lo arma manda solo lo que restringe, y la que lo instala toma solo lo que restringe (`permissions` en `readOnly` o `ask`, y que haya un `secondOpinionOf`, sin creerle cuál) e ignora lo demás.
   - **La conversación** guarda los permisos con los que venía, y el agente los recupera al retomarla. La que la instala lanza el agente con los suyos escritos, hasta que reciba ahí su primer pedido; si no tiene ninguno elegido, con los que preguntan antes de cada cambio.
+  - **`pendingWork`** (la tarea que quedó a medias) sí se toma: al abrir la sesión, la computadora que la instala le manda al agente su propio mensaje fijo para que siga. En los paquetes de la carpeta de iCloud, solo cuando lo pedís con «Retomar».
   - **`kind`** solo puede cambiar entre `claude`, `codex` y `grok`. Se rechaza el paquete si convierte una sesión que ya estaba en otra cosa, o si trae una segunda opinión con un agente que no tiene solo lectura.
 - **Se borra del servidor** (`DELETE`) al instalarse. Si nadie lo instala, la computadora que lo subió lo borra a los 7 días.
 

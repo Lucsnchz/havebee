@@ -62,7 +62,7 @@ private struct HandoffSendView: View {
                             }
                         }
                 }
-                Text("No viajan .env, claves, dependencias ni la base de datos. Si una sesión está trabajando, se corta acá y sigue sola en el otro dispositivo.")
+                Text("No viajan .env, claves, dependencias ni la base de datos. Si una sesión está trabajando, se corta acá y la retomás en el otro dispositivo.")
                     .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -367,7 +367,7 @@ private struct HandoffProgressView: View {
                     .font(HiveFont.heading)
                     Text(sending
                          ? "En tu otro dispositivo, abrí Havebee: te va a ofrecer traerlas. Acá quedan marcadas «En tu otro dispositivo»."
-                         : "Las que estaban trabajando siguen solas cuando las abrís.")
+                         : "Las que estaban trabajando te esperan en el Inicio: siguen cuando tocás «Retomar».")
                         .font(HiveFont.secondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

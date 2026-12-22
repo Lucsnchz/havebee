@@ -40,6 +40,9 @@ struct SessionHintTests {
     @Test("Dormida: si quedó a medias o está en otra computadora")
     func dormant() {
         #expect(hint(.dormant, session(pending: true)) == "Quedó a mitad de una tarea: sigue al abrirla")
+        var arrived = session(pending: true)
+        arrived.pendingWork?.onlyIfAsked = true
+        #expect(hint(.dormant, arrived) == "Quedó a mitad de una tarea: sigue si tocás «Retomar» en el Inicio")
         #expect(hint(.dormant, session(pending: true, elsewhere: "x"), home: "MacBook de Ana") == "Está en MacBook de Ana")
     }
 }

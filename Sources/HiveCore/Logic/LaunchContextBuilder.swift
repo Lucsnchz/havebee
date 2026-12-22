@@ -21,11 +21,13 @@ public struct LaunchContextBuilder: Sendable {
     /// IDs de conversación que ya usan otras sesiones del mismo tipo (no se los roba).
     public var claimedAgentIds: Set<String>
     public var now: Date
+    /// Lo pediste con «Retomar», no es solo abrir la sesión.
+    public var resumeAsked: Bool
 
     public init(session: Session, project: Project, branch: Branch, directory: String, path: String,
                 inheritedEnvironment: [String: String], paths: HivePaths, agents: AgentStorage,
                 claudeInline: Bool = true, historyHint: Bool = true, claudeUsage: Bool = false,
-                answersPermissions: Bool = false, claimedAgentIds: Set<String> = [], now: Date = Date()) {
+                answersPermissions: Bool = false, claimedAgentIds: Set<String> = [], now: Date = Date(), resumeAsked: Bool = false) {
         self.session = session
         self.project = project
         self.branch = branch
@@ -40,6 +42,7 @@ public struct LaunchContextBuilder: Sendable {
         self.answersPermissions = answersPermissions
         self.claimedAgentIds = claimedAgentIds
         self.now = now
+        self.resumeAsked = resumeAsked
     }
 
     /// Dónde está la sesión, para el encabezado del historial («tienda › main»).
@@ -115,7 +118,7 @@ public struct LaunchContextBuilder: Sendable {
     }
 
     private func canContinueInterruptedWork(agentId: String?) -> Bool {
-        guard !session.isArchived, let pending = session.pendingWork, let agentId else { return false }
+        guard !session.isArchived, let pending = session.pendingWork, let agentId, resumeAsked || pending.onlyIfAsked != true else { return false }
         let transcript: URL?
         switch session.kind {
         case .claude: transcript = agents.claudeTranscriptURL(agentId)

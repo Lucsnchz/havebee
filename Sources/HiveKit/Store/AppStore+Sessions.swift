@@ -134,7 +134,7 @@ extension AppStore {
             completion?(.missingFolder)
             return nil
         }
-        let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir)
+        let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir, resumeAsked: onlyToResume)
         guard environment.launchesInBackground else {
             startSession(id, with: builder.build(), directory: dir, onlyToResume: onlyToResume, completion: completion)
             return nil
@@ -163,13 +163,15 @@ extension AppStore {
     }
 
     /// Junta lo que hace falta para armar el contexto de lanzamiento (sin tocar el disco todavía).
-    func launchContextBuilder(for session: Session, project: Project, branch: Branch, directory: String) -> LaunchContextBuilder {
+    func launchContextBuilder(for session: Session, project: Project, branch: Branch, directory: String,
+                              resumeAsked: Bool = false) -> LaunchContextBuilder {
         let settings = environment.settings()
         return LaunchContextBuilder(
             session: session, project: project, branch: branch, directory: directory, path: currentPATH,
             inheritedEnvironment: environment.inheritedEnvironment, paths: environment.paths, agents: environment.agents,
             claudeInline: settings.claudeInline, historyHint: settings.historyHint, claudeUsage: settings.showClaudeUsage,
-            answersPermissions: settings.answersPermissions, claimedAgentIds: projects.claimedAgentIds(session.kind, except: session.id), now: environment.now())
+            answersPermissions: settings.answersPermissions, claimedAgentIds: projects.claimedAgentIds(session.kind, except: session.id), now: environment.now(),
+            resumeAsked: resumeAsked)
     }
 
     /// Crea la terminal y arranca el proceso según el plan. Nil si ya no había que lanzarla.
@@ -249,7 +251,11 @@ extension AppStore {
             session.agentSessionId = plan.agentSessionId
             if started {
                 session.lastLaunchedAt = now
-                session.pendingWork = plan.continuesInterruptedWork ? PendingAgentWork(launchId: rt.launchId, since: now) : nil
+                if plan.continuesInterruptedWork {
+                    session.pendingWork = PendingAgentWork(launchId: rt.launchId, since: now)
+                } else if session.pendingWork?.onlyIfAsked != true { // si solo la miraste, la tarea sigue a medias
+                    session.pendingWork = nil
+                }
                 if plan.sendsPrompt { session.start?.promptSent = true } else { session.recoverUnconfirmedPrompt() }
             }
         }

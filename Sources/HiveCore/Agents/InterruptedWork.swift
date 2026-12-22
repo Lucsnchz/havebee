@@ -10,6 +10,9 @@ public struct PendingAgentWork: Codable, Hashable, Sendable {
     /// terminó su turno. Cuando terminan, el agente retoma solo; si la sesión se corta antes, mueren
     /// con ella y nadie lo despierta.
     public var backgroundCommands: Int
+    /// Llegó por la carpeta sincronizada, que no está cifrada: abrir la sesión no la retoma, hay que pedirlo
+    /// con «Retomar».
+    public var onlyIfAsked: Bool?
 
     public init(launchId: UUID, since: Date, backgroundAgents: Int = 0, backgroundCommands: Int = 0) {
         self.launchId = launchId
@@ -19,7 +22,7 @@ public struct PendingAgentWork: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case launchId, since, backgroundAgents, backgroundCommands
+        case launchId, since, backgroundAgents, backgroundCommands, onlyIfAsked
     }
 
     /// Lee también los pendientes que guardaron versiones anteriores, sin los campos nuevos.
@@ -29,11 +32,12 @@ public struct PendingAgentWork: Codable, Hashable, Sendable {
         since = try c.decode(TimeInterval.self, forKey: .since)
         backgroundAgents = try c.decodeIfPresent(Int.self, forKey: .backgroundAgents) ?? 0
         backgroundCommands = try c.decodeIfPresent(Int.self, forKey: .backgroundCommands) ?? 0
+        onlyIfAsked = try c.decodeIfPresent(Bool.self, forKey: .onlyIfAsked)
     }
 }
 
 extension Session {
-    /// Se cortó trabajando y todavía no se volvió a abrir: al abrirla, sigue sola. No cuenta la que está en
+    /// Se cortó trabajando y todavía no se volvió a abrir: al abrirla, sigue sola (salvo `onlyIfAsked`). No cuenta la que está en
     /// otra computadora: sigue allá.
     public func wasInterrupted(status: SessionStatus?) -> Bool {
         pendingWork != nil && (status ?? .dormant) == .dormant && elsewhere == nil && sentAway == nil

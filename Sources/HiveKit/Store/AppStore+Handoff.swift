@@ -114,7 +114,7 @@ extension AppStore {
         handoffSheet = .send(sessions ?? suggestedHandoff())
     }
 
-    /// Corta esas sesiones (sin olvidar si estaban trabajando: en el otro dispositivo siguen solas), las guarda en
+    /// Corta esas sesiones (sin olvidar si estaban trabajando: en el otro dispositivo se retoman), las guarda en
     /// un paquete en la carpeta sincronizada y las marca «En tu otro dispositivo». Después espera que iCloud lo suba.
     public func sendToOtherMac(_ ids: [UUID]) async {
         guard handoffProgress?.isBusy != true else { return }
@@ -343,8 +343,10 @@ extension AppStore {
         let report = handoffReporter()
         var progress = HandoffProgress(phase: .done)
         var done: [UUID] = []
-        for item in package.manifest.items where selected.contains(item.id) {
+        for var item in package.manifest.items where selected.contains(item.id) {
             handoffProgress?.phase = .working("Trayendo «\(item.session.name)»…")
+            // La carpeta no está cifrada: lo que diga el paquete no pone a trabajar a nadie sin que lo pidas.
+            item.session.pendingWork?.onlyIfAsked = true
             let result = await installHandoffItem(item, from: package.url, machine: machine, known: known, worktree: worktree,
                                                   sentTree: sessionContext(item.id)?.session.sentAway?.tree, report: report)
             switch result {
@@ -370,7 +372,12 @@ extension AppStore {
         if done.isEmpty { progress.phase = .failed("No pude traer ninguna sesión.") }
         handoffProgress = progress
         refreshGit()
-        if let first = done.first { select(.session(first)) }
+        // Las que quedaron a medias te esperan en el Inicio, con «Retomar».
+        if done.contains(where: { sessionContext($0)?.session.pendingWork != nil }) {
+            select(nil)
+        } else if let first = done.first {
+            select(.session(first))
+        }
     }
 
     /// Cómo crear un worktree que falta al traer una sesión: con los ajustes de «Nueva rama».

@@ -336,7 +336,8 @@ private struct HomeGroupTitle: View {
                 .buttonStyle(.hiveProminent)
                 .controlSize(.small)
                 .padding(.leading, 5)
-                .help("Siguen trabajando sin que tengas que abrirlas. También podés abrir una sola: sigue al abrirla.")
+                .help("Siguen trabajando sin que tengas que abrirlas." + (group.items.contains { $0.session.pendingWork?.onlyIfAsked == true }
+                    ? "" : " También podés abrir una sola: sigue al abrirla."))
             Text(ready.count == 1 ? "Sigue donde quedó y gasta de tu límite." : "Cada una sigue donde quedó y gasta de tu límite.")
                 .font(HiveFont.meta)
                 .foregroundStyle(Theme.secondaryText)

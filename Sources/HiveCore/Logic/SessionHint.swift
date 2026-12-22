@@ -8,7 +8,9 @@ public enum SessionHint {
         if status == .dormant {
             if let home { return "Está en \(home)" }
             if session.sentAway != nil { return "Está en tu otro dispositivo" }
-            if session.wasInterrupted(status: status) { return "Quedó a mitad de una tarea: sigue al abrirla" }
+            if session.wasInterrupted(status: status) {
+                return "Quedó a mitad de una tarea: sigue " + (session.pendingWork?.onlyIfAsked == true ? "si tocás «Retomar» en el Inicio" : "al abrirla")
+            }
         }
         let label = status.label(for: session.kind)
         let detail: String? = switch status {
