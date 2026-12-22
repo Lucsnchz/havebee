@@ -30,7 +30,10 @@ public struct PromptList: Equatable, Sendable {
 
     /// El pedido en una línea: sin Markdown y cortado en una palabra.
     static func line(_ text: String, limit: Int = 60) -> String {
-        let flat = HistoryExport.withoutMarkdown(ConversationTerminalRenderer.displayMessage(text, role: .user))
+        // Con el principio sobra, y no hay que limpiar un registro entero pegado en el pedido. Entran varias
+        // imágenes, que traen una ruta larga.
+        let start = String(text.prefix(1_500))
+        let flat = HistoryExport.withoutMarkdown(ConversationTerminalRenderer.displayMessage(start, role: .user))
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard flat.count > limit else { return flat }
         let cut = flat.prefix(limit)

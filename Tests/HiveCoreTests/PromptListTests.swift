@@ -39,4 +39,19 @@ struct PromptListTests {
         #expect(PromptList.line("[Image #1]") == "Imagen adjunta")
         #expect(PromptList.line("/compact") == "/compact")
     }
+
+    @Test("Un pedido con un registro enorme pegado no cuesta más que uno común")
+    func long() {
+        let log = String(repeating: "- [2026-12-22 10:04:11] **error** en `php artisan test`: no encontré la tabla\n", count: 1_500)
+        let entries = (0..<200).map { HistoryEntry(date: Date(timeIntervalSince1970: Double($0)), role: .user, text: "Mirá esto:\n\(log)") }
+        var list = PromptList([])
+        // Limpiar el texto entero lleva varios segundos.
+        #expect(ContinuousClock().measure { list = PromptList(entries) } < .seconds(1.5))
+        #expect(list.days.flatMap(\.prompts).count == 200)
+        #expect(list.days[0].prompts[0].line == "Mirá esto: • [2026-12-22 10:04:11] error en php artisan…")
+        // Las imágenes de Codex traen su ruta, que es larga: ninguna queda a la vista por la mitad.
+        let images = (1...12).map { "<image name=[Image #\($0)] path=\"/var/folders/\(String(repeating: "x", count: 90))/captura-\($0).png\">\n</image>\n" }
+        let line = PromptList.line(images.joined() + "Que quede así")
+        #expect(line.hasPrefix("Imagen adjunta") && line.hasSuffix("…") && !line.contains("<"))
+    }
 }
