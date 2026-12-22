@@ -29,6 +29,11 @@ struct ActivityBadge: View {
         accessibilityPhrase(activity).map { $0.prefix(1).uppercased() + $0.dropFirst() }
     }
 
+    /// El globo de ayuda de un botón que además muestra el globito: lo que te espera y qué hace al tocarlo.
+    static func help(_ activity: Activity, action: String) -> String {
+        [accessibilityText(activity), action].compactMap { $0 }.joined(separator: ". ")
+    }
+
     /// Lo mismo, en minúscula, para decirlo después de un nombre: «Inicio, una sesión te espera».
     static func accessibilityPhrase(_ activity: Activity) -> String? {
         let waiting = activity.waitingForYou

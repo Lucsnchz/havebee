@@ -128,18 +128,17 @@ private struct ProjectHeader: View {
     let head: String
 
     var body: some View {
+        let activity = store.activity(of: project)
         HStack(alignment: .center, spacing: 16) {
             Button {
                 store.customizeTarget = CustomizeTarget(id: project.id)
             } label: {
                 // El globito suma el «!» de permiso: el aro naranja y el verde solo se distinguen por el color.
-                let activity = store.activity(of: project)
                 ProjectTile(project: project, size: 56, activity: activity, showsBadge: true)
-                    .help(ActivityBadge.accessibilityText(activity) ?? "")
                     .padding(4)
             }
             .buttonStyle(.plain)
-            .help("Personalizar color e ícono")
+            .help(ActivityBadge.help(activity, action: "Personalizar color e ícono"))
             .accessibilityLabel("Personalizar color e ícono de \(project.name)")
             VStack(alignment: .leading, spacing: 4) {
                 Text(project.name)

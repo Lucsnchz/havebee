@@ -43,6 +43,12 @@ struct ActivityBadgeTests {
         #expect(ActivityBadge.homeAccessibilityText(Activity(pending: 1, attention: 1)) == "Inicio, 2 sesiones te esperan, una necesita permiso")
     }
 
+    @Test("La ayuda de un botón con globito dice qué te espera y también qué hace")
+    func buttonHelp() {
+        #expect(ActivityBadge.help(Activity(pending: 1), action: "Personalizar color e ícono") == "Una sesión te espera. Personalizar color e ícono")
+        #expect(ActivityBadge.help(Activity(working: 1), action: "Personalizar color e ícono") == "Personalizar color e ícono")
+    }
+
     @Test("El riel y el árbol dicen lo mismo de un proyecto, permiso incluido (no solo el color del aro)")
     func projectText() {
         let pinned = Project(name: "ecommerce", path: "/e", pinned: true)
