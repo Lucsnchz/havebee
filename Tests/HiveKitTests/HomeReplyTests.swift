@@ -27,6 +27,8 @@ final class HomeBench {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
+        // Al arrancar la suite el hilo principal está ocupado y puede tardar segundos: un clic antes de dibujarse se pierde.
+        _ = await waitUntil { !host.needsDisplay }
         try await pause(250)
     }
 
