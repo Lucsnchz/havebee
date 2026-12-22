@@ -17,9 +17,10 @@ extension AppStore {
         rt.closeRequest.typed(data, at: environment.now())
         // Con un permiso pendiente las teclas lo contestan: no son parte de un pedido.
         if rt.status != .attention { rt.draft.type(data) }
-        // Un pedido de Codex se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
-        if rt.turnSignal == .blocked, data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
-            rt.answeredAt = environment.now()
+        // Un pedido se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
+        if data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
+            if rt.turnSignal == .blocked { rt.answeredAt = environment.now() }
+            rt.waitingPermissions = []
         }
         // Con un turno de Codex en curso, la tecla no dice qué pasó: Ctrl+C pudo borrar solo el texto y Esc,
         // rechazar un pedido y seguir. Lo cuenta su señal, que llega enseguida si el turno se frenó.
@@ -94,10 +95,11 @@ extension AppStore {
             rt.terminal?.capturesStartupOutput = false
             rt.lastEventAt = environment.now()
             // Un thread de Codex distinto del de la sesión puede ser de un subagente: esos avisos se ignoran.
-            let outcome = AgentEventInterpreter.interpret(event, status: rt.status, agentSessionId: ctx.session.agentSessionId,
+            var outcome = AgentEventInterpreter.interpret(event, status: rt.status, agentSessionId: ctx.session.agentSessionId,
                                                           isSubagentThread: environment.agents.isCodexSubagentThread,
                                                           pendingPermission: rt.pendingPermission,
                                                           inBackground: rt.backgroundAgents > 0)
+            trackWaiting(event, outcome: &outcome, in: rt)
             if !outcome.history.isEmpty {
                 let place = ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)"
                 history.ensureMarkdown(session: ctx.session, place: place)
@@ -240,6 +242,7 @@ extension AppStore {
         if notice == nil { rt.statusNotice = nil }
         if status != .attention {
             rt.pendingPermission = nil
+            rt.waitingPermissions = []
             withdrawPermissions(rt, .gone) { status != .working || $0.isAnnounced }
         }
         if status != .paused { rt.pause = nil }

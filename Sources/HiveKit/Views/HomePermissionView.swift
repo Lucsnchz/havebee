@@ -10,7 +10,7 @@ struct HomePermissionView: View {
     @Environment(\.controlActiveState) private var activeState
     let session: Session
     let offer: PermissionOffer
-    /// Cuántos esperan en esta sesión, contando este.
+    /// Cuántos esperan en esta sesión, contando este y los que se contestan solo en la terminal.
     let count: Int
     @State private var seen = SeenRanges()
     @State private var text = Extent()
@@ -68,7 +68,7 @@ struct HomePermissionView: View {
                         Text("1 de \(count)")
                             .font(HiveFont.meta)
                             .foregroundStyle(Theme.secondaryText)
-                            .help("Esta sesión espera \(count) permisos. Al contestar este aparece el que sigue.")
+                            .help("Esta sesión te espera por \(count) pedidos. Al contestar este aparece el que sigue.")
                     }
                 }
                 .controlSize(.small)

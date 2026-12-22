@@ -17,6 +17,13 @@ struct PermissionOffer: Identifiable, Equatable {
     var answer: Bool?
 }
 
+/// Algo que Claude tiene frenado hasta que contestes, se pueda o no desde el Inicio.
+struct WaitingPermission: Equatable {
+    /// nil si no dijo para qué herramienta es (un MCP que te pregunta algo).
+    let key: PermissionRequestKey?
+    let notice: String?
+}
+
 /// Por qué un pedido ya no se puede contestar desde el Inicio.
 struct PermissionNote: Equatable {
     enum Reason: String {
@@ -83,7 +90,7 @@ extension AppStore {
         rt.permissionOffers.append(PermissionOffer(
             id: ask.id, details: details, key: key, notice: notice,
             expires: environment.now().addingTimeInterval(TimeInterval(PermissionBridge.answerTimeout - 5)),
-            isAnnounced: rt.status == .attention && rt.pendingPermission == key))
+            isAnnounced: rt.status == .attention && (rt.pendingPermission == key || rt.waitingPermissions.contains { $0.key == key })))
         desk.hold(ask.id)
     }
 
@@ -110,20 +117,46 @@ extension AppStore {
             rt.permissionNote = PermissionNote(key: offer.key, reason: reason)
             return
         }
-        markSeen(rt)
         let now = environment.now()
         projects.updateSession(rt.sessionId) { $0.lastActivityAt = now }
         scheduleSave()
+        guard rt.status == .attention else { return markSeen(rt) }
+        rt.waitingPermissions.removeAll { $0.key == offer.key }
         // Si después pidió otra cosa, sigue frenada por esa.
-        guard rt.status == .attention, rt.pendingPermission == nil || rt.pendingPermission == offer.key else { return }
-        if let next = rt.permissionOffers.first {
-            rt.pendingPermission = next.key
-            rt.statusNotice = next.notice
+        guard rt.pendingPermission == nil || rt.pendingPermission == offer.key else { return }
+        if let next = rt.waitingPermissions.last ?? rt.permissionOffers.first.map({ WaitingPermission(key: $0.key, notice: $0.notice) }) {
+            show(next, in: rt)
         } else {
+            markSeen(rt)
             // Como el Enter en la terminal: sus hooks confirman lo que hace después.
             rt.manuallyInterrupted = false
             setStatus(rt, .working, recordWork: false)
         }
+    }
+
+    private func show(_ waiting: WaitingPermission, in rt: SessionRuntime) {
+        rt.pendingPermission = waiting.key
+        rt.statusNotice = waiting.notice
+    }
+
+    /// Cada subagente pide lo suyo, así que puede haber varios pedidos frenados: que se resuelva uno no quiere decir que
+    /// la sesión siguió. Se llama antes de aplicar lo que dice el aviso. Con el ajuste apagado no cambia nada: contestás
+    /// en la terminal, donde el que falta aparece solo.
+    func trackWaiting(_ event: HiveEvent, outcome: inout AgentEventOutcome, in rt: SessionRuntime) {
+        guard event.source == "claude", environment.settings().answersPermissions else { return }
+        if outcome.status == .attention {
+            rt.waitingPermissions.removeAll { $0.key == outcome.permissionRequest }
+            rt.waitingPermissions.append(WaitingPermission(key: outcome.permissionRequest, notice: outcome.notification))
+            return
+        }
+        guard ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch"].contains(event.name) else { return }
+        // Sin herramienta, alcanza con que el agente principal haya usado alguna.
+        let fromMain = PermissionRequestKey(payload: event.payload).agentId == nil
+        rt.waitingPermissions.removeAll { $0.key?.isSettled(by: event) ?? fromMain }
+        guard outcome.status == .working, let next = rt.waitingPermissions.last else { return }
+        outcome.status = nil
+        outcome.permissionSettled = false
+        show(next, in: rt)
     }
 
     /// Suelta pedidos sin contestarlos: siguen en la terminal, como siempre.
@@ -138,15 +171,8 @@ extension AppStore {
     /// Lo que un aviso de Claude dice de los pedidos que esperan: cuál llegó y cuál ya se resolvió.
     func trackPermissions(_ event: HiveEvent, in rt: SessionRuntime) {
         guard !rt.permissionOffers.isEmpty else { return }
+        guard event.name == "PermissionRequest" else { return withdrawPermissions(rt, .gone) { $0.key.isSettled(by: event) } }
         let key = PermissionRequestKey(payload: event.payload)
-        switch event.name {
-        case "PermissionRequest":
-            for index in rt.permissionOffers.indices where rt.permissionOffers[index].key == key { rt.permissionOffers[index].isAnnounced = true }
-        case "PostToolUse", "PostToolUseFailure":
-            withdrawPermissions(rt, .gone) { $0.key.agentId == key.agentId && $0.key.matches(event.payload) }
-        case "PostToolBatch":
-            withdrawPermissions(rt, .gone) { $0.key.isResolved(byBatch: event.payload) }
-        default: break
-        }
+        for index in rt.permissionOffers.indices where rt.permissionOffers[index].key == key { rt.permissionOffers[index].isAnnounced = true }
     }
 }

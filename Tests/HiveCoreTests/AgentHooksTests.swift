@@ -220,6 +220,22 @@ struct AgentHooksTests {
         #expect(batch(Self.batchPayload([Self.echo, Self.rm]), pending: nil).status == nil)
     }
 
+    @Test("Un pedido deja de esperar cuando corre su herramienta o se resuelve su tanda, no con la de otro agente")
+    func settledByEvent() {
+        let asked = PermissionRequestKey(toolName: "Bash", input: Self.rm, agentId: "a1")
+        func isSettled(_ name: String, _ payload: JSONValue) -> Bool {
+            asked.isSettled(by: HiveEvent(sessionId: UUID(), source: "claude", name: name, payload: payload))
+        }
+        for name in ["PostToolUse", "PostToolUseFailure"] {
+            #expect(isSettled(name, ["tool_name": "Bash", "tool_input": Self.rm, "agent_id": "a1"]))
+            #expect(!isSettled(name, ["tool_name": "Bash", "tool_input": Self.rm]))
+            #expect(!isSettled(name, ["tool_name": "Bash", "tool_input": Self.echo, "agent_id": "a1"]))
+        }
+        #expect(!isSettled("PreToolUse", ["tool_name": "Bash", "tool_input": Self.rm, "agent_id": "a1"]))
+        #expect(isSettled("PostToolBatch", Self.batchPayload(agentId: "a1", [Self.echo, Self.rm])))
+        #expect(!isSettled("PostToolBatch", Self.batchPayload([Self.echo, Self.rm])))
+    }
+
     @Test("PostToolBatch: el pedido de un subagente se resuelve solo con la tanda de ese subagente")
     func settledBySameAgent() throws {
         let asked = run("PermissionRequest", ["tool_name": "Bash", "tool_input": Self.rm, "agent_id": "a573f0ec49373f183"])

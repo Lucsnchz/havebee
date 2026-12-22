@@ -87,7 +87,7 @@ struct HomeSessionCard: View {
             }
             .background { if expanded { open } }
             if let permission {
-                HomePermissionView(session: session, offer: permission, count: rt?.permissionOffers.count ?? 1).id(permission.id)
+                HomePermissionView(session: session, offer: permission, count: rt?.permissionCount ?? 1).id(permission.id)
             } else if offer == nil, let note = rt?.permissionNote, note.key == rt?.pendingPermission {
                 Label(note.reason.rawValue, systemImage: "info.circle")
                     .font(HiveFont.secondary)

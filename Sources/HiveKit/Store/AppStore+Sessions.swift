@@ -183,6 +183,8 @@ extension AppStore {
             guard isActive(ctx.branch, in: ctx.project) else { return nil }
         }
         withdrawPermissions(rt, .gone)
+        rt.pendingPermission = nil
+        rt.waitingPermissions = []
         rt.launchId = UUID()
         rt.isStopping = false
         rt.manuallyInterrupted = false

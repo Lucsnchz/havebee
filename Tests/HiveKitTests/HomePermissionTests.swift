@@ -57,11 +57,16 @@ extension HomeWorld {
         #expect(store.permissionDesk != nil)
     }
 
+    /// Un aviso de Claude, como lo deja su hook.
+    func send(_ session: String, _ name: String, _ payload: JSONValue) {
+        store.handle([HiveEvent(sessionId: id(session), source: "claude", name: name, payload: payload)])
+    }
+
     /// Claude pide un permiso: llega el aviso de siempre y el hook se queda esperando.
     func ask(_ session: String, _ payload: JSONValue) async throws -> PermissionHook {
         let before = runtime(session).permissionOffers.count
         let hook = try PermissionHook(self, session, payload)
-        store.handle([HiveEvent(sessionId: id(session), source: "claude", name: "PermissionRequest", payload: payload)])
+        send(session, "PermissionRequest", payload)
         #expect(await waitUntil { runtime(session).permissionOffers.count == before + 1 })
         return hook
     }
@@ -234,6 +239,137 @@ struct PermissionAnswerTests {
         #expect(await waitUntil { first.output != nil })
         #expect(first.decision == "deny")
         #expect(await waitUntil { rt.status == .working })
+    }
+
+    /// Un pedido que no se ofrece en la tarjeta y queda frenado en la terminal.
+    enum Stuck: CaseIterable { case long, question, plan, seen }
+
+    private func leave(_ stuck: Stuck, in w: HomeWorld) async throws -> JSONValue {
+        let payload: JSONValue = switch stuck {
+        case .long: ["tool_name": "Write", "agent_id": "a1", "agent_type": "Explore",
+                     "tool_input": ["file_path": "/code/app/a.php", "content": .string(String(repeating: "x\n", count: 500))]]
+        case .question: ["tool_name": "AskUserQuestion", "tool_input": ["questions": [["question": "¿Sigo?"]]]]
+        case .plan: ["tool_name": "ExitPlanMode", "tool_input": ["plan": "1. Borrar todo"]]
+        case .seen: HomeWorld.payload("rm -rf storage")
+        }
+        if stuck == .seen {
+            // La abriste, no contestaste y volviste al Inicio.
+            let hook = try await w.ask(push, payload)
+            w.store.select(.session(w.id(push)))
+            w.store.activate(w.id(push))
+            w.store.select(nil)
+            #expect(await waitUntil { hook.output == "" })
+        } else {
+            let hook = try PermissionHook(w, push, payload)
+            w.send(push, "PermissionRequest", payload)
+            #expect(await waitUntil { hook.output == "" })
+        }
+        #expect(w.runtime(push).status == .attention && w.runtime(push).permissionOffer == nil)
+        return payload
+    }
+
+    @Test("Con otro pedido frenado en la terminal, contestar este no la pone a trabajar: queda con el que falta", arguments: Stuck.allCases, [true, false])
+    func anotherStuck(_ stuck: Stuck, allow: Bool) async throws {
+        let w = try world()
+        let rt = w.runtime(push)
+        let first = try await leave(stuck, in: w)
+        let notice = try #require(rt.notice), unseen = rt.unseen, cleared = w.world.notifier.cleared.count
+        let ls = HomeWorld.payload("ls", ["agent_id": "a2", "agent_type": "Explore"])
+        let hook = try await w.ask(push, ls)
+        #expect(rt.permissionCount == 2 && rt.notice == "Pide permiso para Bash: ls")
+        w.store.answerPermission(try #require(rt.permissionOffer).id, of: w.id(push), allow: allow)
+        #expect(await waitUntil { hook.output != nil && rt.permissionOffers.isEmpty })
+        #expect(hook.decision == (allow ? "allow" : "deny"))
+        func isStuck() -> Bool {
+            rt.status == .attention && rt.pendingPermission == PermissionRequestKey(payload: first) && rt.notice == notice
+                && rt.unseen == unseen && w.world.notifier.cleared.count == cleared
+        }
+        #expect(isStuck())
+        // El que contestaste termina, y otro trabaja: el primero sigue esperando.
+        w.send(push, "PostToolUse", ls)
+        w.send(push, "PostToolBatch", ["agent_id": "a2", "tool_calls": [ls]])
+        w.send(push, "PreToolUse", HomeWorld.payload("git status", ["agent_id": "a2"]))
+        #expect(isStuck())
+        var batch: [String: JSONValue] = ["tool_calls": [first]]
+        batch["agent_id"] = first["agent_id"]
+        w.send(push, "PostToolBatch", .object(batch))
+        #expect(rt.status == .working && !rt.unseen && rt.pendingPermission == nil)
+    }
+
+    @Test("También si lo que espera no dice qué herramienta es: un MCP que te pregunta algo")
+    func unnamedStuck() async throws {
+        let w = try world()
+        let rt = w.runtime(push)
+        w.send(push, "Notification", ["notification_type": "elicitation_dialog", "message": "¿Qué base uso?"])
+        let hook = try await w.ask(push, HomeWorld.payload("ls", ["agent_id": "a2"]))
+        w.store.answerPermission(try #require(rt.permissionOffer).id, of: w.id(push), allow: true)
+        #expect(await waitUntil { hook.output != nil && rt.permissionOffers.isEmpty })
+        #expect(rt.status == .attention && rt.notice == "¿Qué base uso?" && rt.unseen)
+        w.send(push, "PostToolUse", ["tool_name": "mcp__tienda__migrar", "tool_input": [:]])
+        #expect(rt.status == .working)
+    }
+
+    @Test("Si se resuelve uno sin que lo contestes, queda el de antes; uno que ya se resolvió no vuelve")
+    func settledOutside() async throws {
+        let w = try world()
+        let rt = w.runtime(push)
+        let long = try await leave(.long, in: w)
+        let old = HomeWorld.payload("npm test", ["agent_id": "a3"])
+        w.send(push, "PermissionRequest", old)
+        // El mismo comando que otro agente, que lo pide para él.
+        let same = HomeWorld.payload("ls", ["agent_id": "a2"])
+        w.send(push, "PermissionRequest", same)
+        w.send(push, "PostToolBatch", ["agent_id": "a3", "tool_calls": [old]])
+        w.send(push, "PostToolUse", HomeWorld.payload("ls"))
+        #expect(rt.status == .attention && rt.notice == "Pide permiso para Bash: ls")
+        w.send(push, "PostToolBatch", ["agent_id": "a2", "tool_calls": [same]])
+        #expect(rt.status == .attention && rt.pendingPermission == PermissionRequestKey(payload: long))
+        #expect(rt.notice?.hasSuffix("a.php") == true && rt.permissionNote?.reason == .tooLong)
+        // Terminó el turno: no queda nada de antes para lo que pida después.
+        w.send(push, "Stop", ["last_assistant_message": "Listo."])
+        #expect(rt.status == .waiting)
+        let hook = try await w.ask(push, HomeWorld.payload("pwd"))
+        w.store.answerPermission(try #require(rt.permissionOffer).id, of: w.id(push), allow: true)
+        #expect(await waitUntil { hook.decision == "allow" && rt.status == .working })
+    }
+
+    @Test("Si la archivaste con algo frenado, al volver a abrirla no queda nada de antes")
+    func reopened() async throws {
+        let w = try world()
+        let rt = w.runtime(push)
+        _ = try await leave(.long, in: w)
+        w.store.archive(w.id(push))
+        w.store.unarchive(w.id(push))
+        w.store.relaunch(w.id(push))
+        #expect(rt.isRunning && rt.pendingPermission == nil)
+        let hook = try await w.ask(push, HomeWorld.payload("ls"))
+        #expect(rt.permissionCount == 1)
+        w.store.answerPermission(try #require(rt.permissionOffer).id, of: w.id(push), allow: true)
+        #expect(await waitUntil { hook.decision == "allow" && rt.status == .working })
+    }
+
+    @Test("Lo que contestaste en la terminal ya no cuenta como frenado; elegir con las flechas no es contestar", arguments: ["1", "\u{1B}[B"])
+    func typedAnswer(key: String) async throws {
+        let w = try world()
+        let rt = w.runtime(push)
+        _ = try await leave(.seen, in: w)
+        w.store.userInput(w.id(push), Array(key.utf8)[...])
+        let hook = try await w.ask(push, HomeWorld.payload("ls", ["agent_id": "a2"]))
+        #expect(rt.permissionCount == (key == "1" ? 1 : 2))
+        w.store.answerPermission(try #require(rt.permissionOffer).id, of: w.id(push), allow: true)
+        #expect(await waitUntil { hook.output != nil && rt.permissionOffers.isEmpty })
+        #expect(rt.status == (key == "1" ? .working : .attention))
+    }
+
+    @Test("Con el ajuste apagado vale el último pedido, como siempre")
+    func offKeepsOnlyTheLast() async throws {
+        let w = try HomeWorld.busy()
+        w.set(push, .working)
+        let ls = HomeWorld.payload("ls", ["agent_id": "a2"])
+        w.send(push, "PermissionRequest", HomeWorld.payload("rm -rf storage"))
+        w.send(push, "PermissionRequest", ls)
+        w.send(push, "PostToolBatch", ["agent_id": "a2", "tool_calls": [ls]])
+        #expect(w.runtime(push).status == .working)
     }
 
     @Test("Un aviso atrasado de lo anterior no suelta el pedido nuevo")
@@ -464,6 +600,24 @@ struct HomePermissionViewTests {
         // VoiceOver no manda eventos: vale lo mismo que para el mouse, medio segundo a la vista.
         #expect(isDeliberate(nil, now: 100) && !isDeliberate(nil, now: 99))
         #expect(isDeliberate(try event(.keyDown, at: 90), now: 101))
+    }
+
+    @Test("Capturas: con otro que se contesta solo en la terminal dice «1 de 2», y al contestar queda ese")
+    func anotherStuck() async throws {
+        let (w, bench) = try await bench()
+        let write: JSONValue = ["tool_name": "Write", "agent_id": "a1", "agent_type": "Explore",
+                                "tool_input": ["file_path": "/code/tienda/informe.md", "content": .string(String(repeating: "x\n", count: 500))]]
+        let long = try PermissionHook(w, push, write)
+        w.send(push, "PermissionRequest", write)
+        #expect(await waitUntil { long.output == "" })
+        let hook = try await w.ask(push, HomeWorld.payload(Self.short, ["agent_id": "a2", "agent_type": "Explore"]))
+        try await bench.pause(700)
+        try await bench.picture("inicio-permisos-otro-frenado")
+        w.store.answerPermission(try #require(w.runtime(push).permissionOffer).id, of: w.id(push), allow: true)
+        #expect(await waitUntil { hook.output != nil && w.runtime(push).permissionOffers.isEmpty })
+        #expect(w.runtime(push).status == .attention && w.runtime(push).permissionNote?.key == w.runtime(push).pendingPermission)
+        try await bench.pause(300)
+        try await bench.picture("inicio-permisos-queda-el-otro")
     }
 
     @Test("Capturas: un comando corto, uno largo sin leer entero y un cambio en un archivo")

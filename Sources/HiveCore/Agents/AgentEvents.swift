@@ -58,6 +58,17 @@ public struct PermissionRequestKey: Equatable, Sendable {
         return (payload["tool_calls"]?.array ?? []).contains { matches($0) }
     }
 
+    /// Si un aviso de Claude cuenta que este pedido ya no espera: la herramienta corrió, o se resolvió su tanda.
+    public func isSettled(by event: HiveEvent) -> Bool {
+        switch event.name {
+        case "PostToolUse", "PostToolUseFailure":
+            // Otro agente puede correr lo mismo: eso no contesta el de este.
+            Self(payload: event.payload).agentId == agentId && matches(event.payload)
+        case "PostToolBatch": isResolved(byBatch: event.payload)
+        default: false
+        }
+    }
+
     /// Herramientas que esperan tu respuesta y vuelven con la entrada cambiada: AskUserQuestion le
     /// suma tus `answers` y en ExitPlanMode podés editar el plan antes de aprobarlo. Nunca corren de
     /// a varias en paralelo, así que alcanza con el nombre.

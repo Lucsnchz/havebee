@@ -20,10 +20,16 @@ public final class SessionRuntime {
     var statusNotice: String?
     /// El permiso que muestra la tarjeta del Inicio.
     var permissionOffer: PermissionOffer? { status == .attention ? permissionOffers.first : nil }
-    /// La herramienta que pidió permiso, mientras siga en «Necesita permiso».
+    /// La herramienta que pidió permiso, mientras siga en «Necesita permiso». Si pidieron varias, la última.
     var pendingPermission: PermissionRequestKey?
+    /// Todo lo que está frenado esperándote, en el orden en que llegó (ver `trackWaiting`).
+    var waitingPermissions: [WaitingPermission] = []
     /// Los permisos que se pueden contestar desde el Inicio, primero el que espera hace más.
     var permissionOffers: [PermissionOffer] = []
+    /// Cuántos pedidos esperan, también los que se contestan solo en la terminal.
+    var permissionCount: Int {
+        permissionOffers.count + waitingPermissions.count { waiting in !permissionOffers.contains { $0.key == waiting.key } }
+    }
     /// Por qué el que pide ahora ya no se puede contestar desde ahí.
     var permissionNote: PermissionNote?
     /// Mientras esté «En pausa»: hasta cuándo, y cuántos segundos lleva con la Mac despierta (en
