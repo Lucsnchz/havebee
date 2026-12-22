@@ -205,7 +205,7 @@ struct GitCounters: View {
                 if !status.changes.isEmpty {
                     HStack(spacing: 2) {
                         Image(systemName: Self.changesSymbol)
-                            .font(.system(size: 8, weight: .bold))
+                            .font(HiveIcon.mark)
                         Text("\(status.changes.count)")
                     }
                     .foregroundStyle(ChangeColors.color(for: "M"))
@@ -213,7 +213,7 @@ struct GitCounters: View {
                 if status.ahead > 0 { Text("↑\(status.ahead)") }
                 if status.behind > 0 { Text("↓\(status.behind)") }
             }
-            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            .font(HiveFont.meta.weight(.semibold).monospacedDigit())
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)

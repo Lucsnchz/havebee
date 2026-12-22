@@ -174,7 +174,7 @@ struct BarMetrics {
     func split(_ title: String) -> CGFloat { Self.text(title) + (isTree ? 92 : 78) }
 
     static func text(_ text: String) -> CGFloat {
-        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width.rounded(.up)
+        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: HiveFont.Size.body)]).width.rounded(.up)
     }
 
     /// El ancho de la barra para una sesión que ocupa `frame` de la ventana, sin los botones de cerrar y minimizar (ni,

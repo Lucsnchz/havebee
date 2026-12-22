@@ -26,7 +26,7 @@ struct SessionStatusBar: View {
             .padding(.horizontal, 10)
             .frame(height: Self.height)
         }
-        .font(.system(size: 11))
+        .font(HiveFont.meta)
         .background(surface.map(AnyShapeStyle.init) ?? AnyShapeStyle(.bar))
     }
 
@@ -78,7 +78,7 @@ struct SessionStatusBar: View {
                         // El mismo ± que en el sidebar, las tarjetas y el botón «Cambios» de arriba.
                         HStack(spacing: 3) {
                             Image(systemName: GitCounters.changesSymbol)
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(HiveIcon.mark)
                             Text(Self.changesLabel(status.changes.count))
                                 .monospacedDigit()
                         }
@@ -130,7 +130,7 @@ private struct CommandChip: View {
                 Text(run.name)
                     .lineLimit(1)
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(HiveFont.meta.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(Color.primary.opacity(showing ? 0.14 : 0.07), in: Capsule())
@@ -155,7 +155,7 @@ struct DriftedBranch: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "arrow.right")
-                .font(.system(size: 8, weight: .bold))
+                .font(HiveIcon.mark)
                 .accessibilityHidden(true)
             Text(drift.branchName.middleTruncated(max: maxLength))
                 .lineLimit(1)

@@ -161,7 +161,7 @@ struct StatusGlyphView: View {
             AttentionSymbol(size: size * 1.25)
         case .failed:
             Image(systemName: SessionStatus.failed.symbol ?? "exclamationmark.triangle.fill")
-                .font(.system(size: size * 1.15))
+                .font(HiveIcon.scaled(size * 1.15))
                 .foregroundStyle(Theme.danger)
                 .accessibilityHidden(true)
         case .pending:
@@ -189,7 +189,7 @@ struct StatusGlyphView: View {
 
     private func graySymbol(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: size * 1.2))
+            .font(HiveIcon.scaled(size * 1.2))
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
     }
@@ -216,7 +216,7 @@ struct AttentionSymbol: View {
 
     var body: some View {
         Image(systemName: SessionStatus.attention.symbol ?? "exclamationmark.circle.fill")
-            .font(.system(size: size))
+            .font(HiveIcon.scaled(size))
             .foregroundStyle(Theme.attention)
             .symbolEffect(.bounce, value: bounce)
             .onAppear { bounce.toggle() }

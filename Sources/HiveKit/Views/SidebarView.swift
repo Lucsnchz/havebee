@@ -232,7 +232,7 @@ private struct ProjectRow: View {
             Spacer(minLength: 4)
             if current {
                 Text("Actual")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(HiveFont.meta)
                     .accessibilityHidden(true)
             }
             if hovering && !project.isScratch {
@@ -240,7 +240,7 @@ private struct ProjectRow: View {
                     store.newBranchTarget = NewBranchTarget(id: project.id)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(HiveFont.meta.weight(.semibold))
                 }
                 .buttonStyle(.borderless)
                 .help("Nueva rama…")
@@ -291,7 +291,7 @@ private struct BranchRow: View {
                 .foregroundStyle(active ? .primary : .secondary)
             if branch.mode == .worktree {
                 Image(systemName: "square.on.square.dashed")
-                    .font(.system(size: 10))
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .help("Worktree")
             }
@@ -305,7 +305,7 @@ private struct BranchRow: View {
                     NewSessionItems(branchId: branch.id)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(HiveFont.meta.weight(.semibold))
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -371,17 +371,17 @@ struct SessionRow: View {
             // El agente se pasó a otra rama: la sesión sigue acá, pero trabaja allá.
             if let drift {
                 DriftedBranch(drift: drift, maxLength: 16)
-                    .font(.system(size: 10.5))
+                    .font(HiveFont.meta)
             }
             Spacer(minLength: 4)
             if let home = session.elsewhere {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 10.5))
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .help("En «\(store.account.deviceName(for: home))»")
             } else if session.sentAway != nil {
                 Image(systemName: "icloud.and.arrow.up")
-                    .font(.system(size: 10.5))
+                    .font(HiveFont.meta)
                     .foregroundStyle(.secondary)
                     .help("En tu otro dispositivo")
             } else if let rt {

@@ -21,7 +21,7 @@ struct UpdateReadyButton: View {
                         VStack(spacing: 3) {
                             icon
                             Text(updates.waitsForCalm ? "Se reinicia sola" : "Versión lista")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(HiveFont.meta.weight(.semibold))
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -30,13 +30,13 @@ struct UpdateReadyButton: View {
                         HStack(spacing: 7) {
                             icon
                             Text(updates.waitsForCalm ? "Se reinicia sola" : "Versión \(version) lista")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(HiveFont.secondary.weight(.semibold))
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 8)
                     }
                 }
-                .frame(maxWidth: compact ? 60 : .infinity, minHeight: 28, alignment: compact ? .center : .leading)
+                .frame(maxWidth: compact ? 64 : .infinity, minHeight: 28, alignment: compact ? .center : .leading)
                 .padding(.vertical, compact ? 6 : 2)
                 .background(Theme.accent.opacity(hovering ? 0.24 : 0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
@@ -56,7 +56,7 @@ struct UpdateReadyButton: View {
 
     private var icon: some View {
         Image(systemName: updates.waitsForCalm ? "hourglass" : "arrow.down.circle.fill")
-            .font(.system(size: compact ? 16 : 13, weight: .semibold))
+            .font(compact ? HiveIcon.button.weight(.semibold) : HiveFont.heading)
             .foregroundStyle(Theme.accent)
     }
 }

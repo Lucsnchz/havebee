@@ -17,10 +17,10 @@ struct FileIcon: View {
                     .scaledToFit()
                     .padding(size * 0.1)
             case .text(let text):
+                // «npm» es apenas más ancho que el marco: se dibuja entero, sin achicarse.
                 Text(text)
-                    .font(.system(size: size * (text.count > 2 ? 0.46 : 0.58), weight: .heavy, design: .rounded))
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
+                    .font(HiveFont.glyph(text, in: size))
+                    .fixedSize()
             }
         }
         .foregroundStyle(spec.color)

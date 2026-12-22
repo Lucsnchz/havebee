@@ -73,18 +73,17 @@ struct ProjectTile: View {
             case .initials:
                 shape.fill(tint.gradient)
                 Text(project.initials)
-                    .font(.system(size: size * 0.42, weight: .heavy, design: .rounded))
+                    .font(HiveFont.glyph(project.initials, in: size))
                     .foregroundStyle(.white)
-                    .minimumScaleFactor(0.5)
             case .symbol(let name):
                 shape.fill(tint.gradient)
                 Image(systemName: name)
-                    .font(.system(size: size * 0.5, weight: .semibold))
+                    .font(HiveIcon.scaled(size * 0.5).weight(.semibold))
                     .foregroundStyle(.white)
             case .emoji(let emoji):
                 shape.fill(tint.opacity(0.28))
                 Text(emoji)
-                    .font(.system(size: size * 0.64))
+                    .font(HiveIcon.scaled(size * 0.64))
             case .image(let path):
                 if let image = ImageCache.image(at: path) {
                     // El color del proyecto queda en el fondo, apenas, detrás del logo: así se sigue
@@ -99,7 +98,7 @@ struct ProjectTile: View {
                 } else {
                     shape.fill(tint.gradient)
                     Text(project.initials)
-                        .font(.system(size: size * 0.42, weight: .heavy, design: .rounded))
+                        .font(HiveFont.glyph(project.initials, in: size))
                         .foregroundStyle(.white)
                 }
             }

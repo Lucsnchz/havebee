@@ -73,7 +73,7 @@ private struct ProjectRail: View {
                 store.addProjectInteractive()
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(HiveIcon.button.weight(.semibold))
                     .frame(width: 40, height: 40)
                     .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
@@ -403,7 +403,7 @@ struct ProjectTabBar: View {
                 ProjectTile(project: project, size: 18)
                     .accessibilityHidden(true)
                 Text(project.name)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(HiveFont.secondary.weight(.bold))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -584,9 +584,9 @@ struct AllTabsMenu: View {
                 ActivityBadge(activity: hidden)
                 Text("Todas")
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(HiveIcon.mark)
             }
-            .font(.system(size: 12))
+            .font(HiveFont.secondary)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .frame(maxHeight: .infinity)
@@ -626,13 +626,13 @@ private struct BranchLabel: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 9, weight: .semibold))
+                .font(HiveIcon.mark)
                 .foregroundStyle((branch.color ?? project.tint).color)
             // Acortada por el medio: el principio y el final son lo que distingue a una rama.
             Text(branch.name.middleTruncated(max: 24))
                 .foregroundStyle(.secondary)
         }
-        .font(.system(size: 10.5, weight: .medium))
+        .font(HiveFont.meta.weight(.medium))
         .lineLimit(1)
         .fixedSize()
         .padding(.leading, 8)
@@ -764,7 +764,7 @@ struct OverviewTab: View {
                 Image(systemName: "square.grid.2x2")
                 Text("Resumen")
             }
-            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
             .foregroundStyle(selected ? .primary : .secondary)
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -815,11 +815,11 @@ struct SessionTab: View {
                 // nombre: con uno largo (el automático, del primer pedido) los dos se acortan.
                 if let drift {
                     DriftedBranch(drift: drift)
-                        .font(.system(size: 10.5))
+                        .font(HiveFont.meta)
                         .layoutPriority(1)
                 }
             }
-            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            .font(HiveFont.secondary.weight(selected ? .semibold : .regular))
             .foregroundStyle(selected || side != nil ? .primary : .secondary)
             .padding(.leading, 12)
             // Sin estado, todo el lugar es del título, y la ✕ aparece encima.
@@ -880,7 +880,7 @@ struct SessionTab: View {
                     store.requestArchive(session.id)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(HiveIcon.mark)
                         .frame(width: 16, height: 16)
                         .background(Color.primary.opacity(0.1), in: Circle())
                 }

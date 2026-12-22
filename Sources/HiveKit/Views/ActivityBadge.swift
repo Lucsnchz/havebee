@@ -96,7 +96,7 @@ struct ActivityBadge: View {
     var body: some View {
         if let text = Self.text(activity) {
             Text(text)
-                .font(.system(size: 10, weight: .heavy, design: .rounded).monospacedDigit())
+                .font(HiveFont.badge)
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 4.5)
                 .frame(minWidth: 16, minHeight: 16)

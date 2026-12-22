@@ -170,7 +170,7 @@ struct UsageBadge: View {
                 }
                 .frame(width: 10, height: 10)
                 Text(UsageMonitor.percentText(percent))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(HiveFont.meta.weight(.medium).monospacedDigit())
                     .foregroundStyle(UsageMonitor.textStyle(percent))
             }
             .lineLimit(1)
@@ -486,7 +486,7 @@ struct UsageRailRow: View {
             HStack(spacing: 3) {
                 AgentLogo(kind: snapshot.agent, size: 11)
                 Text(UsageMonitor.percentText(percent))
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .font(HiveFont.meta.weight(.medium).monospacedDigit())
                     .foregroundStyle(UsageMonitor.textStyle(percent))
                     .fixedSize()
             }
@@ -557,7 +557,7 @@ struct UsageAccountRow: View {
 
     private func resetText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10.5))
+            .font(HiveFont.meta)
             .foregroundStyle(Theme.secondaryText)
     }
 
@@ -582,7 +582,7 @@ struct UsageAccountRow: View {
                 .help(snapshot.agent.label)
             if showName {
                 Text(snapshot.agent.defaultName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(HiveFont.meta.weight(.semibold))
                     .fixedSize()
             }
             Spacer(minLength: 2)
@@ -603,7 +603,7 @@ private struct UsageLimitBar: View {
         let percent = min(max(limit.usedPercent, 0), 100)
         HStack(spacing: 3) {
             Text(limit.label)
-                .font(.system(size: 10.5))
+                .font(HiveFont.meta)
                 .foregroundStyle(.secondary)
                 .fixedSize()
             if showsBar {
@@ -615,7 +615,7 @@ private struct UsageLimitBar: View {
                 .frame(width: 22, height: 4)
             }
             Text(UsageMonitor.percentText(percent))
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .font(HiveFont.meta.weight(.medium).monospacedDigit())
                 .foregroundStyle(UsageMonitor.textStyle(percent))
                 .fixedSize()
         }

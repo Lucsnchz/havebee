@@ -264,7 +264,7 @@ private struct ClosePaneButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
+                .font(HiveIcon.mark)
                 .frame(width: 20, height: 20)
                 .background(Color.primary.opacity(hovering ? 0.12 : 0), in: Circle())
                 .contentShape(Rectangle())
