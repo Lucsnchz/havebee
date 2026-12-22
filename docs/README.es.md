@@ -146,6 +146,7 @@ La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesi�
 - **Dos sesiones, una al lado de la otra**: ⌘D, ⌥clic en una pestaña (o en su fila del árbol) o clic derecho → «Ver al lado» parten el lugar de la terminal en dos. El segundo panel tiene arriba la IA, el nombre y el estado, y las dos quedan marcadas como abiertas, con un ícono que dice de qué lado está cada una. La que tiene el teclado lleva un borde gris claro, y de ella hablan la barra de arriba (que dice cuál es: el lado y el nombre), los atajos, Historial, Cambios y la barra de abajo: se pasa a la otra con un clic en su panel o con ⌥⌘← y ⌥⌘→. Elegir una tercera la pone en el panel que tenía el teclado. El divisor se arrastra (los paneles se acomodan al soltarlo) y recuerda el ancho. La ✕ del segundo panel o ⌘D otra vez lo cierran sin detener ni archivar nada, y ⌘D lo vuelve a abrir. Si no entran las dos (la ventana es angosta o está abierto el Historial), se ve la del teclado y una franja dice cuál falta y por qué; vuelve sola cuando hay lugar. Cada proyecto recuerda su par, también al reabrir la app. Van juntas solo sesiones del mismo proyecto.
 - **Archivar**: la ✕ de una pestaña (o ⌘W, o un clic con la rueda del mouse en la pestaña) archiva la sesión: deja de correr pero conserva su conversación. Las archivadas están al final de la vista de la rama, con «Restaurar» y «Ver historial», y también en el buscador.
 - **Antes de cortar, pregunta**: ⌘W, ⌘R, ⌘. y ⌘Q piden confirmación si un agente está trabajando o esperando permiso, o si una Terminal tiene un proceso corriendo (`npm run dev`, un build). ⌘Q también pregunta si dejaste algo escrito sin mandar, y te dice dónde.
+- **Que sigan trabajando sin Havebee** (viene apagado: Ajustes → General → Agentes): al actualizar o reiniciar Havebee no se corta nada, y cada terminal vuelve como estaba. Con ⌘Q y algo trabajando, elegís «Dejarlos trabajando» o «Cortar todo». Mientras algo sigue con Havebee cerrada, un ícono en la barra de menú dice cuántos trabajan y cuántos te esperan; desde ahí la abrís o cortás todo. Vale para lo que abras o reinicies después de prenderlo. Si apagás la Mac o salís de tu sesión, se corta igual.
 - **Deshacer**: archivar, quitar un proyecto, borrar un comando o quitar un MCP muestran «Deshacer» unos segundos abajo, y también vale ⌘Z.
 
 ## Atajos
@@ -278,13 +279,15 @@ Los agentes hablan con su proveedor, igual que en cualquier terminal.
 
 ## Arquitectura
 
-El paquete tiene tres módulos, con dependencias en un solo sentido (`Hive` → `HiveKit` → `HiveCore`):
+El paquete tiene tres módulos, con dependencias en un solo sentido (`Hive` → `HiveKit` → `HiveCore`), y dos programas chicos que usan solo `HiveCore`:
 
 | Módulo | Qué tiene | Depende de |
 |---|---|---|
 | **HiveCore** | Modelo, lógica pura e infraestructura sin UI. Compila en Swift 6 con concurrencia estricta. | Foundation, CryptoKit |
 | **HiveKit** | `AppStore` (estado y coordinación), la terminal, los servicios del sistema y las vistas SwiftUI. También en Swift 6 estricto. | HiveCore, SwiftTerm |
 | **Hive** | El punto de entrada (`HiveApplication.main()`), que conecta Sparkle. | HiveKit, Sparkle |
+| **hive-host** | El guardián: el dueño de las terminales que siguen sin Havebee (viene apagado, ver el [plan](specs/agentes-que-siguen.md)). | HiveCore |
+| **havebee-menu** | El ícono de la barra de menú mientras algo sigue sin Havebee. | HiveCore |
 
 Principios:
 

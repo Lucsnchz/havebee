@@ -145,6 +145,8 @@ The package has three modules:
 | --- | --- |
 | `HiveCore` | Models, Git, history, agent events and worktree preparation |
 | `HiveKit` | SwiftUI/AppKit interface, terminal and application coordination |
+| `hive-host` | The guardian: owns the terminals that keep running without Havebee (optional, off by default) |
+| `havebee-menu` | The menu bar icon shown while something runs without Havebee |
 | `Hive` | Application entry point |
 
 Dependencies flow from `Hive` to `HiveKit` to `HiveCore`. See the

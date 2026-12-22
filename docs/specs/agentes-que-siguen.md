@@ -1,6 +1,6 @@
 # Spec: Que los agentes sigan trabajando sin Havebee abierta
 
-Estado: **aprobado** (22/12/2026), para después del inglés (`ingles.md`). ⌘Q pregunta (H1). Etapa 1 lista: macOS lo permite (ver 5.1). Es la idea 1 de `docs/MEJORAS.md`.
+Estado: **aprobado** (22/12/2026). Etapas 1 a 4 programadas; el ajuste viene apagado (ver 5.2). ⌘Q pregunta (H1). Es la idea 1 de `docs/MEJORAS.md`.
 
 ## 1. Objetivo
 
@@ -66,6 +66,27 @@ De ahí sale cómo se arma:
 - El guardián va en un paquete chico (`guardian.bundle`) con el identificador y la firma de Havebee, y corre desde una copia en la carpeta de datos, una por versión. Con la extensión `.bundle`, macOS no lo cuenta como otra Havebee.
 - Se abre como responsable de sí mismo, así macOS no depende de que Havebee siga viva para saber de quién son los permisos.
 - Nadie más le puede pedir que abra programas: heredarían los permisos de Havebee. Por eso revisa la firma de quien se conecta.
+
+### 5.2 Qué quedó en las etapas 2 a 4 (22/12/2026)
+
+Se prende en Ajustes › General › Agentes, «Que sigan trabajando sin Havebee». Vale para lo que se abra desde ahí. Apagado, todo es como antes.
+
+| Al… | Qué pasa |
+|---|---|
+| actualizar, o reiniciar por el idioma | Todo queda como estaba, también lo que dejaste escrito en una terminal |
+| cerrar con ⌘Q y algo trabajando | Pregunta. «Dejarlos trabajando» deja solo lo que está haciendo algo; lo demás se cierra y se retoma como siempre |
+| cerrarse por un error | Sigue todo. Al volver, lo que sabe Havebee de cada terminal es de hace un segundo como mucho |
+| salir de tu sesión de macOS o apagar la Mac | Se corta todo, dejando que los agentes guarden |
+
+- **Al volver**, la pantalla se rearma con lo que salió, en el tamaño que tenía. Mientras tanto no suena, no copia nada ni contesta. Lo que contaron los agentes se aplica junto, con un solo aviso por sesión.
+- **El ícono** lo pone el guardián a los 5 segundos sin Havebee, y se va cuando vuelve o cuando ya no corre nada.
+- **Si el guardián no se puede abrir**, la terminal es de Havebee, como hoy.
+
+Comprobado con las piezas firmadas (sin abrir la app): se reconocen entre sí, rechazan a un programa con otra firma, y la terminal sigue aunque se borre Havebee.app. Escribir no tarda más que hoy, y 60 MB de salida tardan parecido.
+
+Falta para la etapa 5:
+- usarlo con agentes de verdad y actualizar Havebee con ellos trabajando;
+- que el ícono se entere de un permiso que pide Codex. Codex solo lo dice por la terminal, que con Havebee cerrada nadie interpreta: figura como trabajando. Claude y Grok avisan por archivos y andan bien.
 
 ## 6. Riesgos
 - **Toca el corazón de la app.** Cada sesión pasa por ahí, así que va detrás de un ajuste hasta la etapa 5 y se puede volver al modo de hoy.

@@ -46,6 +46,8 @@ MENU="$APP/Contents/Helpers/menu.app"
 mkdir -p "$GUARDIAN/Contents/MacOS" "$MENU/Contents/MacOS" "$MENU/Contents/Resources"
 cp "$BIN/hive-host" "$GUARDIAN/Contents/MacOS/hive-host"
 cp "$BIN/havebee-menu" "$MENU/Contents/MacOS/havebee-menu"
+# Se copian a la carpeta de datos: sin los nombres internos pesan la mitad.
+strip -x "$GUARDIAN/Contents/MacOS/hive-host" "$MENU/Contents/MacOS/havebee-menu"
 cp Resources/Guardian-Info.plist "$GUARDIAN/Contents/Info.plist"
 cp Resources/Menu-Info.plist "$MENU/Contents/Info.plist"
 # El número de build crece con cada commit: es lo que compara la actualización automática.
