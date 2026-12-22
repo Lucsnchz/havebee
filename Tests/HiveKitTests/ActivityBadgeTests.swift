@@ -72,4 +72,14 @@ struct ActivityBadgeTests {
         #expect(!DimmedProject.dims(isActive: false, isCurrent: false, hovering: true))
         #expect(DimmedProject.opacity(for: .dark) >= 0.5 && DimmedProject.opacity(for: .light) >= 0.5)
     }
+
+    @Test("El estado en una línea, para el nombre que aparece en el riel")
+    func statusLine() {
+        #expect(ActivityBadge.statusLine(Activity(working: 2, attention: 1)) == "1 necesita permiso · 2 trabajando")
+        #expect(ActivityBadge.statusLine(Activity(working: 1, pending: 2, attention: 2, failed: 1))
+            == "2 necesitan permiso · 1 se cortó · 2 te esperan · 1 trabajando")
+        #expect(ActivityBadge.statusLine(Activity(pending: 1, failed: 3)) == "3 se cortaron · 1 te espera")
+        #expect(ActivityBadge.statusLine(Activity()) == "Nada te espera")
+        #expect(ActivityBadge.statusLine(Activity(), isActive: false) == "Sin actividad hoy")
+    }
 }

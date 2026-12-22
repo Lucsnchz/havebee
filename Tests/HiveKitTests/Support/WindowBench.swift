@@ -73,11 +73,12 @@ final class DailyWorld {
 
 /// La ventana de Havebee entera, con su barra de herramientas, fuera de la pantalla.
 @MainActor
-final class WindowBench {
+final class WindowBench: MouseBench {
     let daily: DailyWorld
     let window: NSWindow
     let preferences = SnapshotDefaults()
     var defaults: UserDefaults { preferences.defaults }
+    var host: NSView { window.contentView! }
 
     init(_ daily: DailyWorld, layout: HiveLayout = .compact, appearance: NSAppearance.Name = .darkAqua,
          size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "", theme: TerminalPreferences.Theme = .system) async throws {
@@ -86,7 +87,8 @@ final class WindowBench {
         preferences.defaults.set(layout.rawValue, forKey: "layout")
         preferences.defaults.set(panel, forKey: "sessionSidePanel")
         preferences.defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
-        let view = ContentView().environment(daily.store).environment(\.hiveNow, daily.world.now).defaultAppStorage(preferences.defaults)
+        let view = ContentView().environment(daily.store).environment(\.hiveNow, daily.world.now)
+            .environment(\.floatingMaterial, .translucent).defaultAppStorage(preferences.defaults)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Como la que arma SwiftUI, el contenido sigue debajo de la barra (con el árbol, así no se dibuja la lista).
         let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .miniaturizable]

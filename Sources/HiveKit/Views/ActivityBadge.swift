@@ -5,8 +5,8 @@ import SwiftUI
 /// Globito con cuántas sesiones te esperan, el mismo en el Inicio y en los proyectos, en el riel y
 /// en el árbol. Si alguna necesita permiso es naranja y cuenta solo esas, con «!» delante (así no
 /// depende solo del color), como «Necesitan permiso» en el Inicio; si alguna se cortó, lo mismo en
-/// rojo; si no, es verde y cuenta las que te esperan. El desglose completo va en el globo de ayuda y
-/// en VoiceOver.
+/// rojo; si no, es verde y cuenta las que te esperan. El desglose completo va en VoiceOver y en el globo de
+/// ayuda (en el riel, en el cartelito con el nombre).
 struct ActivityBadge: View {
     let activity: Activity
     /// Con un borde del color de la ventana, para despegarlo del ícono sobre el que se apoya.
@@ -75,6 +75,18 @@ struct ActivityBadge: View {
         return activity.working == 1 ? "una sesión trabajando" : "\(activity.working) sesiones trabajando"
     }
 
+    /// Lo que está pasando, en una línea: «1 necesita permiso · 2 trabajando».
+    static func statusLine(_ activity: Activity, isActive: Bool = true) -> String {
+        func part(_ count: Int, _ one: String, _ many: String) -> String? {
+            count > 0 ? "\(count) \(count == 1 ? one : many)" : nil
+        }
+        let parts = [part(activity.attention, "necesita permiso", "necesitan permiso"),
+                     part(activity.failed, "se cortó", "se cortaron"),
+                     part(activity.pending, "te espera", "te esperan"),
+                     part(activity.working, "trabajando", "trabajando")].compactMap { $0 }
+        return parts.isEmpty ? (isActive ? "Nada te espera" : "Sin actividad hoy") : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         if let text = Self.text(activity) {
             Text(text)
@@ -88,7 +100,6 @@ struct ActivityBadge: View {
                     if outlined { Capsule().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2).padding(-2) }
                 }
                 .fixedSize()
-                .help(Self.accessibilityText(activity) ?? "")
                 .accessibilityLabel(Self.accessibilityText(activity) ?? "")
                 .transition(.scale.combined(with: .opacity))
         }

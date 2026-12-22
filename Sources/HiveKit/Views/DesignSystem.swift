@@ -244,9 +244,23 @@ private struct HiveFloating<S: InsettableShape>: ViewModifier {
     let shape: S
     let dark: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.floatingMaterial) private var material
 
     func body(content: Content) -> some View {
-        content.modifier(FloatingSurface(material: .current(reduceTransparency: reduceTransparency), shape: shape, dark: dark))
+        content.modifier(FloatingSurface(material: material ?? .current(reduceTransparency: reduceTransparency), shape: shape, dark: dark))
+    }
+}
+
+private struct FloatingMaterialKey: EnvironmentKey {
+    static let defaultValue: FloatingMaterial? = nil
+}
+
+extension EnvironmentValues {
+    /// El fondo de lo que flota. nil usa el del sistema; los tests de vistas lo fijan, porque el vidrio no
+    /// sale en las capturas.
+    var floatingMaterial: FloatingMaterial? {
+        get { self[FloatingMaterialKey.self] }
+        set { self[FloatingMaterialKey.self] = newValue }
     }
 }
 

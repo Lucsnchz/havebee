@@ -24,6 +24,7 @@ enum Snapshot {
                 .background(Color(nsColor: .windowBackgroundColor))
                 .environment(\.colorScheme, scheme)
                 .environment(\.hiveNow, now)
+                .environment(\.floatingMaterial, .translucent)
                 .defaultAppStorage(defaults))
         }
         let host = NSHostingView(rootView: root(.dark))

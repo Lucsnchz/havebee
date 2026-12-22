@@ -133,7 +133,9 @@ private struct ProjectHeader: View {
                 store.customizeTarget = CustomizeTarget(id: project.id)
             } label: {
                 // El globito suma el «!» de permiso: el aro naranja y el verde solo se distinguen por el color.
-                ProjectTile(project: project, size: 56, activity: store.activity(of: project), showsBadge: true)
+                let activity = store.activity(of: project)
+                ProjectTile(project: project, size: 56, activity: activity, showsBadge: true)
+                    .help(ActivityBadge.accessibilityText(activity) ?? "")
                     .padding(4)
             }
             .buttonStyle(.plain)

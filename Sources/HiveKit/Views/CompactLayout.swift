@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Vista compacta: barra angosta con los proyectos y las sesiones del proyecto como pestañas.
 struct CompactLayout: View {
     @Environment(AppStore.self) private var store
+    @State var rail = RailModel()
 
     var body: some View {
         // El riel, las pestañas y el detalle salen de esta misma lectura de la selección: nunca
@@ -13,7 +14,7 @@ struct CompactLayout: View {
         let selection = store.selection
         let current = store.currentProjectId
         HStack(spacing: 0) {
-            ProjectRail(current: current)
+            ProjectRail(current: current, rail: rail)
             Divider()
             if let id = current, let project = store.project(id) {
                 VStack(spacing: 0) {
@@ -25,6 +26,8 @@ struct CompactLayout: View {
                 EmptyDetailView()
             }
         }
+        .overlay { RailLabelView(rail: rail) }
+        .coordinateSpace(name: RailModel.space)
     }
 }
 
@@ -34,6 +37,7 @@ private struct ProjectRail: View {
     @Environment(AppStore.self) private var store
     /// El proyecto abierto, leído por `CompactLayout` junto con lo que muestra a la derecha.
     let current: UUID?
+    let rail: RailModel
     @State private var dropTargeted = false
     /// El proyecto que se está arrastrando para reordenar el riel.
     @State private var dragging: UUID?
@@ -46,6 +50,7 @@ private struct ProjectRail: View {
         let pinnedCount = items.filter { $0.group == .pinned }.count
         VStack(spacing: 0) {
             HomeRailItem(selected: current == nil)
+                .railRow(.home, in: rail)
                 .padding(.top, 12)
             Divider()
                 .padding(.horizontal, 16)
@@ -60,6 +65,7 @@ private struct ProjectRail: View {
                             }
                             RailItem(project: item.project, isCurrent: item.id == current, isActive: item.isActive,
                                      shortcut: HiveCommands.Shortcut.project(index))
+                                .railRow(.project(item.id), in: rail, isListed: true)
                                 // Arrastrar para reordenar, dentro de su grupo (fijar es con el menú).
                                 .onDrag {
                                     dragging = item.id
@@ -73,10 +79,12 @@ private struct ProjectRail: View {
                 .padding(.vertical, 14)
                 .animation(reduceMotion ? nil : .snappy, value: items.map(\.id))
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(RailModel.space)) } action: { rail.showList($0) }
             Divider().padding(.horizontal, 16)
             if let index = items.firstIndex(where: { $0.group == .scratch }) {
                 RailItem(project: items[index].project, isCurrent: items[index].id == current, isActive: items[index].isActive,
                          shortcut: HiveCommands.Shortcut.project(index))
+                    .railRow(.project(items[index].id), in: rail)
                     .padding(.top, 10)
             }
             UpdateReadyButton(compact: true, insets: EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
@@ -117,6 +125,14 @@ private struct ProjectRail: View {
         // Con el puntero encima, los proyectos no cambian de lugar solos: el clic cae donde apuntás.
         .onHover { store.holdProjectOrder($0) }
         .onDisappear { store.holdProjectOrder(false) }
+        .onContinuousHover(coordinateSpace: .named(RailModel.space)) { phase in
+            if case .active(let point) = phase { rail.hover(point) } else { rail.hover(nil) }
+        }
+        .onChange(of: store.navigationVersion) { rail.navigated() }
+        // En estos casos el sistema no siempre avisa que el puntero salió.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in rail.hide() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in rail.hide() }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in rail.hide() }
     }
 }
 
@@ -170,8 +186,8 @@ private struct HomeRailItem: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Inicio: lo que te espera en todos los proyectos (\(HiveCommands.Shortcut.home.description))")
         .accessibilityLabel(ActivityBadge.homeAccessibilityText(activity))
+        .accessibilityHint("Lo que te espera en todos los proyectos (\(HiveCommands.Shortcut.home.description))")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -225,9 +241,9 @@ struct RailItem: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(shortcut.map { "\(project.name) (\($0))" } ?? project.name)
         .accessibilityLabel(Self.accessibilityText(project: project, activity: activity, isActive: isActive))
         .accessibilityValue(ActivityBadge.projectAccessibilityValue(activity))
+        .accessibilityHint("Abre el proyecto" + (shortcut.map { " (\($0))" } ?? ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             if project.isScratch, let branch = project.branches.first {

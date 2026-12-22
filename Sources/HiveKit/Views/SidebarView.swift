@@ -175,6 +175,7 @@ private struct HomeRow: View {
                     .font(HiveFont.body.weight(.semibold))
                 Spacer(minLength: 4)
                 ActivityBadge(activity: activity)
+                    .help(ActivityBadge.accessibilityText(activity) ?? "")
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
@@ -232,6 +233,7 @@ private struct ProjectRow: View {
                 .accessibilityLabel("Nueva rama en \(project.name)")
             } else if showsBadge {
                 ActivityBadge(activity: activity)
+                    .help(ActivityBadge.accessibilityText(activity) ?? "")
             }
         }
         .padding(.vertical, 4)
