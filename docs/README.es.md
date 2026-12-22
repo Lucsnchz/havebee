@@ -110,7 +110,7 @@ Sin nada elegido se ve el **Inicio**: las sesiones que necesitan permiso, las qu
 Se cambia con el botón de la izquierda de la barra de herramientas o desde *Visualización → Vista*.
 
 - **Árbol**: la barra lateral con Proyectos → Ramas → Sesiones.
-- **Compacta**: una barra angosta con los íconos de los proyectos en grande y, arriba de todo, «Inicio». Al tocar un proyecto se abre en su última sesión activa. Arriba, las sesiones del proyecto como pestañas que aprovechan el ancho disponible para mostrar sus títulos, una pestaña «Resumen» con las ramas y un **+** para crear sesiones en la rama actual o en otra. Cuando hay muchas, podés desplazarte horizontalmente.
+- **Compacta**: una barra angosta con los íconos de los proyectos en grande y, arriba de todo, «Inicio». Al tocar un proyecto se abre en su última sesión activa. Arriba, las sesiones del proyecto como pestañas que aprovechan el ancho disponible para mostrar sus títulos, una pestaña «Resumen» con las ramas y un **+** para crear sesiones en la rama actual o en otra. Arrastrá una pestaña para ponerla donde quieras, también entre las de otra rama: las demás le hacen lugar, contra un borde la tira avanza sola y Esc cancela. Cuando hay muchas, podés desplazarte horizontalmente.
 
 En las dos, los proyectos van en el mismo orden (el mismo de ⌃⌘1…⌃⌘9): arriba los fijados (clic derecho → «Fijar arriba») y un divisor fino; después los activos, que tienen algo prendido (un agente trabajando o esperándote, una Terminal con un proceso, un comando corriendo) o se usaron hoy (le escribiste a un agente o creaste una sesión: abrir un proyecto no cuenta, así no salta de lugar con el clic); después los apagados, atenuados; y al final «Terminales». Dentro de cada grupo manda el orden que elegís (arrastrando en el árbol o en el riel, o con «Subir» y «Bajar»), así un proyecto no salta de lugar por usarlo. Al cambiar el día, lo de ayer pasa solo a los apagados. Mientras tenés el puntero sobre el riel o el árbol, los proyectos no cambian de lugar solos (se acomodan al sacarlo), y si el orden recién cambió, ⌃⌘1…⌃⌘9 sigue un segundo con el que estabas mirando.
 
@@ -197,7 +197,7 @@ En el Resumen de cada proyecto, la sección **MCP** muestra los servidores del `
 
 - **Proyectos**: cada uno recibe un color distinto y, si el repo tiene logo (`apple-touch-icon`, favicon, ícono de Android, Xcode o `Resources/AppIcon.png` / `.icns`), lo usa como ícono. Clic derecho → «Personalizar…» para cambiar nombre, color e ícono (logo, iniciales, símbolo, emoji o una imagen tuya). El logo de Hive está disponible en [Resources/AppIcon.png](../Resources/AppIcon.png) y aparece en ese selector; «Elegir imagen…» abre la carpeta del proyecto.
 - **Ramas**: clic derecho → «Color». Si no tienen, usan el del proyecto.
-- **Orden**: arrastrá ramas y sesiones en el sidebar, y proyectos en el árbol o en el riel (dentro de su grupo, ver «Dos vistas»), o usá «Subir / Bajar» en el menú contextual. «Fijar arriba» deja un proyecto siempre primero.
+- **Orden**: arrastrá las pestañas en la vista compacta, ramas y sesiones en el sidebar, y proyectos en el árbol o en el riel (dentro de su grupo, ver «Dos vistas»), o usá «Subir / Bajar» en el menú contextual. «Fijar arriba» deja un proyecto siempre primero.
 - El cursor de cada terminal toma el color de su proyecto.
 - Panel de cambios estilo VS Code (botón ± en la barra de la sesión, ⌥⌘2): ícono por tipo de archivo, «Preparados» y «Sin preparar», doble clic abre el archivo.
 - Claro u oscuro: en Ajustes → General elegís la apariencia de toda la aplicación, incluidas las barras, paneles y ventanas. En Ajustes → Terminal elegís si la terminal acompaña a la app o usa su propio tema.
@@ -259,7 +259,7 @@ Principios:
   - `WorktreeSync` agrega los worktrees creados por fuera.
   - `BranchPlanner` prepara las ramas.
   - `SwitcherIndex` resuelve el buscador (resultados, acciones y qué resaltar).
-  - `SessionNavigation` y `ProjectTabs` deciden a dónde llevan los atajos (pestañas, sesión vecina, siguiente que te espera).
+  - `SessionNavigation` y `ProjectTabs` deciden a dónde llevan los atajos (pestañas, sesión vecina, siguiente que te espera). `ProjectTabs` es la única fuente del orden de las pestañas, y `TabStrip` hace las cuentas de la tira: anchos, lugares y adónde cae la que arrastrás.
   - `ProjectOrdering` ordena los proyectos (fijados, activos, apagados y «Terminales»).
   - `InterruptRule` decide cuándo preguntar antes de cortar una sesión, y `ConflictPrompt` arma la confirmación de un conflicto.
   - `BranchSituation` dice qué se puede hacer en una rama (worktree, principal, inactiva, a medias o sin carpeta).

@@ -300,14 +300,24 @@ private struct RailDivider: View {
 
 // MARK: - Pestañas
 
-private struct ProjectTabBar: View {
+struct ProjectTabBar: View {
     @Environment(AppStore.self) private var store
     let project: Project
+    @State var strip = TabStripModel()
     /// El subrayado se desliza de una pestaña a otra.
     @Namespace private var underline
+    @GestureState private var isDragging = false
+    /// Con «Reducir movimiento», las pestañas cambian de lugar sin deslizarse.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// La parte de la tira que se ve: no se mueve al desplazarla.
+    private nonisolated static let visibleSpace = "tira"
+    /// La tira entera, con las pestañas que quedaron afuera.
+    private nonisolated static let stripSpace = "pestañas"
 
     var body: some View {
         let (tabs, showBranch) = ProjectTabs.make(project)
+        let ids = tabs.map(\.id)
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 ProjectTile(project: project, size: 18)
@@ -329,16 +339,30 @@ private struct ProjectTabBar: View {
             ScrollViewReader { proxy in
                 GeometryReader { geometry in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        SessionTabsLayout(availableWidth: max(0, geometry.size.width - 12)) {
+                        SessionTabsLayout(availableWidth: max(0, geometry.size.width - 12), order: strip.drag?.order(ids) ?? ids,
+                                          drag: strip.drag) {
                             ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                                let dragged = strip.drag?.id == tab.id
                                 SessionTab(project: project, branch: tab.branch, session: tab.session, showBranch: showBranch,
                                            shortcut: HiveCommands.Shortcut.tab(index), namespace: underline)
+                                    .modifier(DraggedTabStyle(dragged: dragged))
+                                    .animation(dragged || reduceMotion ? nil : .snappy(duration: 0.18), value: strip.drag?.target)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
+                                        strip.frames[tab.id] = $0
+                                    }
+                                    // Antes que el botón: pasados los 5 puntos ya no es un clic.
+                                    .highPriorityGesture(reorder(tab.id))
+                                    .layoutValue(key: SessionTabsLayout.TabId.self, value: tab.id)
+                                    .zIndex(dragged ? 1 : 0)
                                     .id(tab.id)
                             }
                         }
+                        .coordinateSpace(name: Self.stripSpace)
+                        .background(TabStripAnchor(strip: strip))
                         .padding(.horizontal, 6)
                         .frame(minHeight: geometry.size.height)
                     }
+                    .coordinateSpace(name: Self.visibleSpace)
                 }
                 .onChange(of: store.selection, initial: true) { _, selection in
                     // La pestaña elegida con el teclado (⌘1…⌘9, ⇧⌘]) siempre queda a la vista.
@@ -352,45 +376,83 @@ private struct ProjectTabBar: View {
         }
         .frame(height: 40)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: ids, initial: true) { _, ids in strip.tabsChanged(ids) }
+        // El sistema puede cortar un gesto sin avisar que terminó: la pestaña no queda en el aire.
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging { withAnimation(slide) { strip.endGesture() } }
+        }
+        .onDisappear { strip.endGesture() }
+    }
+
+    private var slide: Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
+
+    /// Arrastrar una pestaña a otro lugar. Empieza a los 5 puntos: menos que eso es un clic (elegir,
+    /// renombrar, cerrar). Soltarla fuera de la tira la deja donde muestra el hueco.
+    private func reorder(_ id: UUID) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named(Self.visibleSpace))
+            .updating($isDragging) { _, dragging, _ in dragging = true }
+            .onChanged { strip.dragged(id, start: $0.startLocation.x, pointer: $0.location.x) }
+            .onEnded { _ in
+                let ids = store.project(project.id).map { ProjectTabs.make($0).tabs.map(\.id) } ?? []
+                withAnimation(slide) {
+                    if let drop = strip.drop(among: ids) { store.moveTab(drop.id, to: drop.index) }
+                }
+            }
     }
 }
 
-/// Cada título usa su ancho natural. Si no entran todos, reparte el espacio libre entre los
-/// largos; los cortos dejan lugar a los demás. Con muchas pestañas conserva un ancho legible
-/// y deja desplazarse, en vez de achicarlas hasta convertirlas en íconos.
+/// La pestaña que se arrastra va por encima de las demás, con fondo propio para que no se transparenten.
+private struct DraggedTabStyle: ViewModifier {
+    let dragged: Bool
+
+    func body(content: Content) -> some View {
+        content.background {
+            if dragged {
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                shape.fill(Color(nsColor: .windowBackgroundColor))
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
+                    .overlay { shape.fill(Color.primary.opacity(0.1)) }
+                    .overlay { shape.strokeBorder(Color.primary.opacity(0.18)) }
+            }
+        }
+    }
+}
+
+/// Ubica las pestañas una al lado de la otra, con los anchos de `TabStrip`. Mientras se arrastra una, las
+/// demás ya ocupan el lugar en el que quedarían y ella va debajo del puntero.
 private struct SessionTabsLayout: Layout {
+    struct TabId: LayoutValueKey {
+        static let defaultValue: UUID? = nil
+    }
+
     let availableWidth: CGFloat
-    private let spacing: CGFloat = 4
+    let order: [UUID]
+    let drag: TabDrag?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let widths = widths(for: subviews)
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1)), height: height)
+        return CGSize(width: TabStrip.layout(widths(for: sorted(subviews))).width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let widths = widths(for: subviews)
-        var x = bounds.minX
-        for (index, subview) in subviews.enumerated() {
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: widths[index], height: bounds.height))
-            x += widths[index] + spacing
+        let tabs = sorted(subviews)
+        let widths = widths(for: tabs)
+        for (tab, (origin, width)) in zip(tabs, zip(TabStrip.layout(widths).origins, widths)) {
+            let x = drag.map { $0.id == tab[TabId.self] ? $0.x : origin } ?? origin
+            tab.place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading,
+                      proposal: ProposedViewSize(width: width, height: bounds.height))
         }
     }
 
-    private func widths(for subviews: Subviews) -> [CGFloat] {
-        let natural = subviews.map { $0.sizeThatFits(.unspecified).width }
-        var widths = natural
-        var remaining = max(0, availableWidth - spacing * CGFloat(max(0, subviews.count - 1)))
-        var count = subviews.count
-        // Primero reserva lo que necesitan los títulos cortos; el resto comparte lo que queda.
-        for index in natural.indices.sorted(by: { natural[$0] < natural[$1] }) {
-            let width = min(natural[index], max(220, remaining / CGFloat(count)))
-            widths[index] = width
-            remaining -= width
-            count -= 1
-        }
-        return widths
+    private func sorted(_ subviews: Subviews) -> [LayoutSubview] {
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        return subviews.sorted { rank[$0[TabId.self] ?? UUID()] ?? .max < rank[$1[TabId.self] ?? UUID()] ?? .max }
+    }
+
+    private func widths(for tabs: [LayoutSubview]) -> [CGFloat] {
+        let widths = TabStrip.widths(natural: tabs.map { $0.sizeThatFits(.unspecified).width }, available: availableWidth)
+        guard let drag else { return widths }
+        return zip(tabs, widths).map { tab, width in tab[TabId.self].flatMap { drag.widths[$0] } ?? width }
     }
 }
 

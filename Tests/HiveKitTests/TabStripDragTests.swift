@@ -1,0 +1,290 @@
+import AppKit
+import Foundation
+import HiveCore
+import SwiftUI
+import Testing
+@testable import HiveKit
+
+/// Ventana fuera de la pantalla que se comporta como la que estás usando.
+private final class ActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// La barra de pestañas en una ventana, y un mouse que solo existe para ella: los eventos van directo a la
+/// ventana del test.
+@MainActor
+final class TabBarBench {
+    private struct Bar: View {
+        @Environment(AppStore.self) private var store
+        let projectId: UUID
+        let strip: TabStripModel
+
+        var body: some View {
+            if let project = store.project(projectId) { ProjectTabBar(project: project, strip: strip) }
+        }
+    }
+
+    let tabs: TabsWorld
+    let strip = TabStripModel()
+    let window: NSWindow
+    let host: NSView
+
+    init(_ tabs: TabsWorld, width: CGFloat = 1300) async throws {
+        _ = NSApplication.shared
+        self.tabs = tabs
+        let size = CGSize(width: width, height: 40)
+        host = NSHostingView(rootView: Bar(projectId: tabs.projectId, strip: strip).environment(tabs.store)
+            .frame(width: size.width, height: size.height))
+        window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        #expect(await waitUntil { ProjectTabs.make(tabs.project).tabs.allSatisfy { strip.frames[$0.id] != nil } && scroll != nil })
+        try await pause()
+    }
+
+    deinit { MainActor.assumeIsolated { window.close() } }
+
+    var scroll: NSScrollView? { strip.anchor?.enclosingScrollView }
+    var offset: CGFloat { scroll?.contentView.bounds.minX ?? 0 }
+
+    func pause(_ milliseconds: Int = 60) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    /// Espera a que las pestañas terminen de acomodarse.
+    func settle() async throws {
+        var before: [UUID: CGRect]
+        repeat {
+            before = strip.frames
+            try await pause()
+        } while strip.frames != before
+    }
+
+    /// Con HIVE_SNAPSHOTS guarda cómo se ve ahora, en claro y en oscuro.
+    func picture(_ name: String) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"] else { return }
+        for (appearance, suffix) in [(NSAppearance.Name.darkAqua, ""), (.aqua, "-claro")] {
+            window.appearance = NSAppearance(named: appearance)
+            try await pause(150)
+            let rep = try #require(Snapshot.bitmap(for: host))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)\(suffix).png"))
+        }
+        window.appearance = nil
+    }
+
+    /// Un punto de una pestaña, en la ventana. `along`: 0 es su borde izquierdo y 1 el derecho.
+    func point(_ name: String, along: CGFloat = 0.4) throws -> NSPoint {
+        let frame = try #require(strip.frames[tabs.id(name)])
+        let anchor = try #require(strip.anchor)
+        return NSPoint(x: anchor.convert(NSPoint(x: frame.minX + frame.width * along, y: 0), to: nil).x, y: 20)
+    }
+
+    func mouse(_ type: NSEvent.EventType, _ point: NSPoint, clicks: Int = 1) throws {
+        window.sendEvent(try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: type == .leftMouseUp ? 0 : 1)))
+    }
+
+    /// Pasa el puntero por encima (el sistema se lo avisa a la vista, no a la ventana).
+    func hover(_ point: NSPoint) async throws {
+        for area in host.trackingAreas {
+            host.mouseEntered(with: try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                trackingNumber: Int(bitPattern: Unmanaged.passUnretained(area).toOpaque()), userData: nil)))
+        }
+        host.mouseMoved(with: try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
+        try await pause()
+    }
+
+    func click(_ point: NSPoint, clicks: Int = 1) async throws {
+        for count in 1...clicks {
+            try mouse(.leftMouseDown, point, clicks: count)
+            try await pause(20)
+            try mouse(.leftMouseUp, point, clicks: count)
+            try await pause(20)
+        }
+        try await pause()
+    }
+
+    /// Aprieta, mueve de a poco y no suelta.
+    func press(_ from: NSPoint, moveTo to: NSPoint, steps: Int = 10, hold: Int = 0) async throws {
+        try mouse(.leftMouseDown, from)
+        if hold > 0 { try await pause(hold) }
+        for step in 1...steps {
+            let part = CGFloat(step) / CGFloat(steps)
+            try mouse(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
+            try await pause(8)
+        }
+    }
+
+    func drag(_ name: String, to: NSPoint, steps: Int = 10, hold: Int = 0) async throws {
+        try await press(point(name), moveTo: to, steps: steps, hold: hold)
+        try mouse(.leftMouseUp, to)
+        try await settle()
+    }
+}
+
+@MainActor
+@Suite("Pestañas: arrastrar con el mouse", .serialized)
+struct TabStripDragTests {
+    @Test("Una pestaña de otra rama va primera, apenas apretás o después de una pausa", arguments: [0, 400])
+    func toFront(hold: Int) async throws {
+        let b = try await TabBarBench(TabsWorld())
+        try await b.drag("X", to: b.point("A", along: 0.05), hold: hold)
+        #expect(b.tabs.tabs == "X A B C Y")
+        #expect(b.strip.drag == nil && b.tabs.store.selection == .project(b.tabs.projectId))
+        // Y se puede seguir ordenando.
+        try await b.drag("A", to: b.point("Y", along: 0.9))
+        #expect(b.tabs.tabs == "X B C Y A")
+    }
+
+    @Test("Mientras arrastrás, las demás hacen lugar y no se guarda nada hasta soltar")
+    func preview() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let before = b.strip.frames
+        try await b.press(b.point("A"), moveTo: b.point("B", along: 0.9))
+        let drag = try #require(b.strip.drag)
+        #expect(drag.id == b.tabs.id("A") && drag.target == 1)
+        #expect(await waitUntil { b.strip.frames[b.tabs.id("B")]?.minX == before[b.tabs.id("A")]?.minX })
+        #expect(b.strip.frames[b.tabs.id("C")] == before[b.tabs.id("C")])
+        #expect(b.tabs.tabs == "A B C X Y")
+        try await b.picture("pestanas-arrastre")
+        try b.mouse(.leftMouseUp, b.point("B"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "B A C X Y")
+    }
+
+    @Test("Soltar fuera de la tira no pierde ni archiva nada: queda en el hueco que se veía")
+    func dropOutside() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let end = try b.point("Y", along: 0.9)
+        try await b.drag("B", to: NSPoint(x: end.x + 60, y: -300))
+        #expect(b.tabs.tabs == "A C X Y B")
+        try await b.drag("C", to: NSPoint(x: -50, y: 900), steps: 1) // de un solo salto
+        #expect(b.tabs.tabs == "C A X Y B")
+        #expect(b.tabs.project.activeSessions.count == 5 && b.tabs.store.alert == nil && b.tabs.store.undoAction == nil)
+    }
+
+    @Test("Escape cancela: queda como estaba aunque sigas moviendo, y la próxima vez vuelve a andar")
+    func escape() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let front = try b.point("A", along: 0.05)
+        try await b.press(b.point("Y"), moveTo: front)
+        #expect(b.strip.drag?.target == 0)
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                windowNumber: b.window.windowNumber, context: nil, characters: "\u{1b}",
+                                                charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        NSApp.sendEvent(key)
+        #expect(b.strip.drag == nil)
+        try b.mouse(.leftMouseDragged, NSPoint(x: front.x + 20, y: 20))
+        #expect(b.strip.drag == nil)
+        try b.mouse(.leftMouseUp, front)
+        try await b.settle()
+        #expect(b.tabs.tabs == "A B C X Y")
+        try await b.drag("Y", to: b.point("A", along: 0.05))
+        #expect(b.tabs.tabs == "Y A B C X")
+    }
+
+    @Test("Si mientras arrastrás se abre o se cierra otra, cae donde se ve; si se va la que arrastrás, no pasa nada")
+    func changesMeanwhile() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        try await b.press(b.point("Y"), moveTo: b.point("B", along: 0.05))
+        b.tabs.store.archive(b.tabs.id("A"))
+        try await b.pause()
+        #expect(b.strip.drag?.target == 1) // sigue debajo del puntero, ahora después de B
+        try b.mouse(.leftMouseUp, b.point("B"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "B Y C X")
+
+        try await b.press(b.point("X"), moveTo: b.point("B", along: 0.05))
+        b.tabs.store.archive(b.tabs.id("X"))
+        try await b.pause()
+        #expect(b.strip.drag == nil)
+        try b.mouse(.leftMouseUp, b.point("B"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "B Y C")
+    }
+
+    @Test("El clic elige, con el pulso tembloroso también, y el doble clic renombra")
+    func clicks() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        try await b.click(b.point("B"))
+        #expect(b.tabs.store.selection == .session(b.tabs.id("B")))
+        let point = try b.point("X")
+        try await b.drag("X", to: NSPoint(x: point.x + 3, y: point.y), steps: 2)
+        #expect(b.tabs.store.selection == .session(b.tabs.id("X")) && b.tabs.tabs == "A B C X Y")
+        try await b.click(b.point("C"), clicks: 2)
+        #expect(b.tabs.store.rename != nil && b.tabs.tabs == "A B C X Y")
+    }
+
+    @Test("La ✕ archiva; arrastrar desde la ✕ mueve la pestaña")
+    func closeButton() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        func cross(_ name: String) throws -> NSPoint { NSPoint(x: try b.point(name, along: 1).x - 16, y: 20) }
+        try await b.hover(cross("B"))
+        try await b.press(cross("B"), moveTo: b.point("A", along: 0.05))
+        try b.mouse(.leftMouseUp, b.point("A"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "B A C X Y")
+        try await b.hover(cross("C"))
+        try await b.click(cross("C"))
+        #expect(b.tabs.tabs == "B A X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
+        #expect(b.tabs.store.undoAction?.message == "Archivaste «C»")
+    }
+
+    @Test("Con agentes trabajando se arrastra igual")
+    func whileWorking() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let store = b.tabs.store
+        let activity = Task { @MainActor in
+            var n = 0
+            while !Task.isCancelled {
+                n += 1
+                for session in b.tabs.project.allSessions {
+                    store.handle([HiveEvent(sessionId: session.id, source: "claude", name: n % 4 == 0 ? "Stop" : "PreToolUse",
+                                            payload: ["tool_name": "Bash", "last_assistant_message": .string("Listo \(n)")])])
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await b.drag("Y", to: b.point("A", along: 0.05), steps: 40)
+        activity.cancel()
+        _ = await activity.value
+        #expect(b.tabs.tabs == "Y A B C X")
+    }
+
+    @Test("Con muchas pestañas, arrastrar contra el borde hace avanzar la tira hasta la última")
+    func edgeScroll() async throws {
+        let names = (1...12).map { "Arreglar el checkout de la tienda número \($0)" }
+        let b = try await TabBarBench(TabsWorld([("main", names)]), width: 900)
+        #expect(b.offset == 0)
+        let edge = NSPoint(x: 850, y: 20)
+        try await b.press(b.point(names[0]), moveTo: edge)
+        // Sin mover más el puntero, la tira sigue.
+        #expect(await waitUntil { b.strip.drag?.target == 11 })
+        #expect(b.offset > 1000)
+        try b.mouse(.leftMouseUp, edge)
+        try await b.settle()
+        #expect(ProjectTabs.make(b.tabs.project).tabs.last?.session.name == names[0])
+
+        // Y de vuelta. Soltar o cancelar frena la tira.
+        let left = NSPoint(x: 195, y: 20)
+        try await b.press(b.point(names[0]), moveTo: left)
+        #expect(await waitUntil { b.offset < 1000 })
+        b.strip.cancelDrag()
+        let stopped = b.offset
+        try await b.pause(100)
+        #expect(b.offset == stopped && stopped > 0)
+        try b.mouse(.leftMouseUp, left)
+        #expect(ProjectTabs.make(b.tabs.project).tabs.last?.session.name == names[0])
+    }
+}
