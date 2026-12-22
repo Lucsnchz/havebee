@@ -251,7 +251,7 @@ Al detener o reiniciar un agente, tiene 8 segundos para guardar la conversación
 - El pedido y las opciones de una sesión nueva van como argumentos: `--model`, `--effort` y `--permission-mode` en Claude; `--model`, `model_reasoning_effort` y `--sandbox` (o `--approve-for-me`) en Codex; `--model`, `--reasoning-effort` y `--permission-mode` en Grok; y el pedido al final, después de `--`. Las opciones se pasan solo al empezar la conversación: al retomarla, cada agente vuelve con las suyas. A Claude se le repite el esfuerzo, que no guarda, y `--permission-mode manual` si estaba preguntando antes de cada cambio: si no, volvería con el `defaultMode` de tus ajustes. Si adentro de la sesión cambiaste el modo (⇧Tab), vale ese. Una segunda opinión vuelve siempre en modo plan. Hive no ofrece saltear todos los permisos. Los modelos de Codex y Grok salen de su propio `models_cache.json`.
 - Claude, Codex y Grok avisan a través de `~/Library/Application Support/Hive/bin/hive-event`, que deja archivos en `events/` para que la app los lea.
 - Qué está haciendo («Editando Order.php», «Corriendo php artisan test») sale de los hooks de herramientas de Claude y Grok, sin los pasos de sus subagentes, y cambia como mucho una vez por segundo. Antes de la primera herramienta se ve tu pedido. Codex y Gemini no lo cuentan.
-- Como respaldo, si un agente marcado como «trabajando» deja de producir salida unos segundos, Hive lo pasa a «Tu turno».
+- Como respaldo, si un agente marcado como «trabajando» deja de producir salida unos segundos, Hive lo pasa a «Tu turno». No vale para un Codex que avisa por su señal que trabaja: ahí espera a que diga que terminó.
 
 ## Datos
 

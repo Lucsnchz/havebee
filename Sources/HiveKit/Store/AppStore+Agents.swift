@@ -317,6 +317,9 @@ extension AppStore {
                 setStatus(rt, .waiting, notify: BackgroundRule.expiredNotification, recordWork: false)
                 continue
             }
+            // Codex dice él mismo cuándo termina o se corta. Al despertar la Mac todavía no hay salida nueva, y él no
+            // repite la señal: sacarlo de «Trabajando» lo dejaría así todo el turno.
+            guard rt.turnSignal != .working else { continue }
             let verdict = SilenceRule.evaluate(now: now, workingSince: rt.workingSince, lastOutput: rt.lastOutput, hooksSeen: rt.hooksSeen)
             if verdict.stopWorking { setStatus(rt, .waiting, notify: verdict.notify ? "Espera tu respuesta." : nil) }
         }

@@ -357,6 +357,29 @@ struct StoreCodexSignalTests {
         #expect(rt.status == .waiting && w.world.notifier.posts.last?.body == "Ahora sí.")
     }
 
+    @Test("Al despertar la Mac, un Codex que dice que trabaja no pasa a «Tu turno» por el silencio; sin la señal, sí",
+          arguments: [true, false])
+    func asleep(signals: Bool) throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("migrá todo\r".utf8)[...])
+        if signals { w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id) }
+        w.world.advance(30)
+        rt.lastOutput = w.world.now
+        w.world.advance(3600)
+        w.store.tick()
+        #expect(rt.status == (signals ? .working : .waiting))
+        #expect(w.world.notifier.posts.map(\.body) == (signals ? [] : ["Espera tu respuesta."]))
+        #expect(try (w.current(session).pendingWork != nil) == signals)
+        guard signals else { return }
+
+        // Terminó y su aviso se perdió: ahí sí decide el silencio.
+        w.store.handle(AgentSignal(app: "codex", state: .done), from: terminal, session: session.id)
+        w.wait(seconds: 1)
+        #expect(rt.status == .waiting)
+    }
+
     @Test("Un Codex viejo, sin la señal, sigue como siempre: cada turno que termina avisa")
     func withoutSignal() throws {
         let w = AgentNoticeWorld()
