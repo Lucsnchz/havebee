@@ -56,7 +56,7 @@ extension AppStore {
         guard let rt = runtimes[id], !rt.isStopping, !rt.isSwitchingAgent else { return .closed }
         return ReplyGate(status: rt.status, running: rt.kind.isAgent && rt.isRunning,
                          tellsPermission: rt.kind.reportsConversation && (rt.hooksSeen || rt.turnSignal != nil),
-                         hasUnsentText: rt.draft.hasText)
+                         hasUnsentText: rt.draft.hasAnyLetter)
     }
 
     /// Manda `text` a las que lo pueden recibir en este momento, sin sacarte de donde estás. Devuelve cuáles fueron.

@@ -15,6 +15,9 @@ public struct PromptDraft: Equatable, Sendable {
     /// Una o dos letras suelen ser la respuesta a un menú («1», «y»), no un pedido.
     public var hasText: Bool { shape.lazy.filter { $0 == Self.letter }.prefix(3).count == 3 }
 
+    /// Si quedó cualquier letra: lo que se escriba ahora se le pegaría («no» y «dale» llegarían como «nodale»).
+    public var hasAnyLetter: Bool { shape.contains(Self.letter) }
+
     public mutating func type(_ bytes: ArraySlice<UInt8>) {
         guard inPaste || !TerminalInput.isSubmit(bytes) else {
             shape = []

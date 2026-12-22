@@ -35,6 +35,21 @@ struct PromptDraftTests {
         #expect(!leavesText("\u{1B}[97;1:3u", "\u{1B}[98;1:3u", "\u{1B}[99;1:3u"))
     }
 
+    @Test("Una sola letra ya se pegaría a lo que se escriba después; al mandarla o borrarla, no")
+    func anyLetter() {
+        var draft = PromptDraft()
+        #expect(!draft.hasAnyLetter)
+        draft.type(Array("no".utf8)[...])
+        #expect(draft.hasAnyLetter && !draft.hasText)
+        draft.type([0x7F])
+        #expect(draft.hasAnyLetter)
+        draft.type([0x7F])
+        #expect(!draft.hasAnyLetter)
+        draft.type(Array("n".utf8)[...])
+        draft.type([13])
+        #expect(!draft.hasAnyLetter)
+    }
+
     @Test("Borrarlo entero lo saca, de a letras, de a palabras o de a renglones")
     func deleting() {
         #expect(!leavesText("añoñ", "\u{7F}", "\u{7F}", "\u{7F}", "\u{7F}"))

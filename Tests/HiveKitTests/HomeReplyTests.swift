@@ -272,7 +272,8 @@ struct HomeReplyTests {
         w.runtime("claude").hooksSeen = false
         #expect(w.store.replyGate(w.id("claude")) == .unsure)
         w.runtime("claude").hooksSeen = true
-        w.runtime("claude").draft.type(Array("hola".utf8)[...])
+        // También una o dos letras: a «no» se le pegaría la respuesta («nodale»).
+        w.runtime("claude").draft.type(Array("no".utf8)[...])
         #expect(w.store.replyGate(w.id("claude")) == .unsent)
         // Ninguna se abre ni recibe nada.
         #expect(w.store.reply("dale", to: Array(w.ids.values)).isEmpty)
