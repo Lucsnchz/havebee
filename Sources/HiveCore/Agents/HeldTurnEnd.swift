@@ -7,15 +7,22 @@ public struct HeldTurnEnd: Sendable {
     public let outcome: AgentEventOutcome
     private let arrivedAt: Date
     private var doneAt: Date?
+    private var lastTick: Date
+    /// Los segundos que lleva la terminal sin mostrar nada nuevo, con la Mac despierta.
+    private var quietTicks = 0
 
     /// Hasta cuándo un aviso es el del turno que acaba de terminar: los dos salen a la vez, en cualquier orden.
     static let fresh: TimeInterval = 1
     /// Cuánto se espera el del último turno, que puede venir después de la señal.
     static let grace: TimeInterval = 3
+    /// Cuántos segundos quieta alcanzan para no creerle a la señal. Mientras trabaja, Codex mueve su reloj sin parar;
+    /// con sus animaciones apagadas puede pensar un rato sin mostrar nada, y por eso no son menos.
+    static let quiet = 30
 
     public init(_ outcome: AgentEventOutcome, at now: Date) {
         self.outcome = outcome
         arrivedAt = now
+        lastTick = now
     }
 
     /// Si el aviso de un turno que terminó tiene que esperar. Sin señal (un Codex viejo) es lo único que hay. Uno que
@@ -37,6 +44,14 @@ public struct HeldTurnEnd: Sendable {
         case .idle, .error: break
         }
         return false
+    }
+
+    /// Pasó un segundo. Verdadero si no hay que esperar más: el aviso del último turno no llegó, o la señal dice que
+    /// trabaja y está quieto (con un objetivo activo y en modo plan, Codex 0.179 lo dice sin empezar otro turno).
+    public mutating func tick(at now: Date, signal: AgentSignal.State?, lastOutput: Date) -> Bool {
+        quietTicks = signal == .working && lastOutput <= lastTick ? quietTicks + 1 : 0
+        lastTick = now
+        return isOverdue(at: now) || quietTicks >= Self.quiet
     }
 
     /// El aviso del último turno no llegó: vale el que hay.

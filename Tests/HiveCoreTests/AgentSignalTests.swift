@@ -122,4 +122,24 @@ struct AgentSignalTests {
         _ = queued.heard(.working, at: at(62))
         #expect(!queued.isOverdue(at: at(600)))
     }
+
+    @Test("Si la señal dice que trabaja y no se mueve nada por medio minuto, el aviso vale; con salida, permiso o la Mac dormida, no")
+    func heldTurnGoesQuiet() {
+        let start = Date.reference
+        func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+        /// En qué segundo se deja de esperar.
+        func ends(signal: AgentSignal.State = .working, lastOutput: (Int) -> TimeInterval) -> Int? {
+            var held = HeldTurnEnd(AgentEventOutcome(status: .waiting), at: start)
+            return (1...600).first { held.tick(at: at(TimeInterval($0)), signal: signal, lastOutput: at(lastOutput($0))) }
+        }
+        #expect(ends { _ in -5 } == 30)
+        #expect(ends { TimeInterval(min($0, 100)) } == 130)
+        #expect(ends { TimeInterval($0 / 10 * 10) } == nil)
+        for signal in [AgentSignal.State.blocked, .error, .idle] { #expect(ends(signal: signal) { _ in -5 } == nil) }
+
+        // Durmió una hora: es un segundo más.
+        var asleep = HeldTurnEnd(AgentEventOutcome(status: .waiting), at: start)
+        let ended = (1...3).contains { asleep.tick(at: at(TimeInterval($0) * 3600), signal: .working, lastOutput: start) }
+        #expect(!ended)
+    }
 }

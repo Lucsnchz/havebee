@@ -355,6 +355,41 @@ struct StoreCodexSignalTests {
         #expect(rt.status == .waiting && w.world.notifier.posts.count == 1 && w.world.badge == "1")
     }
 
+    @Test("Si la señal queda en «working» y Codex no sigue, al rato te toca y avisa; si contestás, vuelve a trabajar")
+    func workingButQuiet() throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        w.store.userInput(session.id, Array("armá el plan\r".utf8)[...])
+        w.store.handle(AgentSignal(app: "codex", state: .working), from: terminal, session: session.id)
+        func work(seconds: Int) {
+            for _ in 0..<seconds {
+                w.world.advance(1)
+                rt.lastOutput = w.world.now
+                w.store.tick()
+            }
+        }
+        // Lo último que dice es ese aviso: la señal no cambia más.
+        for reply in ["¿Uso Stripe?", "¿Y en cuotas?"] {
+            work(seconds: 20)
+            turnEnded(w, session, reply)
+            // Mientras haya algo nuevo en la terminal, puede ser otro turno.
+            work(seconds: 60)
+            // Al despertar la Mac todavía no hay salida.
+            w.world.advance(3600)
+            w.store.tick()
+            #expect(rt.status == .working && w.world.notifier.posts.last?.body != reply)
+            w.wait(seconds: 40)
+            #expect(rt.status == .waiting && w.world.notifier.posts.last?.body == reply)
+            #expect(!w.store.isBusyForRestart && w.store.replyGate(session.id) == .open)
+            #expect(try w.current(session).pendingWork == nil)
+            w.store.markSeen(rt)
+            w.store.userInput(session.id, Array("sí\r".utf8)[...])
+            #expect(rt.status == .working)
+        }
+        #expect(w.world.notifier.posts.count == 2)
+    }
+
     @Test("El turno en cola se corta: «Se cortó», aunque el aviso del anterior llegue después; si lo frenás vos, sin aviso",
           arguments: [true, false])
     func queuedTurnStops(failed: Bool) throws {

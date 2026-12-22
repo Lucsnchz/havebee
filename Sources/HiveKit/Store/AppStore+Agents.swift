@@ -330,7 +330,9 @@ extension AppStore {
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         tickPauses(now: now)
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
-        for rt in runtimes.values where rt.isRunning && rt.heldTurn?.isOverdue(at: now) == true { finishHeldTurn(rt) }
+        for rt in runtimes.values where rt.isRunning {
+            if rt.heldTurn?.tick(at: now, signal: rt.turnSignal, lastOutput: rt.lastOutput) == true { finishHeldTurn(rt) }
+        }
         for rt in runtimes.values where rt.kind.isAgent && rt.status == .working {
             refreshActivity(rt)
             if rt.backgroundAgents > 0 {
