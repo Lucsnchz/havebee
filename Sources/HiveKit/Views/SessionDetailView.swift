@@ -407,8 +407,8 @@ extension HiveTerminalView {
 
 // MARK: - Barras de aviso
 
-/// Debajo de la terminal: por qué se cortó el turno y qué hacer, o cuándo se libera el límite. La sesión sigue abierta, así que no
-/// tiene botones: se le escribe ahí mismo.
+/// Debajo de la terminal: por qué se cortó el turno y qué hacer, o cuándo se libera el límite. La
+/// sesión sigue abierta, así que no tiene botones: se le escribe ahí mismo.
 struct SessionNoticeBar: View {
     let status: SessionStatus
     let notice: String

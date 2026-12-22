@@ -4,8 +4,9 @@ import SwiftUI
 // Única fuente de verdad de cómo se ve cada estado: naranja = necesita permiso, rojo = se cortó por
 // un error, verde = te espera y no la viste, miel = trabajando, sin color = nada que destacar (en
 // pausa, lista, terminada).
-// Prioridad en un grupo: permiso > se cortó > sin ver > trabajando. Todas las vistas (Inicio, ⌘K, tarjetas, sidebar, pestañas y riel) dibujan
-// los estados con `StatusStyle` y `StatusGlyphView`: nadie elige su propio ícono ni su color.
+// Prioridad en un grupo: permiso > se cortó > sin ver > trabajando. Todas las vistas (Inicio, ⌘K,
+// tarjetas, sidebar, pestañas y riel) dibujan los estados con `StatusStyle` y `StatusGlyphView`:
+// nadie elige su propio ícono ni su color.
 
 /// La forma con la que se dibuja un estado.
 enum StatusGlyph: Equatable, CaseIterable {

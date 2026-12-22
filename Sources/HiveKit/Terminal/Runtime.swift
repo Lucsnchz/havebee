@@ -66,8 +66,8 @@ public final class SessionRuntime {
     }
 }
 
-/// Avisos de una terminal (cambio de título, señales del programa y fin del proceso) hacia quien la usa: una sesión o
-/// un comando. La terminal la guarda como delegado débil: el dueño tiene que retenerla.
+/// Avisos de una terminal (cambio de título, señales del programa y fin del proceso) hacia quien la
+/// usa: una sesión o un comando. La terminal la guarda como delegado débil: el dueño tiene que retenerla.
 @MainActor
 final class TerminalEvents: HiveTerminalDelegate {
     let onTitle: (String) -> Void

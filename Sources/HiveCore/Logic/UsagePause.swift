@@ -37,14 +37,15 @@ public struct UsagePause: Equatable, Sendable {
         update(usage)
     }
 
-    /// Con lo último que informó Claude. Al liberarse el límite deja de informarlo: lo que ya se sabía queda.
+    /// Con lo último que informó Claude. Al liberarse el límite deja de informarlo: lo que ya se sabía
+    /// queda, salvo que otro esté agotado del todo.
     public mutating func update(_ usage: UsageSnapshot?) {
         let limits = (usage?.activeLimits(now: since) ?? []).filter { $0.usedPercent >= Self.exhaustedPercent }
         let full = limits.filter { $0.usedPercent >= 99 }
         // Con dos agotados manda el último en liberarse. Con dos cerca y ninguno lleno, no se sabe cuál fue.
         let candidates = full.isEmpty && limits.count > 1 ? [] : (full.isEmpty ? limits : full)
         let dates = candidates.compactMap(\.resetsAt)
-        guard dates.count == candidates.count, let last = dates.max() else { return }
+        guard releasesAt == nil || !full.isEmpty, dates.count == candidates.count, let last = dates.max() else { return }
         releasesAt = last
     }
 

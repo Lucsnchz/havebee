@@ -86,6 +86,8 @@ struct UsagePauseTests {
         #expect(pause.releasesAt == now.addingTimeInterval(2 * 3600))
         pause.update(nil)
         pause.update(usage(week: (60, 90)))
+        // El de 5 horas se liberó y queda el semanal cerca del tope: no era ese el que frenaba.
+        pause.update(usage(week: (97, 90)))
         // Ya se liberó y empezó otra ventana.
         pause.update(usage(fiveHours: (3, 7)))
         #expect(pause.releasesAt == now.addingTimeInterval(2 * 3600))

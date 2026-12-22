@@ -122,5 +122,12 @@ struct StoreTurnFailureTests {
         for rep in await Snapshot.render(view, size: CGSize(width: 640, height: 380), name: "avisos-01-se-corto", defaults: defaults.defaults) {
             #expect(Snapshot.distinctColors(rep) > 3)
         }
+        // En la sesión abierta, la franja va entre la terminal y la barra de abajo.
+        w.store.select(.session(session.id))
+        rt.terminal?.feed(text: "> Hola\r\n\r\nAPI Error: 529 Overloaded\r\n")
+        let open = NavigationStack { SessionDetailView(sessionId: session.id) }.environment(w.store)
+        for rep in await Snapshot.render(open, size: CGSize(width: 900, height: 420), name: "avisos-03-sesion-cortada", defaults: defaults.defaults) {
+            #expect(Snapshot.distinctColors(rep) > 3)
+        }
     }
 }
