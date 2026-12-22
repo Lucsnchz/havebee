@@ -232,6 +232,15 @@ struct SessionStartTests {
             #expect(other.recoveredDraft == expected)
         }
 
+        // Uno corto que por casualidad está adentro del otro no se pierde: se comparan párrafos enteros.
+        for (saved, draft) in [("no", "Anotá los cambios"), ("Anotá los cambios", "no"), ("Seguí", "Seguí\ncon la vista")] {
+            var other = Session(name: "Chat", kind: .codex, recoveredDraft: saved)
+            other.keepDraft(draft)
+            #expect(other.recoveredDraft == "\(saved)\n\n\(draft)")
+            other.keepDraft(draft)
+            #expect(other.recoveredDraft == "\(saved)\n\n\(draft)")
+        }
+
         // También cuando lo dice la cuenta, antes de que esta computadora se entere por otro lado.
         let pending = Session(name: "Chat", kind: .codex, start: SessionStart(prompt: "Hacelo"))
         let project = Project(name: "P", path: "/P", branches: [Branch(name: "main", mode: .main, sessions: [pending])])

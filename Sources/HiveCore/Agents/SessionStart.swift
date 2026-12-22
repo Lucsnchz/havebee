@@ -181,11 +181,13 @@ extension Session {
 
     /// Suma un borrador al que ya había, sin repetirlo: Codex a veces devuelve el mismo pedido.
     public mutating func keepDraft(_ draft: String) {
-        guard let saved = recoveredDraft, !draft.contains(saved) else {
+        // De a párrafos enteros: un «no» suelto no es parte de «Anotá los cambios».
+        func includes(_ text: String, _ other: String) -> Bool { "\n\n\(text)\n\n".contains("\n\n\(other)\n\n") }
+        guard let saved = recoveredDraft, !includes(draft, saved) else {
             recoveredDraft = draft
             return
         }
-        if !saved.contains(draft) { recoveredDraft = saved + "\n\n" + draft }
+        if !includes(saved, draft) { recoveredDraft = saved + "\n\n" + draft }
     }
 }
 

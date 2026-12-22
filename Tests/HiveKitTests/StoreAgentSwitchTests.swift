@@ -120,6 +120,22 @@ struct StoreAgentSwitchTests {
         #expect(world.makeStore().sessionContext(id)?.session.recoveredDraft == draft)
     }
 
+    @Test("El borrador que devuelve Codex se suma al que ya estaba guardado, no lo pisa")
+    func startupFailureKeepsOlderDraft() async throws {
+        let f = try SwitchFixture()
+        try await f.switchTo(.codex)
+        f.store.projects.updateSession(f.id) { $0.recoveredDraft = "Migrá la base a Postgres" }
+        for _ in 0..<2 {
+            let terminal = try #require(f.store.runtimes[f.id]?.terminal)
+            terminal.receive(Array("\r\nUnsent draft:\r\nRevisá las rutas\r\n\r\n\(Self.startupError)\r\n".utf8)[...])
+            f.store.processExited(f.id, terminal: terminal, code: 1)
+            // Volver a fallar con el mismo no lo repite.
+            #expect(f.store.sessionContext(f.id)?.session.recoveredDraft == "Migrá la base a Postgres\n\nRevisá las rutas")
+            f.store.relaunch(f.id)
+        }
+        #expect(f.world.makeStore().sessionContext(f.id)?.session.recoveredDraft == "Migrá la base a Postgres\n\nRevisá las rutas")
+    }
+
     @Test("La recuperación une bytes partidos y no depende del ancho de la terminal")
     func splitStartupOutput() throws {
         let terminal = HiveTerminalView(frame: NSRect(x: 0, y: 0, width: 260, height: 100))

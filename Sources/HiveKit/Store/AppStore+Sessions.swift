@@ -370,7 +370,7 @@ extension AppStore {
            let failure = terminal.codexStartupFailure() {
             rt.startupFailure = failure
             if let draft = failure.unsentDraft {
-                projects.updateSession(id) { $0.recoveredDraft = draft }
+                projects.updateSession(id) { $0.keepDraft(draft) }
                 // Antes de reemplazar la terminal, incluso si el fallo llegó al reiniciarla.
                 saveNow()
             }
