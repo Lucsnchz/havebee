@@ -12,8 +12,14 @@ final class HomeReplies {
     private(set) var places: HomeSessionGroups.Places?
     /// Lo escrito en la tarjeta desplegada. Aparte de los borradores, para que escribir no redibuje las demás.
     var text = ""
-    /// El alto de la respuesta desplegada, una vez que se leyó: recién ahí se sabe si la tarjeta entra en la ventana.
+    /// El alto de la respuesta desplegada, una vez que se leyó.
     var answerHeight: CGFloat = 0
+    /// Baja hasta el final de una tarjeta (lo pone el Inicio).
+    @ObservationIgnored var reveal: (UUID) -> Void = { _ in }
+    /// Si se está viendo hasta el final: mientras sea así, lo que crezca la tarjeta también queda a la vista. Si
+    /// fuiste a mirar otra parte del Inicio, no te trae de vuelta hasta que escribas.
+    @ObservationIgnored private var followsEnd = true
+    @ObservationIgnored private var fit: Fit?
     private var drafts: [UUID: String] = [:]
     /// La hoja «Responder a varias», y lo que escribiste ahí: cerrarla no lo borra.
     var showsMany = false
@@ -43,6 +49,32 @@ final class HomeReplies {
         places = nil
         text = ""
         answerHeight = 0
+        followsEnd = true
+        fit = nil
+    }
+
+    /// Cuánto mide la tarjeta desplegada y cuánto de ella queda más abajo que la ventana.
+    struct Fit: Equatable {
+        let height: CGFloat
+        let hidden: CGFloat
+    }
+
+    /// Cambió de alto (se leyó la respuesta, creció lo que escribís, apareció por qué no se puede mandar) o de
+    /// lugar (moviste el Inicio).
+    func fits(_ new: Fit) {
+        defer { fit = new }
+        if new.height == fit?.height {
+            followsEnd = new.hidden < 1
+        } else if followsEnd, new.hidden > 0, let openId {
+            reveal(openId)
+        }
+    }
+
+    /// Escribiste en el campo.
+    func wrote() {
+        guard !followsEnd, let openId else { return }
+        followsEnd = true
+        reveal(openId)
     }
 
     func hasDraft(_ id: UUID) -> Bool { id == openId ? Self.isMeaningful(text) : drafts[id] != nil }

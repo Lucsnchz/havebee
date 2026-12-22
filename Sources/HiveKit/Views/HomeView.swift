@@ -203,10 +203,9 @@ struct HomeView: View {
                 .padding(.horizontal, 32)
                 .padding(.vertical, 28)
             }
-            // Desplegada, la tarjeta puede terminar más abajo que la ventana: el campo tiene que quedar a la vista.
-            .onChange(of: replies.answerHeight) {
-                if let id = replies.openId { scroll.scrollTo(id.uuidString) }
-            }
+            // Desplegada, la tarjeta puede terminar más abajo que la ventana: el campo tiene que quedar a la vista. Va
+            // por el final porque una más alta que la ventana mostraría el principio.
+            .onAppear { replies.reveal = { scroll.scrollTo($0.uuidString, anchor: .bottom) } }
         }
         .navigationTitle("Inicio")
         .onDisappear { replies.close() }

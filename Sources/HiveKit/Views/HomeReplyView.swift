@@ -45,6 +45,7 @@ struct HomeReplyView: View {
         .task(id: store.historyVersions[session.id] ?? 0) { await load() }
         .onAppear { showsField = writes }
         .onChange(of: writes) { if writes { showsField = true } }
+        .onChange(of: replies.text) { replies.wrote() }
     }
 
     @ViewBuilder

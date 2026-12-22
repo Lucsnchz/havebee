@@ -85,7 +85,16 @@ struct HomeSessionCard: View {
         .padding(12)
         // Todas las de una fila, del alto de la más alta.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { if !expanded { open } }
+        .background {
+            if expanded {
+                Color.clear.onGeometryChange(for: HomeReplies.Fit.self) { proxy in
+                    let visible = proxy.bounds(of: .scrollView)?.maxY ?? proxy.size.height
+                    return HomeReplies.Fit(height: proxy.size.height, hidden: max(0, proxy.size.height - visible))
+                } action: { store.homeReplies.fits($0) }
+            } else {
+                open
+            }
+        }
         .hiveCard(interactive: !expanded, tint: SessionCard.alertColor(style))
         .onHover { hovering = $0 }
         .contextMenu { SessionMenu(project: project, branch: branch, session: session) }
