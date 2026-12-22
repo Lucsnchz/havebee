@@ -67,51 +67,51 @@ public struct LaravelAgentKit: Equatable, Sendable {
         var items: [Item] = []
         let hasBoost = requires("laravel/boost")
 
-        items.append(Item(step: .boost, title: "Laravel Boost",
-                          detail: hasBoost ? "Guías, skills y el MCP de Laravel para tus agentes."
-                              : "Instala laravel/boost y corre boost:install: elegís los agentes y las skills.",
+        items.append(Item(step: .boost, title: String(localized: "Laravel Boost"),
+                          detail: hasBoost ? String(localized: "Guías, skills y el MCP de Laravel para tus agentes.")
+                              : String(localized: "Instala laravel/boost y corre boost:install: elegís los agentes y las skills."),
                           done: hasBoost))
         if hasBoost {
             // Las guías salen de las versiones instaladas: si composer.lock cambió después, quedaron viejas.
             let lock = files.modified(path("composer.lock"))
             let guides = ["boost.json", "CLAUDE.md", "AGENTS.md"].compactMap { files.modified(path($0)) }.max()
             let stale = lock != nil && guides != nil && lock! > guides!.addingTimeInterval(1)
-            items.append(Item(step: .guidelines, title: "Guías de Boost al día",
-                              detail: stale ? "composer.lock cambió después de las guías: boost:update las rehace con tus versiones."
-                                  : "Son posteriores al último cambio de composer.lock.",
+            items.append(Item(step: .guidelines, title: String(localized: "Guías de Boost al día"),
+                              detail: stale ? String(localized: "composer.lock cambió después de las guías: boost:update las rehace con tus versiones.")
+                                  : String(localized: "Son posteriores al último cambio de composer.lock."),
                               done: !stale))
         }
         // Sin Boost, un boost:update en el post-update-cmd haría fallar cada composer update.
         if hasBoost {
             let postUpdate = composer["scripts"]?["post-update-cmd"]
             let autoUpdates = (postUpdate?.string.map { [$0] } ?? postUpdate?.stringArray ?? []).contains { $0.contains("boost:update") }
-            items.append(Item(step: .autoUpdate, title: "Guías al día solas",
-                              detail: autoUpdates ? "Cada composer update corre boost:update."
-                                  : "Suma boost:update al post-update-cmd de composer.json, como recomienda Laravel.",
+            items.append(Item(step: .autoUpdate, title: String(localized: "Guías al día solas"),
+                              detail: autoUpdates ? String(localized: "Cada composer update corre boost:update.")
+                                  : String(localized: "Suma boost:update al post-update-cmd de composer.json, como recomienda Laravel."),
                               done: autoUpdates))
         }
         let hasPAO = requires("laravel/pao")
         items.append(Item(step: .pao, title: "PAO",
-                          detail: hasPAO ? "Pest, PHPStan y Artisan le responden al agente en JSON corto."
-                              : "Pest, PHPStan y Artisan le responden al agente en JSON corto: muchos menos tokens. Vos ves la salida de siempre. Pide PHP 8.3.",
+                          detail: hasPAO ? String(localized: "Pest, PHPStan y Artisan le responden al agente en JSON corto.")
+                              : String(localized: "Pest, PHPStan y Artisan le responden al agente en JSON corto: muchos menos tokens. Vos ves la salida de siempre. Pide PHP 8.3."),
                           done: hasPAO))
 
         var replacing: String?
         if requires("laravel/nightwatch") {
             let direct = servers.contains { $0.url == MCPCatalog.nightwatchURL }
             replacing = direct ? nil : servers.first { $0.name == "nightwatch" || $0.args.contains(MCPCatalog.nightwatchURL) }?.name
-            items.append(Item(step: .nightwatch, title: "MCP de Nightwatch",
-                              detail: direct ? "Errores y rendimiento de producción, con conexión directa."
-                                  : replacing != nil ? "Hoy pasa por npx mcp-remote: lo cambio a conexión directa, sin Node de por medio."
-                                  : "Errores y rendimiento de producción. La primera vez te pide entrar con tu cuenta.",
+            items.append(Item(step: .nightwatch, title: String(localized: "MCP de Nightwatch"),
+                              detail: direct ? String(localized: "Errores y rendimiento de producción, con conexión directa.")
+                                  : replacing != nil ? String(localized: "Hoy pasa por npx mcp-remote: lo cambio a conexión directa, sin Node de por medio.")
+                                  : String(localized: "Errores y rendimiento de producción. La primera vez te pide entrar con tu cuenta."),
                               done: direct))
         }
         var herdServer: MCPServer?
         if herdInstalled, let item = MCPCatalog.herdMCP(projectPath: projectPath, home: home) {
             let present = servers.contains { $0.name == "herd" || $0.args.contains { $0.hasSuffix("herd-mcp.phar") } }
             herdServer = MCPServer(name: item.name, config: item.config)
-            items.append(Item(step: .herd, title: "MCP de Herd",
-                              detail: "Sitios, PHP, servicios y logs de Herd para el agente.", done: present))
+            items.append(Item(step: .herd, title: String(localized: "MCP de Herd"),
+                              detail: String(localized: "Sitios, PHP, servicios y logs de Herd para el agente."), done: present))
         }
         var fastTests: String?
         let lock = files.read(path("composer.lock")).flatMap(JSONValue.parse)
@@ -119,10 +119,10 @@ public struct LaravelAgentKit: Equatable, Sendable {
             let command = herdInstalled ? "herd coverage vendor/bin/pest --tia" : "vendor/bin/pest --tia"
             fastTests = command
             let present = commands.contains { $0.command.contains("pest") && $0.command.contains("--tia") }
-            items.append(Item(step: .fastTests, title: "Tests afectados",
-                              detail: present ? "Pest 5 corre solo los tests que tocó el cambio."
-                                  : herdInstalled ? "Suma «\(command)»: corre solo los tests que tocó el cambio, con el Xdebug de Herd."
-                                  : "Suma «\(command)»: corre solo los tests que tocó el cambio. Necesita Xdebug o PCOV.",
+            items.append(Item(step: .fastTests, title: String(localized: "Tests afectados"),
+                              detail: present ? String(localized: "Pest 5 corre solo los tests que tocó el cambio.")
+                                  : herdInstalled ? String(localized: "Suma «\(command)»: corre solo los tests que tocó el cambio, con el Xdebug de Herd.")
+                                  : String(localized: "Suma «\(command)»: corre solo los tests que tocó el cambio. Necesita Xdebug o PCOV."),
                               done: present))
         }
         return LaravelAgentKit(items: items, replacingNightwatch: replacing, fastTestsCommand: fastTests,
@@ -133,22 +133,22 @@ public struct LaravelAgentKit: Equatable, Sendable {
     public func script(_ steps: Set<Step>) -> String? {
         var lines: [String] = []
         let packages = (steps.contains(.boost) && !hasBoost ? ["laravel/boost"] : []) + (steps.contains(.pao) ? ["laravel/pao"] : [])
-        if !packages.isEmpty { lines.append("composer require \(packages.joined(separator: " ")) --dev --no-interaction") }
+        if !packages.isEmpty { lines.append(String(localized: "composer require \(packages.joined(separator: " ")) --dev --no-interaction")) }
         // boost:install pregunta qué agentes y skills querés: corre en la terminal y contestás ahí.
         if steps.contains(.boost) && !hasBoost { lines.append("php artisan boost:install") }
         else if steps.contains(.guidelines) && hasBoost { lines.append("php artisan boost:update") }
         if steps.contains(.autoUpdate) {
             let php = "$f = 'composer.json'; $j = json_decode(file_get_contents($f)); "
-                + "if (!is_object($j)) { fwrite(STDERR, \"composer.json no es un JSON válido.\\n\"); exit(1); } "
+                + "if (!is_object($j)) { fwrite(STDERR, $argv[1] . PHP_EOL); exit(1); } "
                 + "if (!isset($j->scripts)) { $j->scripts = new stdClass; } "
                 + "$c = $j->scripts->{'post-update-cmd'} ?? []; if (!is_array($c)) { $c = [$c]; } "
                 + "foreach ($c as $x) { if (is_string($x) && str_contains($x, 'boost:update')) { exit(0); } } "
                 + "$c[] = '@php artisan boost:update --ansi'; $j->scripts->{'post-update-cmd'} = $c; "
                 + "file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . \"\\n\");"
-            lines.append("php -r \(shellQuote(php))")
+            lines.append("php -r \(shellQuote(php)) \(shellQuote(String(localized: "composer.json no es un JSON válido.")))")
         }
         guard !lines.isEmpty else { return nil }
-        return (["set -e"] + lines + ["printf '%s\\n' \(shellQuote("Listo. Revisá los cambios de composer.json antes de hacer commit."))"])
+        return (["set -e"] + lines + ["printf '%s\\n' \(shellQuote(String(localized: "Listo. Revisá los cambios de composer.json antes de hacer commit.")))"])
             .joined(separator: "\n")
     }
 

@@ -33,13 +33,13 @@ public enum ReplyGate: Equatable, Sendable {
     public var reason: String? {
         switch self {
         case .open: nil
-        case .closed: "No está abierta"
-        case .permission: "Pide permiso: contestalo en la sesión"
-        case .paused: "Está en pausa por el límite de uso"
-        case .working: "Está trabajando"
-        case .starting: "Recién se abrió: empezá en la sesión"
-        case .unsent: "Tiene algo a medio escribir en la terminal"
-        case .unsure: "No avisa si está pidiendo permiso: contestalo en la sesión"
+        case .closed: String(localized: "No está abierta")
+        case .permission: String(localized: "Pide permiso: contestalo en la sesión")
+        case .paused: String(localized: "Está en pausa por el límite de uso")
+        case .working: String(localized: "Está trabajando")
+        case .starting: String(localized: "Recién se abrió: empezá en la sesión")
+        case .unsent: String(localized: "Tiene algo a medio escribir en la terminal")
+        case .unsure: String(localized: "No avisa si está pidiendo permiso: contestalo en la sesión")
         }
     }
 }

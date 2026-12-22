@@ -34,19 +34,19 @@ public struct RestartSummary: Equatable, Sendable {
     public var lines: [Line] {
         var lines: [Line] = []
         if !lost.isEmpty {
-            lines.append(Line(kind: .stops, text: (lost.count == 1 ? "Se corta y no vuelve solo: " : "Se cortan y no vuelven solos: ") + Self.list(lost)))
+            lines.append(Line(kind: .stops, text: lost.count == 1 ? String(localized: "Se corta y no vuelve solo: \(Self.list(lost))") : String(localized: "Se cortan y no vuelven solos: \(Self.list(lost))")))
         }
         if !operations.isEmpty {
-            lines.append(Line(kind: .stops, text: "Queda a medias: " + Self.list(operations, quoted: false)))
+            lines.append(Line(kind: .stops, text: String(localized: "Queda a medias: \(Self.list(operations, quoted: false))")))
         }
         if !cut.isEmpty {
-            lines.append(Line(kind: .stops, text: (cut.count == 1 ? "Se corta a mitad de lo que hacía: " : "Se cortan a mitad de lo que hacían: ") + Self.list(cut)))
+            lines.append(Line(kind: .stops, text: cut.count == 1 ? String(localized: "Se corta a mitad de lo que hacía: \(Self.list(cut))") : String(localized: "Se cortan a mitad de lo que hacían: \(Self.list(cut))")))
         }
         if !resuming.isEmpty {
-            lines.append(Line(kind: .resumes, text: (resuming.count == 1 ? "Se corta y se retoma al abrirla: " : "Se cortan y se retoman al abrirlas: ") + Self.list(resuming)))
+            lines.append(Line(kind: .resumes, text: resuming.count == 1 ? String(localized: "Se corta y se retoma al abrirla: \(Self.list(resuming))") : String(localized: "Se cortan y se retoman al abrirlas: \(Self.list(resuming))")))
         }
         if !unsent.isEmpty {
-            lines.append(Line(kind: .unsent, text: "Se pierde lo que escribiste sin mandar en " + Self.list(unsent)))
+            lines.append(Line(kind: .unsent, text: String(localized: "Se pierde lo que escribiste sin mandar en \(Self.list(unsent))")))
         }
         return lines
     }

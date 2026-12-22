@@ -57,25 +57,30 @@ public struct ResumeReport: Equatable, Sendable {
     /// Lo que no se retomó y por qué; nil si salió todo bien.
     public var text: String? {
         var parts: [String] = []
-        if !withoutConversation.isEmpty { parts.append("No encontré la conversación de \(NameList.text(withoutConversation)).") }
+        if !withoutConversation.isEmpty { parts.append(String(localized: "No encontré la conversación de \(NameList.text(withoutConversation)).")) }
         if !alreadyDone.isEmpty {
-            parts.append("\(NameList.text(alreadyDone)) ya no \(alreadyDone.count == 1 ? "tenía" : "tenían") nada pendiente.")
+            let names = NameList.text(alreadyDone)
+            parts.append(alreadyDone.count == 1 ? String(localized: "\(names) ya no tenía nada pendiente.") : String(localized: "\(names) ya no tenían nada pendiente."))
         }
         guard !parts.isEmpty else { return nil }
-        if resumed > 0 { parts.insert(resumed == 1 ? "Retomé una tarea." : "Retomé \(resumed) tareas.", at: 0) }
+        if resumed > 0 { parts.insert(resumed == 1 ? String(localized: "Retomé una tarea.") : String(localized: "Retomé \(resumed) tareas."), at: 0) }
         return parts.joined(separator: " ")
     }
 }
 
 public enum InterruptedWork {
+    /// Se guarda en el historial tal cual, en cualquier idioma: `HistoryStore.markerTitle` lo traduce al mostrarlo.
     public static let marker = "Havebee retoma la tarea que quedó interrumpida"
     /// Como lo guardó la app cuando se llamaba Hive.
     static let previousMarker = "Hive retoma la tarea que quedó interrumpida"
-    public static let prompt = """
+    public static let prompt = String(localized: """
     [Havebee: reanudación de trabajo interrumpido]
     Esta conversación tenía trabajo pendiente cuando se cortó la sesión. Revisá el historial de esta misma conversación (también HIVE_HISTORY_FILE, si está disponible) y el estado actual del proyecto. Continuá únicamente la tarea ya autorizada que quedó pendiente, conservando sus objetivos y restricciones.
     Si había un workflow o subagentes, comprobá sus resultados y si siguen activos antes de retomarlos; no dupliques procesos ni repitas acciones ya realizadas. Los comandos que corrían en segundo plano (tests, builds, servidores) se cortaron con la sesión: si la tarea esperaba el resultado de alguno, volvé a correrlo; no relances los que la tarea ya no necesita. Si la tarea ya terminó, no la vuelvas a ejecutar: decilo en una línea. Este mensaje automático no responde preguntas pendientes ni concede permisos: si necesitabas una respuesta o aprobación del usuario, seguí esperando y explicá qué falta.
-    """
+    """)
+
+    /// El principio del mensaje en cada idioma: con otro elegido después, el que quedó en el historial se reconoce igual.
+    private static let promptTags = ["[Havebee: reanudación de trabajo interrumpido]\n", "[Havebee: resuming interrupted work]\n"]
 
     /// Los mensajes que mandaron versiones anteriores: siguen apareciendo en historiales viejos.
     static let previousPrompts = ["""
@@ -92,7 +97,7 @@ public enum InterruptedWork {
 
     public static func isPrompt(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text == prompt || previousPrompts.contains(text)
+        return text == prompt || previousPrompts.contains(text) || promptTags.contains(where: text.hasPrefix)
     }
 
     /// Reconciliar los hooks que quedaron en disco al cerrar. Solo pertenecen al proceso guardado;

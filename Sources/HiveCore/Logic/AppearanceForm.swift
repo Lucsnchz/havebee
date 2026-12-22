@@ -9,10 +9,10 @@ public struct AppearanceForm: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .logo: "Logo"
-            case .initials: "Iniciales"
-            case .symbol: "Símbolo"
-            case .emoji: "Emoji"
+            case .logo: String(localized: "Logo")
+            case .initials: String(localized: "Iniciales")
+            case .symbol: String(localized: "Símbolo")
+            case .emoji: String(localized: "Emoji")
             }
         }
     }

@@ -39,13 +39,13 @@ public enum InterruptRule {
         guard needsConfirmation(status: status, isAgent: isAgent, foregroundJob: foregroundJob) else { return nil }
         if isAgent {
             return switch status {
-            case .attention: "Está esperando tu permiso: se corta lo que estaba haciendo."
-            case .paused: "Está en pausa por el límite de uso: no va a seguir cuando se libere."
-            default: "Está trabajando: se corta lo que está haciendo."
+            case .attention: String(localized: "Está esperando tu permiso: se corta lo que estaba haciendo.")
+            case .paused: String(localized: "Está en pausa por el límite de uso: no va a seguir cuando se libere.")
+            default: String(localized: "Está trabajando: se corta lo que está haciendo.")
             }
         }
         let job = foregroundJob ?? ""
-        return job.isEmpty ? "Tiene un proceso corriendo: se corta." : "«\(job)» está corriendo: se corta."
+        return job.isEmpty ? String(localized: "Tiene un proceso corriendo: se corta.") : String(localized: "«\(job)» está corriendo: se corta.")
     }
 
     /// El diálogo para confirmar `action`, o nil si se puede cortar sin preguntar.
@@ -55,48 +55,49 @@ public enum InterruptRule {
         // En pausa, seguir con otra IA es justamente la salida, y al reiniciarla se retoma la tarea.
         if status == .paused, action == .switchAgent || action == .restart { return nil }
         let actionTitle = switch action {
-        case .archive: "Archivar igual"
-        case .restart: "Reiniciar igual"
-        case .stop: "Detener igual"
-        case .switchAgent: "Cambiar de IA igual"
+        case .archive: String(localized: "Archivar igual")
+        case .restart: String(localized: "Reiniciar igual")
+        case .stop: String(localized: "Detener igual")
+        case .switchAgent: String(localized: "Cambiar de IA igual")
         }
         if isAgent {
             let verb = switch action {
-            case .archive: "la archivás"
-            case .restart: "la reiniciás"
-            case .stop: "la detenés"
-            case .switchAgent: "cambiás de IA"
+            case .archive: String(localized: "la archivás")
+            case .restart: String(localized: "la reiniciás")
+            case .stop: String(localized: "la detenés")
+            case .switchAgent: String(localized: "cambiás de IA")
             }
             let (title, what) = switch status {
-            case .attention: ("«\(name)» necesita permiso",
-                              "Está esperando tu permiso a mitad de lo que estaba haciendo. Si \(verb), se corta.")
-            case .paused: ("«\(name)» está en pausa",
-                           "Llegó al límite de uso con una tarea a medias. Si \(verb), no va a seguir sola cuando se libere.")
-            default: ("«\(name)» está trabajando", "Si \(verb), se corta lo que está haciendo.")
+            case .attention: (String(localized: "«\(name)» necesita permiso"),
+                              String(localized: "Está esperando tu permiso a mitad de lo que estaba haciendo. Si \(verb), se corta."))
+            case .paused: (String(localized: "«\(name)» está en pausa"),
+                           String(localized: "Llegó al límite de uso con una tarea a medias. Si \(verb), no va a seguir sola cuando se libere."))
+            default: (String(localized: "«\(name)» está trabajando"), String(localized: "Si \(verb), se corta lo que está haciendo."))
             }
             let saved = switch action {
-            case .archive: "La conversación queda guardada y la podés restaurar."
-            case .restart: "La conversación queda guardada y se retoma al arrancar."
-            case .stop: "La conversación queda guardada y la podés reanudar."
-            case .switchAgent: "El historial queda guardado y se comparte con la nueva IA."
+            case .archive: String(localized: "La conversación queda guardada y la podés restaurar.")
+            case .restart: String(localized: "La conversación queda guardada y se retoma al arrancar.")
+            case .stop: String(localized: "La conversación queda guardada y la podés reanudar.")
+            case .switchAgent: String(localized: "El historial queda guardado y se comparte con la nueva IA.")
             }
             // ⌘. y ⌘R son reflejos («cancelar», «recargar»): lo que casi siempre se quiere es frenar el turno.
             let tip = action == .archive ? nil
-                : "Para \(status == .paused ? "cancelar solo la espera" : "frenar solo este turno"), apretá Esc en la terminal."
+                : status == .paused ? String(localized: "Para cancelar solo la espera, apretá Esc en la terminal.") : String(localized: "Para frenar solo este turno, apretá Esc en la terminal.")
             return InterruptConfirmation(title: title, message: [what, saved, tip].compactMap { $0 }.joined(separator: " "),
                                          actionTitle: actionTitle)
         }
         let job = foregroundJob ?? ""
-        let title = job.isEmpty ? "Hay un proceso corriendo en «\(name)»" : "«\(job)» está corriendo en «\(name)»"
+        let title = job.isEmpty ? String(localized: "Hay un proceso corriendo en «\(name)»") : String(localized: "«\(job)» está corriendo en «\(name)»")
         let message = switch action {
-        case .archive: "Si la archivás, se corta. «Deshacer» devuelve la pestaña, pero no el proceso."
-        case .restart: "Si reiniciás la terminal, se corta."
-        case .stop: "Si la detenés, se corta junto con la terminal."
-        case .switchAgent: "Si cambiás de IA, se corta."
+        case .archive: String(localized: "Si la archivás, se corta. «Deshacer» devuelve la pestaña, pero no el proceso.")
+        case .restart: String(localized: "Si reiniciás la terminal, se corta.")
+        case .stop: String(localized: "Si la detenés, se corta junto con la terminal.")
+        case .switchAgent: String(localized: "Si cambiás de IA, se corta.")
         }
         // Como el Esc de los agentes: con ⌘. o ⌘R casi siempre se quería cortar solo ese proceso.
         let tip = action == .archive ? nil
-            : "Para cortar solo \(job.isEmpty ? "ese proceso" : "«\(job)»") y seguir en la terminal, apretá Ctrl+C."
+            : job.isEmpty ? String(localized: "Para cortar solo ese proceso y seguir en la terminal, apretá Ctrl+C.")
+            : String(localized: "Para cortar solo «\(job)» y seguir en la terminal, apretá Ctrl+C.")
         return InterruptConfirmation(title: title, message: [message, tip].compactMap { $0 }.joined(separator: " "),
                                      actionTitle: actionTitle)
     }

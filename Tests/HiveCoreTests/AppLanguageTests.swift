@@ -29,9 +29,9 @@ struct AppLanguageTests {
         #expect(AppLanguage.chosen(defaults, domain: domain) == .system)
     }
 
-    @Test("Las fechas van en el idioma de la app, con las costumbres del país si coincide")
+    @Test("Las fechas van en el idioma de la app: en español siempre igual, en inglés con las costumbres del país")
     func locale() {
-        #expect(AppLanguage.locale(for: .spanish, system: Locale(identifier: "es_AR")).identifier == "es_AR")
+        #expect(AppLanguage.locale(for: .spanish, system: Locale(identifier: "es_AR")).identifier == "es")
         #expect(AppLanguage.locale(for: .english, system: Locale(identifier: "de_DE")).identifier == "en")
         #expect(AppLanguage.locale(for: .english, system: Locale(identifier: "en_GB")).identifier == "en_GB")
     }

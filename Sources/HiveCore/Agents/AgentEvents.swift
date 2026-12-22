@@ -144,8 +144,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
 
 /// Traduce los eventos de los agentes a cambios de estado. Sin efectos: el store aplica el resultado.
 public enum AgentEventInterpreter {
-    public static let defaultNotification = "Terminó. Es tu turno."
-    public static let permissionNotification = "Necesita tu permiso para seguir."
+    public static let defaultNotification = String(localized: "Terminó. Es tu turno.")
+    public static let permissionNotification = String(localized: "Necesita tu permiso para seguir.")
 
     /// - Parameter isSubagentThread: si un thread de Codex es de un subagente (sus eventos se ignoran).
     /// - Parameter pendingPermission: la herramienta que pidió permiso, si la sesión sigue esperándolo.
@@ -278,7 +278,7 @@ public enum AgentEventInterpreter {
                 // Los subagentes de Codex corren con la config del padre: sus avisos no son de esta sesión.
                 if isSubagentThread(thread) { return AgentEventOutcome() }
                 // Un thread nuevo en la misma sesión es un /new o /clear de Codex.
-                if agentSessionId != nil { outcome.history.append((.marker, "Nueva conversación")) }
+                if agentSessionId != nil { outcome.history.append((.marker, HistoryStore.newConversation)) }
                 outcome.agentSessionId = thread
             }
             if payload["type"]?.string == "agent-turn-complete" {
@@ -383,22 +383,23 @@ public enum AgentEventInterpreter {
         return outcome
     }
 
+    /// Se guarda tal cual, en cualquier idioma: `HistoryStore.markerTitle` lo traduce al mostrarlo.
     /// Prefijo del marcador que queda en el historial cuando un turno se corta por un error.
     public static let stopFailureMarker = "⚠︎ Se cortó:"
 
     /// Qué pasó y qué hacer, según el `error` de StopFailure. `provider`: quién atiende al agente.
     public static func stopFailureText(_ error: String, provider: String = "Anthropic") -> String {
         switch error {
-        case "rate_limit": "Llegaste al límite de uso: reintentá cuando se libere"
-        case "overloaded", "server_error": "\(provider) está saturado: reintentá en un rato"
-        case "authentication_failed": "Tenés que volver a iniciar sesión (/login)"
-        case _ where error.hasPrefix("oauth_"): "Tenés que volver a iniciar sesión (/login)"
-        case "max_output_tokens": "La respuesta quedó a medias (límite de tokens): pedile que siga"
-        case "billing_error": "Problema de facturación: revisá el pago de tu cuenta"
-        case "account_on_hold": "Tu cuenta está suspendida: revisala en la web de \(provider)"
-        case "model_not_found": "Ese modelo no está disponible: elegí otro (/model)"
-        case "cloud_credential_error": "Tus credenciales de la nube no sirven: renovalas y reintentá"
-        default: "Un error frenó el turno: fijate qué dice la terminal y reintentá"
+        case "rate_limit": String(localized: "Llegaste al límite de uso: reintentá cuando se libere")
+        case "overloaded", "server_error": String(localized: "\(provider) está saturado: reintentá en un rato")
+        case "authentication_failed": String(localized: "Tenés que volver a iniciar sesión (/login)")
+        case _ where error.hasPrefix("oauth_"): String(localized: "Tenés que volver a iniciar sesión (/login)")
+        case "max_output_tokens": String(localized: "La respuesta quedó a medias (límite de tokens): pedile que siga")
+        case "billing_error": String(localized: "Problema de facturación: revisá el pago de tu cuenta")
+        case "account_on_hold": String(localized: "Tu cuenta está suspendida: revisala en la web de \(provider)")
+        case "model_not_found": String(localized: "Ese modelo no está disponible: elegí otro (/model)")
+        case "cloud_credential_error": String(localized: "Tus credenciales de la nube no sirven: renovalas y reintentá")
+        default: String(localized: "Un error frenó el turno: fijate qué dice la terminal y reintentá")
         }
     }
 
@@ -406,15 +407,15 @@ public enum AgentEventInterpreter {
     /// Los mismos códigos que `stopFailureText`; nil si el código no se conoce.
     public static func stopFailureReason(_ error: String) -> String? {
         switch error {
-        case "rate_limit": "llegaste al límite de uso"
-        case "overloaded", "server_error": "el servicio está saturado"
-        case "authentication_failed": "hay que volver a iniciar sesión (/login)"
-        case _ where error.hasPrefix("oauth_"): "hay que volver a iniciar sesión (/login)"
-        case "max_output_tokens": "la respuesta llegó al límite de tokens"
-        case "billing_error": "hubo un problema de facturación"
-        case "account_on_hold": "la cuenta está suspendida"
-        case "model_not_found": "ese modelo no está disponible"
-        case "cloud_credential_error": "las credenciales de la nube no sirven"
+        case "rate_limit": String(localized: "llegaste al límite de uso")
+        case "overloaded", "server_error": String(localized: "el servicio está saturado")
+        case "authentication_failed": String(localized: "hay que volver a iniciar sesión (/login)")
+        case _ where error.hasPrefix("oauth_"): String(localized: "hay que volver a iniciar sesión (/login)")
+        case "max_output_tokens": String(localized: "la respuesta llegó al límite de tokens")
+        case "billing_error": String(localized: "hubo un problema de facturación")
+        case "account_on_hold": String(localized: "la cuenta está suspendida")
+        case "model_not_found": String(localized: "ese modelo no está disponible")
+        case "cloud_credential_error": String(localized: "las credenciales de la nube no sirven")
         default: nil
         }
     }
@@ -431,7 +432,7 @@ public enum AgentEventInterpreter {
     }
 
     static func backgroundText(_ count: Int) -> String {
-        count == 1 ? "Terminó; queda 1 tarea en segundo plano" : "Terminó; quedan \(count) tareas en segundo plano"
+        count == 1 ? String(localized: "Terminó; queda 1 tarea en segundo plano") : String(localized: "Terminó; quedan \(count) tareas en segundo plano")
     }
 
     static func transcript(_ payload: JSONValue, agentSessionId: String?) -> (conversationId: String, path: String)? {
@@ -445,13 +446,13 @@ public enum AgentEventInterpreter {
         switch toolName {
         // Estos dos también pasan por el diálogo de permiso, pero no piden permiso para hacer algo.
         case "ExitPlanMode":
-            return "Tiene un plan listo para que lo apruebes"
+            return String(localized: "Tiene un plan listo para que lo apruebes")
         case "AskUserQuestion":
             let question = input?["questions"]?.array?.first?["question"]?.string
-            return question.flatMap { summary($0, limit: 120) }.map { "Te hace una pregunta: \($0)" } ?? "Te hace una pregunta"
+            return question.flatMap { summary($0, limit: 120) }.map { String(localized: "Te hace una pregunta: \($0)") } ?? String(localized: "Te hace una pregunta")
         default:
             guard let action = ToolAction(tool: toolName, input: input, cwd: cwd) else { return permissionNotification }
-            return "Pide permiso para " + action.request
+            return String(localized: "Pide permiso para \(action.request)")
         }
     }
 

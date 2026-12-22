@@ -157,11 +157,11 @@ public enum BranchError: Error, Equatable, LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .emptyName: "Poné el nombre de la rama."
-        case .alreadyInHive(let name): "La rama «\(name)» ya está en Havebee."
-        case .invalidName(let name): "«\(name)» no es un nombre de rama válido."
-        case .alreadyExists(let name): "Ya existe una rama «\(name)». Elegí «Rama existente»."
-        case .noCommits: "El repo todavía no tiene commits. Creá el primero para poder sumar ramas."
+        case .emptyName: String(localized: "Poné el nombre de la rama.")
+        case .alreadyInHive(let name): String(localized: "La rama «\(name)» ya está en Havebee.")
+        case .invalidName(let name): String(localized: "«\(name)» no es un nombre de rama válido.")
+        case .alreadyExists(let name): String(localized: "Ya existe una rama «\(name)». Elegí «Rama existente».")
+        case .noCommits: String(localized: "El repo todavía no tiene commits. Creá el primero para poder sumar ramas.")
         case .git(let message): message
         }
     }
@@ -236,7 +236,7 @@ public enum BranchPlanner {
                 do {
                     try fileSystem.write(example, (path as NSString).appendingPathComponent(".env"))
                     copied.append(".env")
-                } catch { preparationError = "No pude crear .env: \(error.localizedDescription)" }
+                } catch { preparationError = String(localized: "No pude crear .env: \(error.localizedDescription)") }
             }
             let appURL = plan?.url ?? request.envAppURL
             if automatic || (appURL != nil && inheritedEnv) {
@@ -250,14 +250,14 @@ public enum BranchPlanner {
                         updated = EnvFile.set(key, value: value, in: updated)
                     }
                     do { if updated != text { try fileSystem.write(updated, env) } }
-                    catch { preparationError = "No pude configurar .env: \(error.localizedDescription)" }
+                    catch { preparationError = String(localized: "No pude configurar .env: \(error.localizedDescription)") }
                 }
             }
             var setup = plan?.command ?? request.setupCommand?.trimmingCharacters(in: .whitespacesAndNewlines)
             if let preparationError { setup = "printf '%s\\n' \(shellQuote(preparationError)) >&2; exit 1" }
             if !missingCopies.isEmpty {
                 let checks = missingCopies.map { file in
-                    "test -f \(shellQuote(file)) || { printf '%s\\n' \(shellQuote("No pude copiar \(file). Copialo desde el proyecto principal y reintentá.")) >&2; exit 1; }"
+                    String(localized: "test -f \(shellQuote(file)) || { printf '%s\\n' \(shellQuote(String(localized: "No pude copiar \(file). Copialo desde el proyecto principal y reintentá."))) >&2; exit 1; }")
                 }
                 setup = (checks + [setup ?? ""]).joined(separator: "\n")
             }

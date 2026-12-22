@@ -27,7 +27,7 @@ public enum ConversationTerminalRenderer {
             }
             let user = entry.role == .user
             let automatic = entry.role == .system
-            let name = user ? "Vos" : (automatic ? "Aviso automático" : (entry.agent ?? agent).label)
+            let name = user ? String(localized: "Vos") : (automatic ? String(localized: "Aviso automático") : (entry.agent ?? agent).label)
             let color = user ? blue : (automatic ? muted : "\u{1B}[35m")
             let prefix = user ? "  \(blue)│\(reset)  " : "    "
             lines.append("")
@@ -43,7 +43,7 @@ public enum ConversationTerminalRenderer {
                         for row in wrap(content, columns: width) { lines.append(prefix + row) }
                     }
                 case .code(let language, let code):
-                    lines.append(prefix + "\(muted)┌ \(ConversationScrollback.displayText(language ?? "código"))\(reset)")
+                    lines.append(prefix + "\(muted)┌ \(ConversationScrollback.displayText(language ?? String(localized: "código")))\(reset)")
                     for line in code.components(separatedBy: "\n") {
                         // En código no se interpreta Markdown: *, _, etiquetas y backticks son literales.
                         for row in wrap(AttributedString(line), columns: max(4, width - 2)) {
@@ -64,8 +64,8 @@ public enum ConversationTerminalRenderer {
         var text = ConversationScrollback.displayText(text)
         if role == .user {
             text = text.replacingOccurrences(of: #"(?s)<image\b[^>]*\bpath=[^>]*>\s*</image>\s*(?:\[Image #\d+\])?"#,
-                                             with: "Imagen adjunta", options: .regularExpression)
-                .replacingOccurrences(of: #"\[Image #\d+\]"#, with: "Imagen adjunta", options: .regularExpression)
+                                             with: String(localized: "Imagen adjunta"), options: .regularExpression)
+                .replacingOccurrences(of: #"\[Image #\d+\]"#, with: String(localized: "Imagen adjunta"), options: .regularExpression)
         }
         if role == .system {
             text = text.replacingOccurrences(of: #"</?(?:task-notification|task-id|tool-use-id|output-file|status|summary)>"#,

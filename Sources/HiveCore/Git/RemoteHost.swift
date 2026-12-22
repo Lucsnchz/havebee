@@ -26,9 +26,9 @@ public struct RemoteHost: Equatable, Sendable {
     /// Lo que dice el botón: «Crear MR en GitLab», «Crear PR en GitHub».
     public var newRequestLabel: String {
         switch kind {
-        case .gitlab: "Crear MR en GitLab"
-        case .github: "Crear PR en GitHub"
-        case .other: "Abrir el repo en la web"
+        case .gitlab: String(localized: "Crear MR en GitLab")
+        case .github: String(localized: "Crear PR en GitHub")
+        case .other: String(localized: "Abrir el repo en la web")
         }
     }
 

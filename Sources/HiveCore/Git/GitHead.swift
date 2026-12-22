@@ -31,6 +31,6 @@ public struct GitProblem: Error, Hashable, Sendable {
         guard !result.ok, !result.stderr.contains("not a git repository") else { return nil }
         let errors = result.stderr.split(separator: "\n").filter { !$0.hasPrefix("warning:") }
         if result.status == 1 && errors.isEmpty { return nil }
-        self.init(message: result.errorMessage.isEmpty ? "git terminó con el código \(result.status)." : result.errorMessage)
+        self.init(message: result.errorMessage.isEmpty ? String(localized: "git terminó con el código \(result.status).") : result.errorMessage)
     }
 }

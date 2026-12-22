@@ -44,17 +44,17 @@ public enum AgentStep: Equatable, Sendable {
 
     private static func turnText(_ prompt: String?, source: String?) -> String? {
         guard let prompt else { return nil }
-        if InterruptedWork.isPrompt(prompt) { return "Retomando lo que quedó a medias" }
+        if InterruptedWork.isPrompt(prompt) { return String(localized: "Retomando lo que quedó a medias") }
         // Los mensajes automáticos (una tarea que terminó, un recordatorio) no los escribiste vos.
         guard source == nil || source == "user" else { return nil }
-        return AgentEventInterpreter.summary(AgentSignal.clean(prompt), limit: 100).map { "Tu pedido: \($0)" }
+        return AgentEventInterpreter.summary(AgentSignal.clean(prompt), limit: 100).map { String(localized: "Tu pedido: \($0)") }
     }
 }
 
 /// Qué está haciendo el agente principal, en una línea: la herramienta que corre, tu pedido si todavía no
 /// usó ninguna, o que está pensando.
 public struct AgentActivity: Equatable, Sendable {
-    public static let thinking = "Pensando…"
+    public static let thinking = String(localized: "Pensando…")
     /// Cuánto se sigue mostrando una herramienta que ya terminó. Muchas duran un instante, y un comando
     /// que terminó hace minutos no se puede ver como si siguiera corriendo.
     public static let linger: TimeInterval = 3

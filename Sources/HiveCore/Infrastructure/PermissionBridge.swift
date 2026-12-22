@@ -14,7 +14,7 @@ public enum PermissionBridge {
     /// Un pedido más grande no se puede leer en una tarjeta: ni se manda.
     static let sizeLimit = 262_144
 
-    static let denial = "El usuario rechazó este pedido desde Havebee. No busques otra forma de hacer lo mismo: seguí sin eso o preguntale."
+    static let denial = String(localized: "El usuario rechazó este pedido desde Havebee. No busques otra forma de hacer lo mismo: seguí sin eso o preguntale.")
 
     /// Es zsh porque puede hablar con un socket sin lanzar otro programa que pueda quedar colgado.
     static var script: String {

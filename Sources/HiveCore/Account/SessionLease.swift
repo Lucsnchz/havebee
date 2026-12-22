@@ -60,7 +60,7 @@ public enum TransferPackage {
         var entries: [Entry] = []
         var content = Data()
         guard let walker = fm.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else {
-            throw HandoffError("No encontré el paquete.")
+            throw HandoffError(String(localized: "No encontré el paquete."))
         }
         var files: [(URL, String)] = []
         for case let file as URL in walker {
@@ -81,16 +81,16 @@ public enum TransferPackage {
     /// Lo vuelve a armar en `folder`. Una ruta que se sale de la carpeta, o tamaños que no suman, no se aceptan.
     public static func unpack(_ content: Data, list: String, into folder: URL) throws {
         guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(list.utf8)), entries.count <= 10_000 else {
-            throw HandoffError("El paquete no es válido.")
+            throw HandoffError(String(localized: "El paquete no es válido."))
         }
         // Todo se revisa antes de escribir: cada tamaño contra lo que queda (sin sumas que desborden) y cada ruta.
         var remaining = content.count
         for entry in entries {
-            guard entry.size >= 0, entry.size <= remaining else { throw HandoffError("El paquete llegó incompleto.") }
-            guard Handoff.isSafeRelativePath(entry.path) else { throw HandoffError("El paquete no es válido.") }
+            guard entry.size >= 0, entry.size <= remaining else { throw HandoffError(String(localized: "El paquete llegó incompleto.")) }
+            guard Handoff.isSafeRelativePath(entry.path) else { throw HandoffError(String(localized: "El paquete no es válido.")) }
             remaining -= entry.size
         }
-        guard remaining == 0 else { throw HandoffError("El paquete llegó incompleto.") }
+        guard remaining == 0 else { throw HandoffError(String(localized: "El paquete llegó incompleto.")) }
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         var offset = content.startIndex

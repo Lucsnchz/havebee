@@ -29,15 +29,21 @@ public struct SessionUsageText: Equatable, Sendable {
     /// `short`: para una tarjeta angosta, sin el esfuerzo.
     public func parts(short: Bool = false) -> (agent: String?, context: String?, lines: String?) {
         let named = model.map { [$0, short ? nil : effort].compactMap(\.self).joined(separator: " ") }
-        let agent = named ?? effort.map { "Esfuerzo \($0)" }
-        return (agent, context.map { "\(agent == nil ? "Contexto" : "contexto") \($0) %" }, changedLines ? "+\(linesAdded) −\(linesRemoved)" : nil)
+        let agent = named ?? effort.map { String(localized: "Esfuerzo \($0)") }
+        return (agent, context.map { agent == nil ? String(localized: "Contexto \($0) %") : String(localized: "contexto \($0) %") }, changedLines ? "+\(linesAdded) −\(linesRemoved)" : nil)
     }
 
     /// Para la ayuda y VoiceOver: «Sonnet 5.6, esfuerzo medio, 62 % del contexto ocupado, 120 líneas agregadas y 30 sacadas».
     public var spoken: String {
-        [model, effort.map { "esfuerzo \($0)" }, context.map { "\($0) % del contexto ocupado" },
-         changedLines ? "\(linesAdded == 1 ? "1 línea agregada" : "\(linesAdded) líneas agregadas") y \(linesRemoved == 1 ? "1 sacada" : "\(linesRemoved) sacadas")" : nil]
+        [model, effort.map { String(localized: "esfuerzo \($0)") }, context.map { String(localized: "\($0) % del contexto ocupado") },
+         changedLines ? spokenLines : nil]
             .compactMap(\.self).joined(separator: ", ")
+    }
+
+    private var spokenLines: String {
+        let added = linesAdded == 1 ? String(localized: "1 línea agregada") : String(localized: "\(linesAdded) líneas agregadas")
+        let removed = linesRemoved == 1 ? "1 sacada" : "\(linesRemoved) sacadas"
+        return String(localized: "\(added) y \(removed)", comment: "120 líneas agregadas y 30 sacadas")
     }
 
     /// Sin lo que Claude le agrega entre paréntesis: «Opus 5.6 (1M context)».
@@ -52,7 +58,7 @@ public struct SessionUsageText: Equatable, Sendable {
         case "medium": "medio"
         case "high": "alto"
         case "xhigh": "muy alto"
-        case "max": "máximo"
+        case "max": String(localized: "máximo")
         // Uno nuevo se muestra con el nombre que le puso Claude.
         default: raw.isEmpty ? nil : raw
         }

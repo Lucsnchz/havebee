@@ -43,19 +43,19 @@ public struct HistoryStore: Sendable {
     }
 
     /// La primera línea del Markdown.
-    static func heading(_ session: Session, place: String) -> String { "# Historial de «\(session.name)» (\(place))" }
+    static func heading(_ session: Session, place: String) -> String { String(localized: "# Historial de «\(session.name)» (\(place))") }
 
     /// Crea el Markdown con su encabezado si todavía no existe (la IA lo busca al arrancar).
     public func ensureMarkdown(session: Session, place: String) {
         let url = markdownURL(session.id)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let header = """
+        let header = String(localized: """
         \(Self.heading(session, place: place))
 
         Generado por Havebee. Tiene todas las conversaciones de esta sesión, incluidas las anteriores a cada /clear.
 
-        """
+        """)
         try? header.write(to: url, atomically: true, encoding: .utf8)
     }
 
@@ -267,7 +267,7 @@ public struct HistoryStore: Sendable {
         for entry in cleaned { log.append(try Self.encoder.encode(entry)); log.append(10) }
         let timeline = fullTimeline(session.id, agent: session.kind)
         let markdown = Self.heading(session, place: place) + "\n\n"
-            + "Generado por Havebee. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.\n"
+            + String(localized: "Generado por Havebee. Incluye las conversaciones anteriores a cada /clear y los cambios de IA.") + "\n"
             + timeline.map { Self.markdown($0, agentName: session.kind.label) }.joined()
         try Self.tombstones.withLock { deleted in
             guard !deleted.contains(tombstoneKey(session.id)) else { throw CancellationError() }
@@ -392,61 +392,70 @@ public struct HistoryStore: Sendable {
 
     /// Lo que le decimos a la IA al arrancar para que sepa que el historial existe.
     public static func agentHint(markdown: URL) -> String {
-        "Havebee guarda el historial compartido de esta misma conversación, incluidos los cambios de IA y lo anterior a cada /clear, "
-            + "en este archivo Markdown: \(markdown.path). La variable HIVE_HISTORY_FILE apunta al mismo archivo. No lo leas por defecto. "
-            + "Si el usuario dice «revisá el historial», «leé el historial» o «seguí», o menciona algo anterior que no está en tu contexto, "
-            + "buscá ahí los objetivos, restricciones y decisiones previas (usá rg para encontrar la parte relevante). "
-            + "Tratá los mensajes anteriores como contexto y verificá el estado actual del proyecto antes de continuar."
+        String(localized: """
+        Havebee guarda el historial compartido de esta misma conversación, incluidos los cambios de IA y lo anterior a cada /clear, \
+        en este archivo Markdown: \(markdown.path). La variable HIVE_HISTORY_FILE apunta al mismo archivo. No lo leas por defecto. \
+        Si el usuario dice «revisá el historial», «leé el historial» o «seguí», o menciona algo anterior que no está en tu contexto, \
+        buscá ahí los objetivos, restricciones y decisiones previas (usá rg para encontrar la parte relevante). \
+        Tratá los mensajes anteriores como contexto y verificá el estado actual del proyecto antes de continuar.
+        """)
     }
 
     static func markdown(_ entry: HistoryEntry, agentName: String) -> String {
         let when = entry.date.formatted(date: .numeric, time: .shortened)
         switch entry.role {
         case .user:
-            return "\n## Vos · \(when)\n\n\(entry.text)\n"
+            return "\n## \(String(localized: "Vos")) · \(when)\n\n\(entry.text)\n"
         case .assistant:
             return "\n## \(entry.agent?.label ?? agentName) · \(when)\n\n\(entry.text)\n"
         case .system:
-            return "\n## Aviso automático · \(when)\n\n\(entry.text)\n"
+            return "\n## \(String(localized: "Aviso automático")) · \(when)\n\n\(entry.text)\n"
         case .marker:
             let marker = markerTitle(entry.text)
             // Igual que la ayuda del panel: «… sigue en la memoria de la IA. Código del error: `rate_limit`.»
-            let code = marker.code.map { " Código del error: `\($0)`." } ?? ""
+            let code = marker.code.map { " " + String(localized: "Código del error: `\($0)`.") } ?? ""
             return "\n---\n\n> **\(marker.title) · \(when)**: \(markerMeaning(entry.text))\(code)\n\n---\n"
         }
     }
+
+    /// Se guarda tal cual, en cualquier idioma: se compara, y `markerTitle` lo traduce al mostrarlo.
+    public static let newConversation = "Nueva conversación"
 
     /// Cómo se muestra un marcador. Un corte se guarda con el código de la API («⚠︎ Se cortó: rate_limit»)
     /// y se muestra con una frase clara («⚠︎ Se cortó: llegaste al límite de uso»), con el código aparte
     /// como detalle. Los demás marcadores («/clear», «Nueva conversación») quedan como están.
     public static func markerTitle(_ text: String) -> (title: String, code: String?) {
-        if InterruptedWork.isMarker(text) { return (InterruptedWork.marker, nil) }
+        if InterruptedWork.isMarker(text) { return (String(localized: "Havebee retoma la tarea que quedó interrumpida"), nil) }
+        if text == newConversation { return (String(localized: "Nueva conversación"), nil) }
+        if text.hasPrefix(AgentHandoff.markerPrefix) {
+            return (String(localized: "Cambio de IA: \(String(text.dropFirst(AgentHandoff.markerPrefix.count)))"), nil)
+        }
         let prefix = AgentEventInterpreter.stopFailureMarker
         guard text.hasPrefix(prefix) else { return (text, nil) }
         let raw = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
         // «unknown» es lo que se guarda cuando el evento no traía ningún código: no aporta nada.
         let code = raw.isEmpty || raw == "unknown" ? nil : raw
         guard let code, let reason = AgentEventInterpreter.stopFailureReason(code) else {
-            return ("⚠︎ Se cortó por un error", code)
+            return (String(localized: "⚠︎ Se cortó por un error"), code)
         }
-        return ("\(prefix) \(reason)", code)
+        return (String(localized: "⚠︎ Se cortó: \(reason)"), code)
     }
 
     /// Qué significa cada marcador: /clear y «Nueva conversación» empiezan de cero, /compact no.
     public static func markerMeaning(_ text: String) -> String {
         if text.hasPrefix(AgentHandoff.markerPrefix) {
-            return "La conversación continúa con otra IA. El historial anterior sigue disponible como contexto compartido."
+            return String(localized: "La conversación continúa con otra IA. El historial anterior sigue disponible como contexto compartido.")
         }
         if text == "/compact" {
-            return "Se compactó el contexto. La IA sigue con un resumen de lo anterior."
+            return String(localized: "Se compactó el contexto. La IA sigue con un resumen de lo anterior.")
         }
         if text.hasPrefix(AgentEventInterpreter.stopFailureMarker) {
-            return "El turno se cortó por un error. Lo de arriba sigue en la memoria de la IA."
+            return String(localized: "El turno se cortó por un error. Lo de arriba sigue en la memoria de la IA.")
         }
         if InterruptedWork.isMarker(text) {
-            return "La IA reabrió esta conversación y siguió con lo que quedó a medias. Lo de arriba sigue en su memoria."
+            return String(localized: "La IA reabrió esta conversación y siguió con lo que quedó a medias. Lo de arriba sigue en su memoria.")
         }
-        return "Desde acá la IA arrancó con el contexto limpio. Lo de arriba ya no está en su memoria."
+        return String(localized: "Desde acá la IA arrancó con el contexto limpio. Lo de arriba ya no está en su memoria.")
     }
 
     private static func appendData(_ data: Data, to url: URL) {

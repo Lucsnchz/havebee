@@ -10,9 +10,9 @@ public enum ProjectScripts {
         /// «Tomado de polyscope.json», para mostrar de dónde salió.
         public var label: String {
             switch self {
-            case .polyscope: "Tomado de polyscope.json"
-            case .conductor: "Tomado de conductor.json"
-            case .suggested: "Sugerido para este proyecto"
+            case .polyscope: String(localized: "Tomado de polyscope.json")
+            case .conductor: String(localized: "Tomado de conductor.json")
+            case .suggested: String(localized: "Sugerido para este proyecto")
             }
         }
     }

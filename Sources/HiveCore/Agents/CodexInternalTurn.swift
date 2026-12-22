@@ -31,7 +31,7 @@ public enum CodexInternalTurn {
             func sameEvent(_ other: HistoryEntry) -> Bool {
                 (other.agent ?? defaultAgent) == .codex && abs(other.date.timeIntervalSince(entry.date)) < 2
             }
-            if index > 0, entries[index - 1].role == .marker, entries[index - 1].text == "Nueva conversación",
+            if index > 0, entries[index - 1].role == .marker, entries[index - 1].text == HistoryStore.newConversation,
                sameEvent(entries[index - 1]) { removed.insert(index - 1) }
             if index + 1 < entries.count, entries[index + 1].role == .assistant,
                sameEvent(entries[index + 1]) { removed.insert(index + 1) }

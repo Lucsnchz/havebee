@@ -115,7 +115,7 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// Qué quieren decir los permisos elegidos, debajo del selector.
     public func explanation(for kind: SessionKind) -> String? {
         // Ver `EventBridge.readOnly`.
-        if kind == .claude, secondOpinionOf != nil { return "No puede editar archivos. Para correr un comando que no sea de lectura te pide permiso." }
+        if kind == .claude, secondOpinionOf != nil { return String(localized: "No puede editar archivos. Para correr un comando que no sea de lectura te pide permiso.") }
         return permissions?.explanation(for: kind)
     }
 
@@ -254,21 +254,21 @@ public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
 
     public func label(for kind: SessionKind) -> String {
         switch self {
-        case .ask: "Preguntar antes de cada cambio"
-        case .edits: kind == .codex ? "Editar en la carpeta" : "Editar sin preguntar"
-        case .auto: "Automático"
-        case .readOnly: kind == .codex ? "Solo lectura" : "Planificar primero"
+        case .ask: String(localized: "Preguntar antes de cada cambio")
+        case .edits: kind == .codex ? String(localized: "Editar en la carpeta") : String(localized: "Editar sin preguntar")
+        case .auto: String(localized: "Automático")
+        case .readOnly: kind == .codex ? String(localized: "Solo lectura") : String(localized: "Planificar primero")
         }
     }
 
     func explanation(for kind: SessionKind) -> String {
         switch self {
-        case .ask: "Lee el proyecto. Te pide permiso para cambiar archivos o correr comandos."
-        case .edits: kind == .codex ? "Cambia archivos y corre comandos en la carpeta. Para salir de ahí te pregunta."
-            : "Cambia, mueve y borra archivos de la carpeta sin pedirte permiso. Para otros comandos te pregunta."
-        case .auto: "Una revisión automática contesta los permisos por vos."
-        case .readOnly: kind == .codex ? "Lee el proyecto. No puede cambiar archivos sin que se lo permitas."
-            : "Lee el proyecto y te muestra un plan. No edita archivos hasta que lo apruebes, pero puede correr comandos."
+        case .ask: String(localized: "Lee el proyecto. Te pide permiso para cambiar archivos o correr comandos.")
+        case .edits: kind == .codex ? String(localized: "Cambia archivos y corre comandos en la carpeta. Para salir de ahí te pregunta.")
+            : String(localized: "Cambia, mueve y borra archivos de la carpeta sin pedirte permiso. Para otros comandos te pregunta.")
+        case .auto: String(localized: "Una revisión automática contesta los permisos por vos.")
+        case .readOnly: kind == .codex ? String(localized: "Lee el proyecto. No puede cambiar archivos sin que se lo permitas.")
+            : String(localized: "Lee el proyecto y te muestra un plan. No edita archivos hasta que lo apruebes, pero puede correr comandos.")
         }
     }
 

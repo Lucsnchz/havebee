@@ -31,10 +31,11 @@ public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
         localizations.contains(english.rawValue) && preferred.first == english.rawValue ? .english : .spanish
     }
 
-    /// Para escribir fechas y números en el idioma de la app, con las costumbres de tu país si son del mismo idioma.
+    /// Para escribir fechas y horas en el idioma de la app. En español, siempre «13:43»: «1:43 p. m.» quedaba con dos
+    /// puntos al final de una oración. En inglés, con las costumbres del país si también habla inglés.
     public static let locale: Locale = locale(for: current, system: .current)
 
     static func locale(for language: AppLanguage, system: Locale) -> Locale {
-        system.language.languageCode?.identifier == language.rawValue ? system : Locale(identifier: language.rawValue)
+        language == .english && system.language.languageCode == .english ? system : Locale(identifier: language.rawValue)
     }
 }

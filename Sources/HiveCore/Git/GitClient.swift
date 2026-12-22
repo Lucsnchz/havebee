@@ -60,7 +60,7 @@ public protocol GitClient: Sendable {
 }
 
 extension GitClient {
-    private var unavailable: CommandResult { CommandResult(status: -1, stderr: "Esta operación de git no está disponible.") }
+    private var unavailable: CommandResult { CommandResult(status: -1, stderr: String(localized: "Esta operación de git no está disponible.")) }
     public func head(_ dir: String) -> GitHead { currentBranch(dir).map(GitHead.branch) ?? .none }
     public func revision(_ ref: String, in dir: String) -> String? { nil }
     public func commitsNotMerged(branch: String, into base: String, in dir: String) -> Int? { nil }
@@ -136,10 +136,10 @@ public struct GitCLI: GitClient {
         let r = runner.run(executable, ["-C", dir, "-c", "core.quotePath=false"] + args, cwd: nil, environment: env, timeout: limit)
         if r.timedOut {
             return CommandResult(status: r.status, stdout: r.stdout,
-                                 stderr: "git tardó demasiado: se canceló después de \(String(format: "%g", limit)) s (git \(args.first ?? "")).")
+                                 stderr: String(localized: "git tardó demasiado: se canceló después de \(String(format: "%g", limit)) s (git \(args.first ?? ""))."))
         }
         if r.cancelled {
-            return CommandResult(status: r.status, stdout: r.stdout, stderr: "Cancelaste git \(args.first ?? "").")
+            return CommandResult(status: r.status, stdout: r.stdout, stderr: String(localized: "Cancelaste git \(args.first ?? "")."))
         }
         return r
     }
@@ -198,7 +198,7 @@ public struct GitCLI: GitClient {
 
     public func diff(for change: GitChange, staged: Bool, in dir: String) -> FileDiff {
         if change.path.hasSuffix("/") {
-            return FileDiff(message: "Carpeta nueva sin seguimiento. Abrila para ver su contenido.")
+            return FileDiff(message: String(localized: "Carpeta nueva sin seguimiento. Abrila para ver su contenido."))
         }
         let args: [String]
         if change.isUntracked {
@@ -214,14 +214,14 @@ public struct GitCLI: GitClient {
         // `--no-index` devuelve 1 cuando hay diferencias: no es un error.
         let r = run(args, in: dir)
         if !r.ok && r.stdout.isEmpty {
-            return FileDiff(message: r.errorMessage.isEmpty ? "No pude leer el diff." : r.errorMessage)
+            return FileDiff(message: r.errorMessage.isEmpty ? String(localized: "No pude leer el diff.") : r.errorMessage)
         }
         var diff = GitParsing.diff(r.stdout)
         if diff.lines.isEmpty && !diff.isBinary {
             if let original = change.originalPath {
-                diff.message = "Se renombró desde «\(original)» sin cambios en el contenido."
+                diff.message = String(localized: "Se renombró desde «\(original)» sin cambios en el contenido.")
             } else if change.isConflict {
-                diff.message = "Archivo en conflicto: una de las ramas lo borró. Elegí qué versión usar."
+                diff.message = String(localized: "Archivo en conflicto: una de las ramas lo borró. Elegí qué versión usar.")
             }
         }
         return diff
@@ -289,7 +289,7 @@ public struct GitCLI: GitClient {
 
     public func deleteBranch(_ name: String, expectedTip: String, force: Bool, in dir: String) -> CommandResult {
         guard revision("refs/heads/" + name, in: dir) == expectedTip else {
-            return CommandResult(status: -1, stderr: "La rama cambió desde la confirmación. No se borró; revisala nuevamente.")
+            return CommandResult(status: -1, stderr: String(localized: "La rama cambió desde la confirmación. No se borró; revisala nuevamente."))
         }
         // Git también protege ramas usadas por cualquier otro worktree.
         return run(["branch", force ? "-D" : "-d", "--", name], in: dir)
@@ -329,7 +329,7 @@ public struct GitCLI: GitClient {
             if entry == nil && !listed.isEmpty { return CommandResult(status: 0) }
             let locked = entry?.isLocked == true
             if locked && !force {
-                return CommandResult(status: 1, stderr: "La carpeta del worktree no está (¿un disco desconectado?) y está bloqueado con git worktree lock.")
+                return CommandResult(status: 1, stderr: String(localized: "La carpeta del worktree no está (¿un disco desconectado?) y está bloqueado con git worktree lock."))
             }
             // git acepta `worktree remove` con la carpeta faltante y toca solo esa entrada; bloqueado, con -f -f.
             return run(["worktree", "remove"] + (locked ? ["-f", "-f"] : []) + [entry?.path ?? path], in: dir)
@@ -366,9 +366,9 @@ public struct GitCLI: GitClient {
         guard let remote = configured.isEmpty || configured == "." ? primaryRemote(dir) : configured else {
             // Si lo cancelaste mientras buscaba el remoto, no es que no haya remotos.
             if ProcessCommandRunner.cancelsWithTask && Task.isCancelled {
-                return CommandResult(status: CommandResult.cancelledStatus, stderr: "Cancelaste git push.")
+                return CommandResult(status: CommandResult.cancelledStatus, stderr: String(localized: "Cancelaste git push."))
             }
-            return CommandResult(status: -1, stderr: "El repo no tiene remotos.")
+            return CommandResult(status: -1, stderr: String(localized: "El repo no tiene remotos."))
         }
         // Un pre-push que corre la suite de tests tarda minutos: límite de hooks (y se puede cancelar).
         return run(["push", "--quiet"] + (setUpstream ? ["-u"] : []) + [remote, branch], in: dir, network: true)

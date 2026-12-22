@@ -22,16 +22,16 @@ public enum SessionStatus: Equatable, Sendable {
 
     public func label(for kind: SessionKind) -> String {
         switch self {
-        case .dormant: "Dormida"
-        case .idle: kind.isAgent ? "Lista" : "Abierta"
-        case .working: "Trabajando…"
-        case .waiting: "Tu turno"
-        case .attention: "Necesita permiso"
-        case .failed: "Se cortó"
-        case .paused: "En pausa"
-        case .stopping(let restarting): restarting ? "Reiniciando…" : "Deteniendo…"
-        case .crashed: "Se cerró sola"
-        case .exited(let code): code == nil || code == 0 ? "Terminada" : "Terminada (código \(code!))"
+        case .dormant: String(localized: "Dormida")
+        case .idle: kind.isAgent ? String(localized: "Lista") : String(localized: "Abierta")
+        case .working: String(localized: "Trabajando…")
+        case .waiting: String(localized: "Tu turno")
+        case .attention: String(localized: "Necesita permiso")
+        case .failed: String(localized: "Se cortó")
+        case .paused: String(localized: "En pausa")
+        case .stopping(let restarting): restarting ? String(localized: "Reiniciando…") : String(localized: "Deteniendo…")
+        case .crashed: String(localized: "Se cerró sola")
+        case .exited(let code): code == nil || code == 0 ? String(localized: "Terminada") : String(localized: "Terminada (código \(code!))")
         }
     }
 

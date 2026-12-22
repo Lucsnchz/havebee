@@ -99,7 +99,7 @@ public struct ProcessCommandRunner: CommandRunning {
         process.terminationHandler = { _ in exited.signal() }
         let cancellable = Self.cancelsWithTask
         if cancellable && Task.isCancelled {
-            return CommandResult(status: CommandResult.cancelledStatus, stderr: "Se canceló.")
+            return CommandResult(status: CommandResult.cancelledStatus, stderr: String(localized: "Se canceló."))
         }
         do {
             try process.run()
@@ -132,10 +132,10 @@ public struct ProcessCommandRunner: CommandRunning {
             let seconds = String(format: "%g", timeout ?? 0)
             return CommandResult(status: CommandResult.timedOutStatus,
                                  stdout: String(decoding: outData, as: UTF8.self),
-                                 stderr: "Tardó demasiado: se canceló después de \(seconds) s.")
+                                 stderr: String(localized: "Tardó demasiado: se canceló después de \(seconds) s."))
         case .cancelled:
             return CommandResult(status: CommandResult.cancelledStatus, stdout: String(decoding: outData, as: UTF8.self),
-                                 stderr: "Se canceló.")
+                                 stderr: String(localized: "Se canceló."))
         case .exited:
             break
         }

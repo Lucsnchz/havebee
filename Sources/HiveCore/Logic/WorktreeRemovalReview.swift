@@ -46,18 +46,19 @@ public struct WorktreeRemovalReview: Equatable, Sendable {
     public var mergeSummary: String {
         if let unmergedCount {
             if unmergedCount > 0, remoteGone {
-                return "No pude comprobar si está en \(baseLabel): \(unmergedCount == 1 ? "su commit no figura" : "sus \(unmergedCount) commits no figuran"), "
-                    + "pero la rama remota ya no existe. Pasa cuando el MR junta los commits en uno (squash). Fijate antes de borrar la rama."
+                return unmergedCount == 1
+                    ? String(localized: "No pude comprobar si está en \(baseLabel): su commit no figura, pero la rama remota ya no existe. Pasa cuando el MR junta los commits en uno (squash). Fijate antes de borrar la rama.")
+                    : String(localized: "No pude comprobar si está en \(baseLabel): sus \(unmergedCount) commits no figuran, pero la rama remota ya no existe. Pasa cuando el MR junta los commits en uno (squash). Fijate antes de borrar la rama.")
             }
             if unmergedCount > 0, published {
-                return (unmergedCount == 1
-                    ? "1 commit no figura en \(baseLabel). Puede que el MR lo haya integrado como otro commit (squash) o que falte integrarlo"
-                    : "\(unmergedCount) commits no figuran en \(baseLabel). Puede que el MR los haya juntado en uno (squash) o que falte integrarlos")
-                    + ": fijate antes de borrar la rama."
+                return unmergedCount == 1
+                    ? String(localized: "1 commit no figura en \(baseLabel). Puede que el MR lo haya integrado como otro commit (squash) o que falte integrarlo: fijate antes de borrar la rama.")
+                    : String(localized: "\(unmergedCount) commits no figuran en \(baseLabel). Puede que el MR los haya juntado en uno (squash) o que falte integrarlos: fijate antes de borrar la rama.")
             }
-            return unmergedCount == 0 ? "Todos los commits están integrados en \(baseLabel)."
-                : "\(unmergedCount) \(unmergedCount == 1 ? "commit sin integrar" : "commits sin integrar") en \(baseLabel). Si borrás la rama podés perder ese trabajo."
+            return unmergedCount == 0 ? String(localized: "Todos los commits están integrados en \(baseLabel).")
+                : unmergedCount == 1 ? String(localized: "1 commit sin integrar en \(baseLabel). Si borrás la rama podés perder ese trabajo.")
+                : String(localized: "\(unmergedCount) commits sin integrar en \(baseLabel). Si borrás la rama podés perder ese trabajo.")
         }
-        return "No pude comprobar si está integrada en main. Borrar la rama puede dejar commits sin una referencia."
+        return String(localized: "No pude comprobar si está integrada en main. Borrar la rama puede dejar commits sin una referencia.")
     }
 }

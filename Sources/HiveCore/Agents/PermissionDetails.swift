@@ -26,16 +26,16 @@ public struct PermissionDetails: Equatable, Sendable {
     public init?(payload: JSONValue, directory: String) {
         guard let tool = payload["tool_name"]?.string, !tool.isEmpty, !PermissionRequestKey.answeredByYou.contains(tool),
               let input = payload["tool_input"]?.object, payload["permission_mode"]?.string != "dontAsk" else { return nil }
-        title = "Pide permiso para " + Self.visible(Self.action(tool))
+        title = String(localized: "Pide permiso para \(Self.visible(Self.action(tool)))")
         var parts = input.sorted { Self.order($0.key) < Self.order($1.key) }.map { key, value in
             Part(label: key == Self.main ? nil : Self.labels[key] ?? Self.visible(key), text: Self.visible(Self.text(value)))
         }
-        if parts.isEmpty { parts = [Part(label: nil, text: "No dice nada más.")] }
+        if parts.isEmpty { parts = [Part(label: nil, text: String(localized: "No dice nada más."))] }
         if let cwd = payload["cwd"]?.string, !cwd.isEmpty, !samePath(cwd, directory) {
-            parts.append(Part(label: "En otra carpeta", text: Self.visible(cwd)))
+            parts.append(Part(label: String(localized: "En otra carpeta"), text: Self.visible(cwd)))
         }
         if let agent = payload["agent_id"]?.string, !agent.isEmpty {
-            parts.append(Part(label: "Lo pide", text: "Un subagente" + (payload["agent_type"]?.string.map { ": " + Self.visible($0) } ?? "")))
+            parts.append(Part(label: String(localized: "Lo pide"), text: payload["agent_type"]?.string.map { String(localized: "Un subagente: \(Self.visible($0))") } ?? String(localized: "Un subagente")))
         }
         self.parts = parts
         fits = input.values.allSatisfy(Self.isExact) && parts.map(\.text.count).reduce(0, +) <= Self.characterLimit
@@ -46,12 +46,12 @@ public struct PermissionDetails: Equatable, Sendable {
 
     /// Lo que decide va arriba; lo que explica Claude, al final y como suyo.
     private static let known: [(key: String, label: String)] = [
-        ("file_path", "Archivo"), ("notebook_path", "Archivo"), ("url", "Dirección"), ("query", "Búsqueda"),
-        ("dangerouslyDisableSandbox", "Sin las restricciones de Claude (sandbox)"), ("run_in_background", "En segundo plano"),
-        ("replace_all", "En todo el archivo"), ("old_string", "Saca"), ("new_string", "Pone"), ("content", "Contenido"),
-        ("prompt", "Pedido"),
+        ("file_path", String(localized: "Archivo")), ("notebook_path", String(localized: "Archivo")), ("url", String(localized: "Dirección")), ("query", String(localized: "Búsqueda")),
+        ("dangerouslyDisableSandbox", String(localized: "Sin las restricciones de Claude (sandbox)")), ("run_in_background", String(localized: "En segundo plano")),
+        ("replace_all", String(localized: "En todo el archivo")), ("old_string", String(localized: "Saca")), ("new_string", String(localized: "Pone")), ("content", String(localized: "Contenido")),
+        ("prompt", String(localized: "Pedido")),
     ]
-    private static let labels = Dictionary(uniqueKeysWithValues: known.map { ($0.key, $0.label) } + [("description", "Según Claude")])
+    private static let labels = Dictionary(uniqueKeysWithValues: known.map { ($0.key, $0.label) } + [("description", String(localized: "Según Claude"))])
 
     private static func order(_ key: String) -> (Int, String) {
         if key == main { return (0, key) }
@@ -61,21 +61,21 @@ public struct PermissionDetails: Equatable, Sendable {
 
     private static func action(_ tool: String) -> String {
         switch tool {
-        case "Bash": "correr un comando"
-        case "Edit", "MultiEdit", "NotebookEdit": "editar un archivo"
-        case "Write": "escribir un archivo"
-        case "Read": "leer un archivo"
-        case "WebFetch": "abrir una página web"
-        case "WebSearch": "buscar en la web"
-        case "Task", "Agent": "lanzar un subagente"
-        default: ToolAction(tool: tool, input: nil).map { $0.request == tool ? "usar " + tool : $0.request } ?? tool
+        case "Bash": String(localized: "correr un comando")
+        case "Edit", "MultiEdit", "NotebookEdit": String(localized: "editar un archivo")
+        case "Write": String(localized: "escribir un archivo")
+        case "Read": String(localized: "leer un archivo")
+        case "WebFetch": String(localized: "abrir una página web")
+        case "WebSearch": String(localized: "buscar en la web")
+        case "Task", "Agent": String(localized: "lanzar un subagente")
+        default: ToolAction(tool: tool, input: nil).map { $0.request == tool ? String(localized: "usar \(tool)") : $0.request } ?? tool
         }
     }
 
     private static func text(_ value: JSONValue) -> String {
         switch value {
         case .string(let text): return text
-        case .bool(let value): return value ? "sí" : "no"
+        case .bool(let value): return value ? String(localized: "sí") : String(localized: "no")
         default:
             let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
             return (try? JSONSerialization.data(withJSONObject: value.anyValue, options: options)).map { String(decoding: $0, as: UTF8.self) } ?? ""

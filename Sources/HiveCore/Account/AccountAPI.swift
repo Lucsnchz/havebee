@@ -67,26 +67,26 @@ public enum AccountAPIError: Error, Equatable, Sendable {
     /// Para mostrar en la app.
     public var message: String {
         switch self {
-        case .offline: "No me pude conectar con el servidor de Havebee. Revisá tu conexión."
-        case .signedOut: "Esta computadora ya no está en la cuenta."
-        case .invalidResponse: "El servidor de Havebee respondió algo que no entiendo."
-        case .conflict: "Otra computadora cambió esto al mismo tiempo."
+        case .offline: String(localized: "No me pude conectar con el servidor de Havebee. Revisá tu conexión.")
+        case .signedOut: String(localized: "Esta computadora ya no está en la cuenta.")
+        case .invalidResponse: String(localized: "El servidor de Havebee respondió algo que no entiendo.")
+        case .conflict: String(localized: "Otra computadora cambió esto al mismo tiempo.")
         case .server(_, let code):
             switch code {
-            case "invalid_code": "El código no es válido o venció. Pedí uno nuevo."
-            case "wrong_proof": "Esa no es la clave de esta cuenta."
-            case "kit_revoked": "Ese kit se anuló al sacar una computadora de la cuenta. Usá el más nuevo, o aprobá esta desde otra."
-            case "too_many": "Demasiados intentos. Esperá un rato y probá de nuevo."
-            case "quota_exceeded": "Tu cuenta llegó a su límite de espacio."
-            case "too_many_objects": "Tu cuenta llegó a su límite de cosas guardadas."
-            case "too_many_devices": "Tu cuenta ya tiene 20 computadoras. Sacá alguna desde otra y probá de nuevo."
-            case "mail_failed": "No pude mandar el mail. Probá de nuevo en un rato."
-            case "not_first_device": "La clave la crea la primera computadora que entró a la cuenta."
-            case "server_full": "El servidor de Havebee no tiene lugar por ahora."
-            case "device_not_approved": "Esta computadora todavía no está aprobada."
-            case "already_set_up": "La cuenta ya tiene su clave."
-            case "not_found": "Eso ya no está en el servidor."
-            default: "El servidor de Havebee rechazó el pedido."
+            case "invalid_code": String(localized: "El código no es válido o venció. Pedí uno nuevo.")
+            case "wrong_proof": String(localized: "Esa no es la clave de esta cuenta.")
+            case "kit_revoked": String(localized: "Ese kit se anuló al sacar una computadora de la cuenta. Usá el más nuevo, o aprobá esta desde otra.")
+            case "too_many": String(localized: "Demasiados intentos. Esperá un rato y probá de nuevo.")
+            case "quota_exceeded": String(localized: "Tu cuenta llegó a su límite de espacio.")
+            case "too_many_objects": String(localized: "Tu cuenta llegó a su límite de cosas guardadas.")
+            case "too_many_devices": String(localized: "Tu cuenta ya tiene 20 computadoras. Sacá alguna desde otra y probá de nuevo.")
+            case "mail_failed": String(localized: "No pude mandar el mail. Probá de nuevo en un rato.")
+            case "not_first_device": String(localized: "La clave la crea la primera computadora que entró a la cuenta.")
+            case "server_full": String(localized: "El servidor de Havebee no tiene lugar por ahora.")
+            case "device_not_approved": String(localized: "Esta computadora todavía no está aprobada.")
+            case "already_set_up": String(localized: "La cuenta ya tiene su clave.")
+            case "not_found": String(localized: "Eso ya no está en el servidor.")
+            default: String(localized: "El servidor de Havebee rechazó el pedido.")
             }
         }
     }

@@ -11,9 +11,13 @@ public enum AgentExit {
 
     /// «Claude dejó de correr a mitad de la tarea (código 1): reabrila para seguir.»
     public static func text(agent: SessionKind, status: SessionStatus, code: Int32?) -> String {
-        let task = status == .working || status == .paused ? " a mitad de la tarea" : ""
-        let detail = code.map { " (código \($0))" } ?? ""
-        return "\(agent.defaultName) dejó de correr\(task)\(detail): reabrila para seguir."
+        let name = agent.defaultName
+        return switch (status == .working || status == .paused, code) {
+        case (true, let code?): String(localized: "\(name) dejó de correr a mitad de la tarea (código \(code)): reabrila para seguir.")
+        case (true, nil): String(localized: "\(name) dejó de correr a mitad de la tarea: reabrila para seguir.")
+        case (false, let code?): String(localized: "\(name) dejó de correr (código \(code)): reabrila para seguir.")
+        case (false, nil): String(localized: "\(name) dejó de correr: reabrila para seguir.")
+        }
     }
 }
 

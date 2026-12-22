@@ -22,7 +22,7 @@ public struct UsageLimit: Equatable, Sendable {
         case let minutes? where minutes > 0 && minutes % 1440 == 0: Self.days(minutes)
         case let minutes? where minutes > 0 && minutes % 60 == 0: "\(minutes / 60) h"
         case let minutes? where minutes > 0: "\(minutes) min"
-        default: "límite"
+        default: String(localized: "límite")
         }
     }
 
@@ -33,12 +33,12 @@ public struct UsageLimit: Equatable, Sendable {
         case let minutes? where minutes > 0 && minutes % 1440 == 0: Self.days(minutes)
         case let minutes? where minutes > 0 && minutes % 60 == 0: minutes == 60 ? "1 hora" : "\(minutes / 60) horas"
         case let minutes? where minutes > 0: minutes == 1 ? "1 minuto" : "\(minutes) minutos"
-        default: "límite"
+        default: String(localized: "límite")
         }
     }
 
     private static func days(_ minutes: Int) -> String {
-        minutes == 1440 ? "1 día" : "\(minutes / 1440) días"
+        minutes == 1440 ? String(localized: "1 día") : String(localized: "\(minutes / 1440) días")
     }
 }
 
@@ -233,19 +233,19 @@ public enum UsageReader {
     /// «se reinicia hoy 14:00», «se reinicia mañana 9:30» o «se reinicia el jueves 14:00».
     public static func resetText(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                                  locale: Locale = AppLanguage.locale) -> String {
-        "se reinicia " + dayAndTime(date, now: now, calendar: calendar, locale: locale)
+        String(localized: "se reinicia \(dayAndTime(date, now: now, calendar: calendar, locale: locale))")
     }
 
     /// «hoy 14:00», «mañana 9:30» o «el jueves 14:00».
     static func dayAndTime(_ date: Date, now: Date, calendar: Calendar, locale: Locale = AppLanguage.locale) -> String {
         let time = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
-        if calendar.isDate(date, inSameDayAs: now) { return "hoy \(time)" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "hoy \(time)") }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
-            return "mañana \(time)"
+            return String(localized: "mañana \(time)")
         }
         // El día entero («el jueves»): «el jue» parecía cortado.
         let day = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
-        return "el \(day) \(time)"
+        return String(localized: "el \(day) \(time)", comment: "el jueves 14:00")
     }
 }
 

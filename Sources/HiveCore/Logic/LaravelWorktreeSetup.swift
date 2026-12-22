@@ -23,7 +23,7 @@ public struct LaravelWorktreeSetup: Equatable, Sendable {
                             read: (String) -> String? = readFile,
                             exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Self {
         func file(_ name: String) -> String? { read((projectPath as NSString).appendingPathComponent(name)) }
-        var steps = ["set -e", "test -f .env || { printf '%s\\n' 'Falta .env: copiá la configuración local y reintentá.' >&2; exit 1; }",
+        var steps = ["set -e", "test -f .env || { printf '%s\\n' \(shellQuote(String(localized: "Falta .env: copiá la configuración local y reintentá."))) >&2; exit 1; }",
                      "mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache"]
         var site: String?
         var url: String?
@@ -57,7 +57,7 @@ public struct LaravelWorktreeSetup: Equatable, Sendable {
             let link = "\"$HOME/Library/Application Support/Herd/config/valet/Sites/\(candidate)\""
             let possibleSites = [link] + herd.parkedPaths.map { shellQuote(($0 as NSString).appendingPathComponent(candidate)) }
             for path in possibleSites {
-                steps.append("if [ -e \(path) ] || [ -L \(path) ]; then test \"$(cd \(path) && pwd -P)\" = \"$(pwd -P)\" || { printf '%s\\n' 'El nombre del sitio de Herd ya está ocupado por otra carpeta.' >&2; exit 1; }; fi")
+                steps.append("if [ -e \(path) ] || [ -L \(path) ]; then test \"$(cd \(path) && pwd -P)\" = \"$(pwd -P)\" || { printf '%s\\n' \(shellQuote(String(localized: "El nombre del sitio de Herd ya está ocupado por otra carpeta."))) >&2; exit 1; }; fi")
             }
             steps += ["herd link \(shellQuote(candidate))", "herd isolate \"$hive_php_version\" --site=\(shellQuote(candidate))"]
             if secure {
@@ -80,13 +80,13 @@ public struct LaravelWorktreeSetup: Equatable, Sendable {
         let php = herd == nil ? "php" : "herd php"
         let composer = herd == nil ? "composer" : "herd composer"
         // Composer puede ejecutar package:discover: .env y las carpetas ya tienen que existir.
-        steps.append("\(composer) install --no-interaction")
+        steps.append(String(localized: "\(composer) install --no-interaction"))
         // Solo cachés locales: optimize:clear también vacía el cache compartido con el proyecto principal.
-        steps.append("\(php) artisan config:clear --no-interaction")
+        steps.append(String(localized: "\(php) artisan config:clear --no-interaction"))
         // No rotar una clave copiada ni ejecutar migraciones contra la conexión del proyecto principal.
         steps.append("hive_needs_key=\"$(\(php) -r \(shellQuote("require 'vendor/autoload.php'; $env = Dotenv\\Dotenv::parse(file_get_contents('.env')); echo empty($env['APP_KEY']) ? '1' : '0';")))\"")
-        steps.append("if [ \"$hive_needs_key\" = 1 ]; then \(php) artisan key:generate --no-interaction; fi")
-        steps.append("if [ ! -e public/storage ] && [ ! -L public/storage ]; then \(php) artisan storage:link --no-interaction; fi")
+        steps.append(String(localized: "if [ \"$hive_needs_key\" = 1 ]; then \(php) artisan key:generate --no-interaction; fi"))
+        steps.append(String(localized: "if [ ! -e public/storage ] && [ ! -L public/storage ]; then \(php) artisan storage:link --no-interaction; fi"))
         if let database { steps += database.steps(php: php) }
         if let package = file("package.json").flatMap(JSONValue.parse) {
             let manager: String
@@ -98,7 +98,7 @@ public struct LaravelWorktreeSetup: Equatable, Sendable {
             steps.append(install)
             if package["scripts"]?["build"] != nil { steps.append("\(manager) run build") }
         }
-        steps.append("printf '%s\\n' \(shellQuote(url.map { "Worktree listo: \($0)" } ?? "Worktree Laravel listo."))")
+        steps.append("printf '%s\\n' \(shellQuote(url.map { String(localized: "Worktree listo: \($0)") } ?? String(localized: "Worktree Laravel listo.")))")
         return Self(command: steps.joined(separator: "\n"), site: site, url: url, env: env, database: database)
     }
 }
@@ -184,27 +184,27 @@ public struct WorktreeDatabase: Equatable, Sendable {
                 "mkdir -p \(shellQuote((target as NSString).deletingLastPathComponent))",
                 // `.backup` copia bien aunque la app esté escribiendo (también en modo WAL). Si ya existe, se usa.
                 "if [ ! -e \(shellQuote(target)) ]; then sqlite3 \(shellQuote(source)) \(shellQuote(backup)); "
-                    + "printf '%s\\n' \(shellQuote("Base propia: copié \((source as NSString).lastPathComponent) para esta rama.")); fi",
+                    + "printf '%s\\n' \(shellQuote(String(localized: "Base propia: copié \((source as NSString).lastPathComponent) para esta rama."))); fi",
             ]
         case .mysql:
             let read = "require 'vendor/autoload.php'; $e = Dotenv\\Dotenv::parse(file_get_contents('.env')); "
                 + "foreach (['DB_HOST' => '127.0.0.1', 'DB_PORT' => '3306', 'DB_USERNAME' => 'root', 'DB_PASSWORD' => ''] as $k => $d) { "
                 + "$v = (string) ($e[$k] ?? ''); echo 'hive_' . strtolower($k) . '=' . escapeshellarg($v === '' ? $d : $v) . PHP_EOL; }"
-            let failure = "No pude copiar la base \(source) a \(target). Revisá que MySQL esté prendido y reintentá la preparación."
+            let failure = String(localized: "No pude copiar la base \(source) a \(target). Revisá que MySQL esté prendido y reintentá la preparación.")
             return [
                 "eval \"$(\(php) -r \(shellQuote(read)))\"",
                 "hive_mysql() { MYSQL_PWD=\"$hive_db_password\" mysql --protocol=TCP -h \"$hive_db_host\" -P \"$hive_db_port\" -u \"$hive_db_username\" \"$@\"; }",
                 "hive_mysqldump() { MYSQL_PWD=\"$hive_db_password\" mysqldump --protocol=TCP -h \"$hive_db_host\" -P \"$hive_db_port\" -u \"$hive_db_username\" \"$@\"; }",
                 "command -v mysql >/dev/null && command -v mysqldump >/dev/null || { printf '%s\\n' "
-                    + "\(shellQuote("No encontré mysql y mysqldump para copiar la base. Instalá el cliente de MySQL o creá el worktree sin «Base de datos propia».")) >&2; exit 1; }",
+                    + "\(shellQuote(String(localized: "No encontré mysql y mysqldump para copiar la base. Instalá el cliente de MySQL o creá el worktree sin «Base de datos propia»."))) >&2; exit 1; }",
                 "if [ -n \"$(hive_mysql -N -e \(shellQuote("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '\(target)'")))\" ]; then",
-                "  printf '%s\\n' \(shellQuote("Base propia: \(target) ya existe, la uso tal cual."))",
+                String(localized: "  printf '%s\\n' \(shellQuote(String(localized: "Base propia: \(target) ya existe, la uso tal cual.")))"),
                 "else",
                 "  hive_dump=\"$(mktemp -t havebee-db)\"",
                 "  if hive_mysqldump --single-transaction --quick --routines --triggers --no-tablespaces \(shellQuote(source)) > \"$hive_dump\" "
                     + "&& hive_mysql -e \(shellQuote("CREATE DATABASE `\(target)`")) && hive_mysql \(shellQuote(target)) < \"$hive_dump\"; then",
                 "    rm -f \"$hive_dump\"",
-                "    printf '%s\\n' \(shellQuote("Base propia: copié \(source) a \(target)."))",
+                String(localized: "    printf '%s\\n' \(shellQuote(String(localized: "Base propia: copié \(source) a \(target).")))"),
                 "  else",
                 "    rm -f \"$hive_dump\"",
                 "    hive_mysql -e \(shellQuote("DROP DATABASE IF EXISTS `\(target)`")) || true",

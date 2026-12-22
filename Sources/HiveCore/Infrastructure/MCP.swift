@@ -44,8 +44,7 @@ public enum MCPConfigError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidJSON(let path):
-            "\((path as NSString).lastPathComponent) tiene un error de sintaxis o no se puede leer. "
-                + "Corregilo a mano (\(path)) antes de cambiar los MCP desde Havebee: así no se pierde ningún servidor."
+            String(localized: "\((path as NSString).lastPathComponent) tiene un error de sintaxis o no se puede leer. Corregilo a mano (\(path)) antes de cambiar los MCP desde Havebee: así no se pierde ningún servidor.")
         }
     }
 }
@@ -261,17 +260,17 @@ public enum MCPConfig {
         var groups: [GlobalGroup] = []
         if let data = try? Data(contentsOf: home.appendingPathComponent(".claude.json")), let root = JSONValue.parse(data) {
             let user = entries(root["mcpServers"]?.object)
-            if !user.isEmpty { groups.append(GlobalGroup(id: "claude-user", title: "Claude · todos tus proyectos", servers: user)) }
+            if !user.isEmpty { groups.append(GlobalGroup(id: "claude-user", title: String(localized: "Claude · todos tus proyectos"), servers: user)) }
             let local = entries(root["projects"]?[projectPath]?["mcpServers"]?.object)
-            if !local.isEmpty { groups.append(GlobalGroup(id: "claude-local", title: "Claude · solo vos en este proyecto", servers: local)) }
+            if !local.isEmpty { groups.append(GlobalGroup(id: "claude-local", title: String(localized: "Claude · solo vos en este proyecto"), servers: local)) }
         }
         if let text = try? String(contentsOf: codexHome.appendingPathComponent("config.toml"), encoding: .utf8) {
             let codex = codexEntries(text)
-            if !codex.isEmpty { groups.append(GlobalGroup(id: "codex", title: "Codex · config.toml", servers: codex)) }
+            if !codex.isEmpty { groups.append(GlobalGroup(id: "codex", title: String(localized: "Codex · config.toml"), servers: codex)) }
         }
         if let data = try? Data(contentsOf: home.appendingPathComponent(".gemini/settings.json")), let root = JSONValue.parse(data) {
             let gemini = entries(root["mcpServers"]?.object)
-            if !gemini.isEmpty { groups.append(GlobalGroup(id: "gemini", title: "Gemini · settings.json", servers: gemini)) }
+            if !gemini.isEmpty { groups.append(GlobalGroup(id: "gemini", title: String(localized: "Gemini · settings.json"), servers: gemini)) }
         }
         return groups
     }
@@ -379,7 +378,7 @@ public enum MCPCatalog {
     public static func herdMCP(projectPath: String, home: URL) -> Item? {
         let herd = home.appendingPathComponent("Library/Application Support/Herd/bin/herd-mcp.phar").path
         guard FileManager.default.fileExists(atPath: herd) else { return nil }
-        return Item(name: "herd", detail: "Laravel Herd: sitios, PHP, servicios y logs locales.",
+        return Item(name: "herd", detail: String(localized: "Laravel Herd: sitios, PHP, servicios y logs locales."),
                     config: ["command": "php", "args": [.string(herd)], "env": ["SITE_PATH": .string(projectPath)]])
     }
 
@@ -388,7 +387,7 @@ public enum MCPCatalog {
     public static func nightwatch(projectPath: String) -> Item? {
         let composer = FileManager.default.contents(atPath: (projectPath as NSString).appendingPathComponent("composer.json")).flatMap(JSONValue.parse)
         guard composer?["require"]?["laravel/nightwatch"] != nil || composer?["require-dev"]?["laravel/nightwatch"] != nil else { return nil }
-        return Item(name: "nightwatch", detail: "Laravel Nightwatch: errores y rendimiento de producción. La primera vez te pide entrar con tu cuenta.",
+        return Item(name: "nightwatch", detail: String(localized: "Laravel Nightwatch: errores y rendimiento de producción. La primera vez te pide entrar con tu cuenta."),
                     config: ["type": "http", "url": .string(nightwatchURL)])
     }
 
@@ -400,7 +399,7 @@ public enum MCPCatalog {
         var items: [Item] = []
 
         if exists("artisan") {
-            items.append(Item(name: "laravel-boost", detail: "Laravel Boost: docs, base de datos, rutas y logs de tu app (requiere laravel/boost).",
+            items.append(Item(name: "laravel-boost", detail: String(localized: "Laravel Boost: docs, base de datos, rutas y logs de tu app (requiere laravel/boost)."),
                               config: ["command": "php", "args": ["artisan", "boost:mcp"]]))
             if let herd = herdMCP(projectPath: projectPath, home: home) { items.append(herd) }
             if let nightwatch = nightwatch(projectPath: projectPath) { items.append(nightwatch) }
@@ -408,25 +407,25 @@ public enum MCPCatalog {
         let package = (fm.contents(atPath: (projectPath as NSString).appendingPathComponent("package.json"))).flatMap(JSONValue.parse)
         let deps = (package?["dependencies"]?.object ?? [:]).merging(package?["devDependencies"]?.object ?? [:]) { a, _ in a }
         if deps["next"] != nil {
-            items.append(Item(name: "next-devtools", detail: "Next.js: errores, rutas y docs de tu app en desarrollo.",
+            items.append(Item(name: "next-devtools", detail: String(localized: "Next.js: errores, rutas y docs de tu app en desarrollo."),
                               config: ["command": "npx", "args": ["-y", "next-devtools-mcp@latest"]]))
         }
         if package != nil {
-            items.append(Item(name: "playwright", detail: "Playwright: la IA abre el navegador y prueba la app.",
+            items.append(Item(name: "playwright", detail: String(localized: "Playwright: la IA abre el navegador y prueba la app."),
                               config: ["command": "npx", "args": ["@playwright/mcp@latest"]]))
-            items.append(Item(name: "chrome-devtools", detail: "Chrome DevTools: consola, red y rendimiento de la página.",
+            items.append(Item(name: "chrome-devtools", detail: String(localized: "Chrome DevTools: consola, red y rendimiento de la página."),
                               config: ["command": "npx", "args": ["-y", "chrome-devtools-mcp@latest"]]))
         }
         if exists("gradlew") || exists("build.gradle") || exists("build.gradle.kts") || exists("pubspec.yaml") {
-            items.append(Item(name: "mobile-mcp", detail: "Emuladores y dispositivos Android/iOS: capturas, toques y logs.",
+            items.append(Item(name: "mobile-mcp", detail: String(localized: "Emuladores y dispositivos Android/iOS: capturas, toques y logs."),
                               config: ["command": "npx", "args": ["-y", "@mobilenext/mobile-mcp@latest"]]))
         }
         let rootItems = (try? fm.contentsOfDirectory(atPath: projectPath)) ?? []
         if exists("Package.swift") || rootItems.contains(where: { $0.hasSuffix(".xcodeproj") || $0.hasSuffix(".xcworkspace") }) {
-            items.append(Item(name: "XcodeBuildMCP", detail: "Xcode: compilar, correr en el simulador y leer errores.",
+            items.append(Item(name: "XcodeBuildMCP", detail: String(localized: "Xcode: compilar, correr en el simulador y leer errores."),
                               config: ["command": "npx", "args": ["-y", "xcodebuildmcp@latest"]]))
         }
-        items.append(Item(name: "context7", detail: "Context7: documentación actualizada de cualquier librería.",
+        items.append(Item(name: "context7", detail: String(localized: "Context7: documentación actualizada de cualquier librería."),
                           config: ["command": "npx", "args": ["-y", "@upstash/context7-mcp"]]))
 
         let names = Set(existing.map(\.name))

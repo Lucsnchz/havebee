@@ -190,7 +190,7 @@ extension Branch {
 
     /// El de una sesión que da una segunda opinión: sin esto se llamaría como el pedido, igual en todas.
     public var nextSecondOpinionName: String {
-        let names = Set(sessions.map(\.name)), base = "Segunda opinión"
+        let names = Set(sessions.map(\.name)), base = String(localized: "Segunda opinión")
         var name = base, n = 2
         while names.contains(name) { name = "\(base) \(n)"; n += 1 }
         return name

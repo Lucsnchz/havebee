@@ -84,7 +84,7 @@ public struct HandoffImporter: Sendable {
         }
         // Una carpeta que no es un proyecto de Havebee solo se usa (o se crea) dentro de tu carpeta personal.
         guard Handoff.isProjectFolder(mapped, home: home) else {
-            throw HandoffError("«\(item.project.name)» iría en \(mapped), que no es un lugar para proyectos. Agregá el proyecto a Havebee y volvé a intentar.")
+            throw HandoffError(String(localized: "«\(item.project.name)» iría en \(mapped), que no es un lugar para proyectos. Agregá el proyecto a Havebee y volvé a intentar."))
         }
         guard FileManager.default.fileExists(atPath: mapped) else {
             return .clone(url: item.project.remotes.first, path: mapped)
@@ -93,7 +93,7 @@ public struct HandoffImporter: Sendable {
            remotes.isEmpty || !remotes.isDisjoint(with: self.remotes(in: mapped)) {
             return .folder(mapped)
         }
-        throw HandoffError("Ya hay una carpeta \(mapped) que no es el repo de «\(item.project.name)». Movela, o agregá el proyecto a Havebee, y volvé a intentar.")
+        throw HandoffError(String(localized: "Ya hay una carpeta \(mapped) que no es el repo de «\(item.project.name)». Movela, o agregá el proyecto a Havebee, y volvé a intentar."))
     }
 
     // MARK: - Traer
@@ -160,9 +160,9 @@ public struct HandoffImporter: Sendable {
         case .known(_, let path), .folder(let path):
             repo = path
         case .clone(let url, let path):
-            progress("Clonando «\(item.project.name)»…")
+            progress(String(localized: "Clonando «\(item.project.name)»…"))
             try clone(url, into: path)
-            notes.append("Cloné «\(item.project.name)» en \(tilde(path)). Falta su entorno: .env, dependencias y base de datos.")
+            notes.append(String(localized: "Cloné «\(item.project.name)» en \(tilde(path)). Falta su entorno: .env, dependencias y base de datos."))
             repo = path
         }
         guard let code = item.code else {
@@ -170,9 +170,9 @@ public struct HandoffImporter: Sendable {
             return Imported(projectPath: repo, branch: Branch(name: item.branch.name, mode: .main), copiedFiles: [],
                             directory: repo, mainHead: nil, notes: notes)
         }
-        progress("Trayendo el código de «\(item.session.name)»…")
+        progress(String(localized: "Trayendo el código de «\(item.session.name)»…"))
         var placed = try placeCode(code, item: item, folder: folder, repo: repo, placement: placement, notes: &notes)
-        progress("Trayendo la conversación de «\(item.session.name)»…")
+        progress(String(localized: "Trayendo la conversación de «\(item.session.name)»…"))
         try install(item, from: folder, directory: placed.directory)
         placed.notes = notes
         return placed
@@ -193,7 +193,7 @@ public struct HandoffImporter: Sendable {
         case let (local?, nil): head = local
         case let (nil, remote?): head = remote
         case (nil, nil):
-            throw HandoffError("La rama «\(name)» no está en esta computadora ni en el remoto. Hacé git push en la otra computadora, o esperá a que se prenda y tocá «Seguir acá».")
+            throw HandoffError(String(localized: "La rama «\(name)» no está en esta computadora ni en el remoto. Hacé git push en la otra computadora, o esperá a que se prenda y tocá «Seguir acá»."))
         }
         return HandoffCode(branch: name, head: head, snapshot: nil, tree: "", upstream: upstream, bundle: nil, bundleSize: nil,
                            changedFiles: 0, unpushedCommits: 0)
@@ -203,12 +203,12 @@ public struct HandoffImporter: Sendable {
         let parent = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
         if let url {
-            guard Handoff.isSafeRemote(url) else { throw HandoffError("No clono \(url): no parece un remoto de git.") }
+            guard Handoff.isSafeRemote(url) else { throw HandoffError(String(localized: "No clono \(url): no parece un remoto de git.")) }
             let r = git.run(["clone", "--quiet", "--", url, path], in: parent, timeout: 3600, network: true)
-            guard r.ok else { throw HandoffError("No pude clonar \(url): \(r.errorMessage)") }
+            guard r.ok else { throw HandoffError(String(localized: "No pude clonar \(url): \(r.errorMessage)")) }
         } else {
             let r = git.run(["init", "--quiet", path], in: parent)
-            guard r.ok else { throw HandoffError("No pude crear el repo en \(path): \(r.errorMessage)") }
+            guard r.ok else { throw HandoffError(String(localized: "No pude crear el repo en \(path): \(r.errorMessage)")) }
         }
     }
 
@@ -225,25 +225,25 @@ public struct HandoffImporter: Sendable {
                 verify = git.run(["bundle", "verify", "--quiet", file], in: repo, timeout: 600)
             }
             guard verify.ok else {
-                throw HandoffError("Faltan commits que el otro dispositivo tenía en el remoto. Revisá que esta Mac pueda bajar del remoto (o hacé git push allá) y volvé a intentar.\n\n\(verify.errorMessage)")
+                throw HandoffError(String(localized: "Faltan commits que el otro dispositivo tenía en el remoto. Revisá que esta Mac pueda bajar del remoto (o hacé git push allá) y volvé a intentar.\n\n\(verify.errorMessage)"))
             }
             let fetch = git.run(["fetch", "--quiet", file, "+\(ref):\(ref)"], in: repo, timeout: 900)
-            guard fetch.ok else { throw HandoffError("No pude leer el código del paquete: \(fetch.errorMessage)") }
+            guard fetch.ok else { throw HandoffError(String(localized: "No pude leer el código del paquete: \(fetch.errorMessage)")) }
         }
         if !hasCommit(code.head, in: repo) {
             _ = git.run(["fetch", "--all", "--quiet"], in: repo, timeout: git.networkTimeout, network: true)
             guard hasCommit(code.head, in: repo) else {
-                throw HandoffError("No encontré el commit \(code.head.prefix(10)) en el remoto. Hacé git push en el otro dispositivo y volvé a intentar.")
+                throw HandoffError(String(localized: "No encontré el commit \(code.head.prefix(10)) en el remoto. Hacé git push en el otro dispositivo y volvé a intentar."))
             }
         }
         if let snapshot = code.snapshot, !hasCommit(snapshot, in: repo) {
-            throw HandoffError("El paquete llegó incompleto: faltan los cambios sin commitear.")
+            throw HandoffError(String(localized: "El paquete llegó incompleto: faltan los cambios sin commitear."))
         }
 
         let name = code.branch ?? item.branch.name
         let tip = git.revision("refs/heads/\(name)", in: repo)
         if let tip, tip != code.head, !isAncestor(tip, of: code.head, in: repo) {
-            throw HandoffError("La rama «\(name)» tiene commits en esta Mac que no están en la otra. Juntalas con git y volvé a intentar.")
+            throw HandoffError(String(localized: "La rama «\(name)» tiene commits en esta Mac que no están en la otra. Juntalas con git y volvé a intentar."))
         }
         var branch: Branch
         var copied: [String] = []
@@ -255,13 +255,13 @@ public struct HandoffImporter: Sendable {
             try clearForImport(directory, item: item, placement: placement, notes: &notes)
             if tip != code.head {
                 let merge = git.run(["merge", "--ff-only", "--quiet", code.head], in: directory)
-                guard merge.ok else { throw HandoffError("No pude adelantar «\(name)»: \(merge.errorMessage)") }
+                guard merge.ok else { throw HandoffError(String(localized: "No pude adelantar «\(name)»: \(merge.errorMessage)")) }
             }
             branch = samePath(directory, repo) ? Branch(name: name, mode: .main) : Branch(name: name, mode: .worktree, worktreePath: directory)
         } else {
             let update = tip == nil ? git.run(["branch", "--", name, code.head], in: repo)
                                     : git.run(["branch", "-f", "--", name, code.head], in: repo)
-            guard update.ok else { throw HandoffError("No pude preparar la rama «\(name)»: \(update.errorMessage)") }
+            guard update.ok else { throw HandoffError(String(localized: "No pude preparar la rama «\(name)»: \(update.errorMessage)")) }
             if tip == nil, let upstream = code.upstream, git.revision("refs/remotes/\(upstream)", in: repo) != nil {
                 git.run(["branch", "--set-upstream-to=\(upstream)", "--", name], in: repo)
             }
@@ -269,7 +269,7 @@ public struct HandoffImporter: Sendable {
                 directory = repo
                 try clearForImport(directory, item: item, placement: placement, notes: &notes)
                 let checkout = git.checkout(name, in: repo)
-                guard checkout.ok else { throw HandoffError("No pude pasar la carpeta principal a «\(name)»: \(checkout.errorMessage)") }
+                guard checkout.ok else { throw HandoffError(String(localized: "No pude pasar la carpeta principal a «\(name)»: \(checkout.errorMessage)")) }
                 mainHead = name
                 branch = Branch(name: name, mode: .main)
             } else {
@@ -305,7 +305,7 @@ public struct HandoffImporter: Sendable {
                                        ownDatabase: options.ownDatabase, path: safe)
         switch BranchPlanner.prepareDetailed(request, project: project, git: git) {
         case .success(let prepared): return prepared
-        case .failure(let error): throw HandoffError(error.errorDescription ?? "No pude crear el worktree de «\(name)».")
+        case .failure(let error): throw HandoffError(error.errorDescription ?? String(localized: "No pude crear el worktree de «\(name)»."))
         }
     }
 
@@ -313,21 +313,21 @@ public struct HandoffImporter: Sendable {
     /// sesión, eso ya viajó y volvió: se reemplaza. Si tiene otra cosa, se guarda en un stash.
     func clearForImport(_ directory: String, item: HandoffItem, placement: Placement, notes: inout [String]) throws {
         if placement.busyDirectories.contains(where: { samePath($0, directory) }) {
-            throw HandoffError("Hay sesiones o comandos corriendo en \(directory). Cerralos y volvé a intentar.")
+            throw HandoffError(String(localized: "Hay sesiones o comandos corriendo en \(directory). Cerralos y volvé a intentar."))
         }
         let status = git.run(["status", "--porcelain"], in: directory)
-        guard status.ok else { throw HandoffError("No pude leer \(directory): \(status.errorMessage)") }
+        guard status.ok else { throw HandoffError(String(localized: "No pude leer \(directory): \(status.errorMessage)")) }
         guard !status.output.isEmpty else { return }
         if let sent = placement.sentTree, (try? git.handoffWorkingTree(in: directory, scratch: workDir)) == sent {
             let reset = git.run(["reset", "--hard", "--quiet"], in: directory)
             let clean = git.run(["clean", "-fdq"], in: directory)
-            guard reset.ok, clean.ok else { throw HandoffError("No pude limpiar \(directory): \(reset.ok ? clean.errorMessage : reset.errorMessage)") }
+            guard reset.ok, clean.ok else { throw HandoffError(String(localized: "No pude limpiar \(directory): \(reset.ok ? clean.errorMessage : reset.errorMessage)")) }
             return
         }
-        let message = "Havebee: lo que había en esta Mac antes de traer «\(item.session.name)»"
+        let message = String(localized: "Havebee: lo que había en esta Mac antes de traer «\(item.session.name)»")
         let stash = git.run(["stash", "push", "--include-untracked", "--quiet", "-m", message], in: directory)
-        guard stash.ok else { throw HandoffError("No pude guardar los cambios que había en \(directory): \(stash.errorMessage)") }
-        notes.append("Lo que había sin commitear en \(tilde(directory)) quedó en un stash: «\(message)».")
+        guard stash.ok else { throw HandoffError(String(localized: "No pude guardar los cambios que había en \(directory): \(stash.errorMessage)")) }
+        notes.append(String(localized: "Lo que había sin commitear en \(tilde(directory)) quedó en un stash: «\(message)»."))
     }
 
     func applySnapshot(from head: String, to snapshot: String, in directory: String) throws {
@@ -337,12 +337,12 @@ public struct HandoffImporter: Sendable {
         let diff = git.run(["diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
                             "--src-prefix=a/", "--dst-prefix=b/", "--output=\(patch.path)", head, snapshot],
                            in: directory, timeout: 600)
-        guard diff.ok else { throw HandoffError("No pude leer los cambios sin commitear: \(diff.errorMessage)") }
+        guard diff.ok else { throw HandoffError(String(localized: "No pude leer los cambios sin commitear: \(diff.errorMessage)")) }
         let size = (try? FileManager.default.attributesOfItem(atPath: patch.path)[.size] as? NSNumber)?.intValue ?? 0
         guard size > 0 else { return }
         let apply = git.run(["apply", "--whitespace=nowarn", patch.path], in: directory, timeout: 600)
         guard apply.ok else {
-            throw HandoffError("No pude aplicar los cambios sin commitear en \(directory): \(apply.errorMessage)\nQuedaron en el commit \(snapshot.prefix(10)).")
+            throw HandoffError(String(localized: "No pude aplicar los cambios sin commitear en \(directory): \(apply.errorMessage)\nQuedaron en el commit \(snapshot.prefix(10))."))
         }
     }
 
@@ -444,12 +444,12 @@ extension GitCLI {
         let env = ["GIT_INDEX_FILE": index.path]
         if !fm.fileExists(atPath: index.path) {
             let read = run(["read-tree", "HEAD"], in: directory, timeout: timeout, environment: env)
-            guard read.ok else { throw HandoffError("No pude leer los cambios de \(directory): \(read.errorMessage)") }
+            guard read.ok else { throw HandoffError(String(localized: "No pude leer los cambios de \(directory): \(read.errorMessage)")) }
         }
         let add = run(["add", "-A"], in: directory, timeout: 600, environment: env)
-        guard add.ok else { throw HandoffError("No pude leer los cambios de \(directory): \(add.errorMessage)") }
+        guard add.ok else { throw HandoffError(String(localized: "No pude leer los cambios de \(directory): \(add.errorMessage)")) }
         let tree = run(["write-tree"], in: directory, timeout: timeout, environment: env)
-        guard tree.ok, !tree.output.isEmpty else { throw HandoffError("No pude leer los cambios de \(directory): \(tree.errorMessage)") }
+        guard tree.ok, !tree.output.isEmpty else { throw HandoffError(String(localized: "No pude leer los cambios de \(directory): \(tree.errorMessage)")) }
         return tree.output
     }
 }

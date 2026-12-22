@@ -242,9 +242,12 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
         return String((words.first ?? name).prefix(2)).uppercased()
     }
 
+    /// Va en el idioma de la app aunque se haya guardado en otro.
+    static var scratchName: String { String(localized: "Terminales") }
+
     /// El proyecto «Terminales».
     public static func scratch(home: String) -> Project {
-        Project(name: "Terminales", path: home, branches: [Branch(name: "~", mode: .main)],
+        Project(name: scratchName, path: home, branches: [Branch(name: "~", mode: .main)],
                 color: .gray, icon: .symbol("terminal.fill"), isScratch: true)
     }
 }
@@ -266,6 +269,7 @@ extension Project {
         icon = try c.decodeIfPresent(ProjectIcon.self, forKey: .icon)
         commands = try c.decodeIfPresent([ProjectCommand].self, forKey: .commands) ?? []
         isScratch = try c.decodeIfPresent(Bool.self, forKey: .isScratch) ?? false
+        if isScratch { name = Self.scratchName }
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
     }
 }
@@ -278,18 +282,18 @@ public enum TintColor: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .blue: "Azul"
-        case .orange: "Naranja"
-        case .green: "Verde"
-        case .purple: "Violeta"
-        case .pink: "Rosa"
-        case .teal: "Turquesa"
-        case .amber: "Miel"
-        case .red: "Rojo"
-        case .indigo: "Índigo"
-        case .cyan: "Celeste"
-        case .lime: "Lima"
-        case .gray: "Gris"
+        case .blue: String(localized: "Azul")
+        case .orange: String(localized: "Naranja")
+        case .green: String(localized: "Verde")
+        case .purple: String(localized: "Violeta")
+        case .pink: String(localized: "Rosa")
+        case .teal: String(localized: "Turquesa")
+        case .amber: String(localized: "Miel")
+        case .red: String(localized: "Rojo")
+        case .indigo: String(localized: "Índigo")
+        case .cyan: String(localized: "Celeste")
+        case .lime: String(localized: "Lima")
+        case .gray: String(localized: "Gris")
         }
     }
 

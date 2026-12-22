@@ -29,13 +29,13 @@ public struct SwitcherItem: Identifiable, Equatable, Sendable {
 
         public var header: String {
             switch self {
-            case .session: "Sesiones"
-            case .branch: "Ramas"
-            case .project: "Proyectos"
-            case .command: "Comandos"
-            case .action: "Acciones"
-            case .archived: "Archivadas"
-            case .history: "Historial"
+            case .session: String(localized: "Sesiones")
+            case .branch: String(localized: "Ramas")
+            case .project: String(localized: "Proyectos")
+            case .command: String(localized: "Comandos")
+            case .action: String(localized: "Acciones")
+            case .archived: String(localized: "Archivadas")
+            case .history: String(localized: "Historial")
             }
         }
     }
@@ -104,10 +104,10 @@ public enum SwitcherIndex {
             guard let ctx = places[hit.sessionId] else { return nil }
             let who: String
             switch hit.role {
-            case .user: who = "Vos"
+            case .user: who = String(localized: "Vos")
             case .assistant: who = ctx.session.kind.defaultName
-            case .system: who = "Automático"
-            case .marker: who = "Aviso"
+            case .system: who = String(localized: "Automático")
+            case .marker: who = String(localized: "Aviso")
             }
             let place = ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)"
             let archived = ctx.session.isArchived ? " (archivada)" : ""
@@ -126,12 +126,12 @@ public enum SwitcherIndex {
         var items: [SwitcherItem] = []
         for project in projects {
             items.append(SwitcherItem(id: "p-\(project.id)", target: .project(project.id), title: project.name,
-                                      subtitle: "Proyecto", haystack: project.name, recency: .distantPast))
+                                      subtitle: String(localized: "Proyecto"), haystack: project.name, recency: .distantPast))
             for branch in project.branches {
                 let place = project.isScratch ? project.name : "\(project.name) › \(branch.name)"
                 if !project.isScratch {
                     items.append(SwitcherItem(id: "b-\(branch.id)", target: .branch(branch.id), title: branch.name,
-                                              subtitle: "Rama de \(project.name)", haystack: "\(branch.name) \(project.name)",
+                                              subtitle: String(localized: "Rama de \(project.name)"), haystack: "\(branch.name) \(project.name)",
                                               recency: .distantPast))
                 }
                 for session in branch.activeSessions {
@@ -145,7 +145,7 @@ public enum SwitcherIndex {
                 if includeArchived {
                     for session in branch.archivedSessions {
                         items.append(SwitcherItem(id: "a-\(session.id)", target: .archivedSession(session.id), title: session.name,
-                                                  subtitle: "Archivada · \(place)",
+                                                  subtitle: String(localized: "Archivada · \(place)"),
                                                   haystack: "\(session.name) \(session.kind.label) \(branch.name) \(project.name) archivada",
                                                   recency: session.archivedAt ?? session.recency))
                     }
@@ -153,7 +153,7 @@ public enum SwitcherIndex {
             }
             for command in project.commands {
                 items.append(SwitcherItem(id: "c-\(command.id)", target: .command(project: project.id, command: command.id),
-                                          title: "Ejecutar \(command.name)", subtitle: "\(project.name) · \(command.command)",
+                                          title: String(localized: "Ejecutar \(command.name)"), subtitle: "\(project.name) · \(command.command)",
                                           haystack: "ejecutar correr \(command.name) \(command.command) \(project.name)",
                                           recency: .distantPast))
             }
@@ -167,34 +167,34 @@ public enum SwitcherIndex {
     public static func actions(projects: [Project], compactLayout: Bool = false,
                                missingAgents: Set<SessionKind> = []) -> [SwitcherItem] {
         var items: [SwitcherItem] = [
-            SwitcherItem(id: "x-add-project", target: .action(.addProject), title: "Agregar proyecto…",
-                         subtitle: "Elegí la carpeta de un repo de git",
-                         haystack: "agregar proyecto repo repositorio carpeta abrir sumar", recency: .distantPast),
+            SwitcherItem(id: "x-add-project", target: .action(.addProject), title: String(localized: "Agregar proyecto…"),
+                         subtitle: String(localized: "Elegí la carpeta de un repo de git"),
+                         haystack: "agregar proyecto repo repositorio carpeta abrir sumar add open project folder repository", recency: .distantPast),
             SwitcherItem(id: "x-layout", target: .action(.setLayout(compact: !compactLayout)),
-                         title: compactLayout ? "Cambiar a vista de árbol" : "Cambiar a vista compacta",
-                         subtitle: compactLayout ? "Proyectos, ramas y sesiones en la barra lateral" : "Proyectos en una barra angosta y sesiones como pestañas",
-                         haystack: "cambiar vista layout compacta arbol pestañas barra lateral sidebar", recency: .distantPast),
-            SwitcherItem(id: "x-settings", target: .action(.settings), title: "Ajustes…",
-                         subtitle: "Terminal, avisos, editor e historial",
-                         haystack: "ajustes preferencias configuracion opciones settings", recency: .distantPast),
+                         title: compactLayout ? String(localized: "Cambiar a vista de árbol") : String(localized: "Cambiar a vista compacta"),
+                         subtitle: compactLayout ? String(localized: "Proyectos, ramas y sesiones en la barra lateral") : String(localized: "Proyectos en una barra angosta y sesiones como pestañas"),
+                         haystack: "cambiar vista layout compacta arbol pestañas barra lateral sidebar switch view compact tree tabs", recency: .distantPast),
+            SwitcherItem(id: "x-settings", target: .action(.settings), title: String(localized: "Ajustes…"),
+                         subtitle: String(localized: "Terminal, avisos, editor e historial"),
+                         haystack: "ajustes preferencias configuracion opciones settings preferences options", recency: .distantPast),
         ]
         for project in projects {
             if !project.isScratch {
                 items.append(SwitcherItem(id: "x-branch-\(project.id)", target: .action(.newBranch(project: project.id)),
-                                          title: "Nueva rama en \(project.name)…", subtitle: "Worktree propio o carpeta principal",
-                                          haystack: "nueva rama crear branch worktree \(project.name)", recency: .distantPast))
+                                          title: String(localized: "Nueva rama en \(project.name)…"), subtitle: String(localized: "Worktree propio o carpeta principal"),
+                                          haystack: "nueva rama crear new create branch worktree \(project.name)", recency: .distantPast))
             }
             for branch in project.branches {
                 // La rama, acortada por el medio: si la fila no entra, que no se pierda el proyecto.
                 let place = project.isScratch ? project.name : "\(project.name) › \(branch.name.middleTruncated(max: 28))"
                 let recency = branch.activeSessions.map(\.recency).max() ?? .distantPast
                 for kind in SessionKind.allCases {
-                    let subtitle = missingAgents.contains(kind) ? "No instalado · \(kind.installHint)"
-                        : kind.isAgent ? "Agente nuevo en esa carpeta" : "Tu shell en esa carpeta"
+                    let subtitle = missingAgents.contains(kind) ? String(localized: "No instalado · \(kind.installHint)")
+                        : kind.isAgent ? String(localized: "Agente nuevo en esa carpeta") : String(localized: "Tu shell en esa carpeta")
                     items.append(SwitcherItem(
                         id: "x-new-\(branch.id)-\(kind.rawValue)", target: .action(.newSession(branch: branch.id, kind: kind)),
-                        title: "Nueva sesión de \(kind.label) en \(place)", subtitle: subtitle,
-                        haystack: "nueva sesion crear abrir \(kind.label) \(kind.defaultName) \(kind.binary ?? "shell") \(branch.name) \(project.name)",
+                        title: String(localized: "Nueva sesión de \(kind.label) en \(place)"), subtitle: subtitle,
+                        haystack: "nueva sesion crear abrir new session create open \(kind.label) \(kind.defaultName) \(kind.binary ?? "shell") \(branch.name) \(project.name)",
                         recency: recency))
                 }
             }

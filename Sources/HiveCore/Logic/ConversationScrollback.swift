@@ -13,7 +13,7 @@ public enum ConversationScrollback {
             // último cambio de IA o /clear para no duplicar los mensajes de la conversación actual.
             guard let boundary = entries.lastIndex(where: {
                 $0.role == .marker && ($0.text.hasPrefix(AgentHandoff.markerPrefix)
-                    || $0.text == "/clear" || $0.text == "Nueva conversación")
+                    || $0.text == "/clear" || $0.text == HistoryStore.newConversation)
             }) else { return [] }
             return Array(entries[...boundary])
         }

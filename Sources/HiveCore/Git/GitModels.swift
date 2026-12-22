@@ -42,11 +42,11 @@ public enum GitOperation: String, Sendable, CaseIterable {
 
     public var label: String {
         switch self {
-        case .rebase: "Rebase a medias"
-        case .merge: "Merge a medias"
-        case .cherryPick: "Cherry-pick a medias"
-        case .revert: "Revert a medias"
-        case .bisect: "Bisect a medias"
+        case .rebase: String(localized: "Rebase a medias")
+        case .merge: String(localized: "Merge a medias")
+        case .cherryPick: String(localized: "Cherry-pick a medias")
+        case .revert: String(localized: "Revert a medias")
+        case .bisect: String(localized: "Bisect a medias")
         }
     }
 

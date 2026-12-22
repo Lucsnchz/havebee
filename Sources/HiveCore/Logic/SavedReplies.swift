@@ -4,10 +4,10 @@ import Foundation
 public struct SavedReplies: Equatable, Sendable {
     /// Con las que arranca; se pueden borrar.
     public static let starters = [
-        "Dale, seguí.",
-        "Corré los tests y corregí lo que falle.",
-        "Antes de seguir, mostrame qué cambiaste.",
-        "Hacé un commit con esto.",
+        String(localized: "Dale, seguí."),
+        String(localized: "Corré los tests y corregí lo que falle."),
+        String(localized: "Antes de seguir, mostrame qué cambiaste."),
+        String(localized: "Hacé un commit con esto."),
     ]
 
     public private(set) var items: [String]

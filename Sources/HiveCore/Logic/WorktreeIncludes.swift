@@ -175,15 +175,15 @@ public enum WorktreeIncludes {
         }
         guard !names.isEmpty else { return "" }
         if names.count <= shown + 1 {
-            return names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " y " + names[names.count - 1]
+            return NameList.text(names, limit: names.count, quoted: false)
         }
-        return names.prefix(shown).joined(separator: ", ") + " y \(names.count - shown) más"
+        return NameList.more(Array(names.prefix(shown)), names.count - shown)
     }
 
     static func displayName(_ file: String) -> String {
-        if file == ".claude/settings.local.json" { return "permisos de Claude" }
-        if file.hasPrefix(".claude/skills/") { return "skills de Claude" }
-        if file.hasPrefix(".agents/skills/") { return "skills de los agentes" }
+        if file == ".claude/settings.local.json" { return String(localized: "permisos de Claude") }
+        if file.hasPrefix(".claude/skills/") { return String(localized: "skills de Claude") }
+        if file.hasPrefix(".agents/skills/") { return String(localized: "skills de los agentes") }
         if file.hasPrefix(".ai/") { return ".ai" }
         return file
     }

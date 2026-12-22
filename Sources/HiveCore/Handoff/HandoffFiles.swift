@@ -12,7 +12,7 @@ enum HandoffFiles {
         let fm = FileManager.default
         try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard fm.createFile(atPath: destination.path, contents: nil) else {
-            throw HandoffError("No pude crear \(destination.lastPathComponent).")
+            throw HandoffError(String(localized: "No pude crear \(destination.lastPathComponent)."))
         }
         let output = try FileHandle(forWritingTo: destination)
         defer { try? output.close() }
@@ -36,7 +36,7 @@ enum HandoffFiles {
         let temporary = destination.deletingLastPathComponent()
             .appendingPathComponent(".\(destination.lastPathComponent).havebee-\(UUID().uuidString)")
         guard fm.createFile(atPath: temporary.path, contents: nil) else {
-            throw HandoffError("No pude escribir en \(destination.deletingLastPathComponent().path).")
+            throw HandoffError(String(localized: "No pude escribir en \(destination.deletingLastPathComponent().path)."))
         }
         do {
             let output = try FileHandle(forWritingTo: temporary)

@@ -76,12 +76,12 @@ extension Handoff {
 
     /// `base` + `path`, solo si queda adentro también con los enlaces simbólicos resueltos.
     public static func inside(_ base: URL, _ path: String) throws -> URL {
-        guard isSafeRelativePath(path) else { throw HandoffError("El paquete trae una ruta que no es válida: \(path.prefix(200))") }
+        guard isSafeRelativePath(path) else { throw HandoffError(String(localized: "El paquete trae una ruta que no es válida: \(path.prefix(200))")) }
         let destination = base.appendingPathComponent(path)
         // La carpeta donde va, no el archivo: si el archivo es un enlace, la instalación lo corre a un costado.
         guard let root = canonicalPath(base), let parent = canonicalPath(destination.deletingLastPathComponent()),
               (parent + "/").hasPrefix(root == "/" ? "/" : root + "/") else {
-            throw HandoffError("El paquete trae una ruta que se sale de \(base.path): \(path.prefix(200))")
+            throw HandoffError(String(localized: "El paquete trae una ruta que se sale de \(base.path): \(path.prefix(200))"))
         }
         return destination
     }
@@ -89,17 +89,17 @@ extension Handoff {
     /// Revisa una sesión de un paquete antes de instalarla: rutas de sus archivos, id de la conversación y remotos.
     public static func validate(_ item: HandoffItem) throws {
         if let id = item.session.agentSessionId, !isSafeIdentifier(id) {
-            throw HandoffError("El paquete trae un id de conversación que no es válido.")
+            throw HandoffError(String(localized: "El paquete trae un id de conversación que no es válido."))
         }
         for file in item.files where !isSafeRelativePath(file.stored)
             || !belongs(file.path, to: file.place, session: item.session.id, conversation: item.session.agentSessionId) {
-            throw HandoffError("El paquete trae una ruta que no es válida: \(file.path.prefix(200))")
+            throw HandoffError(String(localized: "El paquete trae una ruta que no es válida: \(file.path.prefix(200))"))
         }
         if let bundle = item.code?.bundle, !isSafeRelativePath(bundle) {
-            throw HandoffError("El paquete trae una ruta que no es válida: \(bundle.prefix(200))")
+            throw HandoffError(String(localized: "El paquete trae una ruta que no es válida: \(bundle.prefix(200))"))
         }
         if let remote = item.project.remotes.first(where: { !isSafeRemote($0) }) {
-            throw HandoffError("El paquete trae un remoto de git que no es válido: \(remote.prefix(200))")
+            throw HandoffError(String(localized: "El paquete trae un remoto de git que no es válido: \(remote.prefix(200))"))
         }
     }
 
@@ -108,10 +108,10 @@ extension Handoff {
     public static func validateAgent(_ item: HandoffItem, replacing mine: Session?) throws {
         let kind = item.session.kind
         if !kind.takesPrompt, mine?.start?.secondOpinionOf != nil || item.session.start?.secondOpinionOf != nil {
-            throw HandoffError("Es una segunda opinión y el paquete la abre con \(kind.label), que no se puede dejar en solo lectura.")
+            throw HandoffError(String(localized: "Es una segunda opinión y el paquete la abre con \(kind.label), que no se puede dejar en solo lectura."))
         }
         if let mine, mine.kind != kind, !mine.kind.reportsConversation || !kind.reportsConversation {
-            throw HandoffError("El paquete no es válido: esta sesión es de \(mine.kind.label) y llega como \(kind.label).")
+            throw HandoffError(String(localized: "El paquete no es válido: esta sesión es de \(mine.kind.label) y llega como \(kind.label)."))
         }
     }
 

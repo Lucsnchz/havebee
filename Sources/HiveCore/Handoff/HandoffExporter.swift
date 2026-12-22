@@ -51,7 +51,7 @@ public struct HandoffExporter: Sendable {
         var items: [HandoffItem] = []
         var failures: [HandoffFailure] = []
         for source in sources {
-            progress("Guardando «\(source.session.name)»…")
+            progress(String(localized: "Guardando «\(source.session.name)»…"))
             let folder = staging.appendingPathComponent(source.session.id.uuidString, isDirectory: true)
             do {
                 items.append(try item(source, into: folder))
@@ -83,7 +83,7 @@ public struct HandoffExporter: Sendable {
         var code: HandoffCode?
         var remotes: [String] = []
         if !source.project.isScratch {
-            guard fm.fileExists(atPath: directory) else { throw HandoffError("No existe la carpeta \(directory).") }
+            guard fm.fileExists(atPath: directory) else { throw HandoffError(String(localized: "No existe la carpeta \(directory).")) }
             remotes = remoteURLs(in: directory)
             code = try captureCode(in: directory, key: source.session.id.uuidString, into: folder)
         }
@@ -134,7 +134,7 @@ public struct HandoffExporter: Sendable {
                             "GIT_COMMITTER_NAME": "Havebee", "GIT_COMMITTER_EMAIL": "havebee@localhost"]
             let commit = git.run(["commit-tree", tree, "-p", head, "-m", "Havebee: cambios sin commitear"],
                                  in: directory, timeout: git.timeout, environment: identity)
-            guard commit.ok, !commit.output.isEmpty else { throw HandoffError("No pude guardar los cambios: \(commit.errorMessage)") }
+            guard commit.ok, !commit.output.isEmpty else { throw HandoffError(String(localized: "No pude guardar los cambios: \(commit.errorMessage)")) }
             snapshot = commit.output
             let names = git.run(["diff", "--name-only", "--no-renames", head, commit.output], in: directory)
             changed = names.output.split(separator: "\n").count
@@ -146,7 +146,7 @@ public struct HandoffExporter: Sendable {
         if snapshot != nil || unpushed > 0 {
             let ref = "refs/havebee/handoff/\(key)"
             let update = git.run(["update-ref", ref, snapshot ?? head], in: directory)
-            guard update.ok else { throw HandoffError("No pude preparar el código: \(update.errorMessage)") }
+            guard update.ok else { throw HandoffError(String(localized: "No pude preparar el código: \(update.errorMessage)")) }
             defer { git.run(["update-ref", "-d", ref], in: directory) }
             let file = folder.appendingPathComponent("code.bundle")
             let created = git.run(["bundle", "create", file.path, ref, "--not", "--remotes"], in: directory, timeout: 900)
@@ -154,7 +154,7 @@ public struct HandoffExporter: Sendable {
                 bundle = "code.bundle"
                 bundleSize = (try? fm.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value
             } else if !created.errorMessage.contains("empty bundle") {
-                throw HandoffError("No pude guardar el código: \(created.errorMessage)")
+                throw HandoffError(String(localized: "No pude guardar el código: \(created.errorMessage)"))
             }
         }
         return HandoffCode(branch: branch, head: head, snapshot: snapshot, tree: tree, upstream: upstream, bundle: bundle,

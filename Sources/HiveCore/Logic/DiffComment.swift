@@ -22,16 +22,18 @@ public struct DiffComment: Identifiable, Equatable, Sendable {
     public static func place(_ lines: [DiffLine]) -> String {
         let new = lines.compactMap(\.newNumber)
         let numbers = new.isEmpty ? lines.compactMap(\.oldNumber) : new
-        guard let first = numbers.first, let last = numbers.last else { return "sin número de línea" }
-        let place = first == last ? "línea \(first)" : "líneas \(first) a \(last)"
-        return new.isEmpty ? place + (first == last ? ", borrada" : ", borradas") : place
+        guard let first = numbers.first, let last = numbers.last else { return String(localized: "sin número de línea") }
+        // Como texto: un número de línea no lleva separador de miles.
+        let (from, to) = (String(first), String(last))
+        if new.isEmpty { return first == last ? String(localized: "línea \(from), borrada") : String(localized: "líneas \(from) a \(to), borradas") }
+        return first == last ? String(localized: "línea \(from)") : String(localized: "líneas \(from) a \(to)")
     }
 
     public var place: String { Self.place(lines) }
 
     /// Fuera de su diff, un comentario sobre la parte preparada lo aclara: si después cambiaste el archivo, sus
     /// líneas están en otro lugar.
-    public var fullPlace: String { staged ? place + " (parte preparada con git add)" : place }
+    public var fullPlace: String { staged ? String(localized: "\(place) (parte preparada con git add)") : place }
 
     /// La última línea del comentario en el diff de ahora, para mostrarlo debajo. Nil si esas líneas ya no están
     /// tal cual.
@@ -75,7 +77,7 @@ public enum DiffCommentMessage {
 
     public static func text(_ comments: [DiffComment]) -> String {
         let ordered = sorted(comments)
-        let title = ordered.count == 1 ? "Un comentario sobre los cambios:" : "\(ordered.count) comentarios sobre los cambios:"
+        let title = ordered.count == 1 ? String(localized: "Un comentario sobre los cambios:") : String(localized: "\(ordered.count) comentarios sobre los cambios:")
         let items = ordered.enumerated().map { index, comment in
             let number = ordered.count == 1 ? "" : "\(index + 1). "
             return "\(number)\(comment.path), \(comment.fullPlace):\n\(snippet(comment.lines))\n\(comment.note.trimmingCharacters(in: .whitespacesAndNewlines))"
@@ -101,7 +103,7 @@ public enum DiffCommentMessage {
             }
             return sign + (line.text.count > maxLineLength ? line.text.prefix(maxLineLength) + "…" : line.text)
         }
-        if lines.count > maxLines { rows.append("… (\(lines.count - maxLines) líneas más)") }
+        if lines.count > maxLines { rows.append(String(localized: "… (\(lines.count - maxLines) líneas más)")) }
         let code = rows.joined(separator: "\n")
         // Un archivo Markdown puede tener sus propias comillas: la cerca tiene que ser más larga.
         var fence = "```"

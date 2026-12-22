@@ -42,13 +42,13 @@ public enum AgentCatalog {
 
     public static func effortLabel(_ effort: String) -> String {
         switch effort {
-        case "none": "Ninguno"
-        case "minimal": "Mínimo"
-        case "low": "Bajo"
-        case "medium": "Medio"
-        case "high": "Alto"
-        case "xhigh": "Muy alto"
-        case "max": "Máximo"
+        case "none": String(localized: "Ninguno")
+        case "minimal": String(localized: "Mínimo")
+        case "low": String(localized: "Bajo")
+        case "medium": String(localized: "Medio")
+        case "high": String(localized: "Alto")
+        case "xhigh": String(localized: "Muy alto")
+        case "max": String(localized: "Máximo")
         default: effort
         }
     }

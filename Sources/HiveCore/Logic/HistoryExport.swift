@@ -11,9 +11,9 @@ public enum HistoryExport {
 
     public static func plainText(_ entry: HistoryEntry, agent: String) -> String {
         switch entry.role {
-        case .user: return "Vos: \(entry.text)"
+        case .user: return String(localized: "Vos: \(entry.text)")
         case .assistant: return "\(entry.agent?.label ?? agent): \(entry.text)"
-        case .system: return "Aviso automático: \(entry.text)"
+        case .system: return String(localized: "Aviso automático: \(entry.text)")
         case .marker:
             // Un corte, con la frase clara y el código de la API entre paréntesis.
             let marker = HistoryStore.markerTitle(entry.text)
@@ -206,8 +206,8 @@ public enum HistoryExport {
     /// Separador de día: «Hoy», «Ayer», «21 sept» (con el año si no es este).
     public static func dayLabel(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                                 locale: Locale = AppLanguage.locale) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Hoy" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Ayer" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Hoy") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return String(localized: "Ayer") }
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)
         if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
         return date.formatted(style)

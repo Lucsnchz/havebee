@@ -73,20 +73,20 @@ extension AgentEventInterpreter {
             // No manda `notify`: sin esto quedaba «Trabajando» hasta que la regla del silencio decía
             // «Espera tu respuesta.», como si hubiera terminado bien. (Uno que cortaste vos queda en `idle`.)
             outcome.status = .failed
-            outcome.notification = signal.message.map { "Un error frenó el turno: \($0)" } ?? stopFailureText("unknown")
+            outcome.notification = signal.message.map { String(localized: "Un error frenó el turno: \($0)") } ?? stopFailureText("unknown")
         }
         return outcome
     }
 
-    static let startupQuestion = "Te pregunta algo antes de empezar"
+    static let startupQuestion = String(localized: "Te pregunta algo antes de empezar")
 
     private static func blockedText(_ signal: AgentSignal) -> String {
         let detail = signal.message.map { ": \($0)" } ?? ""
         return switch signal.need {
-        case .permission: signal.message.map { "Pide permiso: \($0)" } ?? permissionNotification
-        case .question: "Te hace una pregunta\(detail)"
-        case .auth: "Necesita que inicies sesión\(detail)"
-        case nil: "Necesita que le respondas para seguir\(detail)"
+        case .permission: signal.message.map { String(localized: "Pide permiso: \($0)") } ?? permissionNotification
+        case .question: String(localized: "Te hace una pregunta\(detail)")
+        case .auth: String(localized: "Necesita que inicies sesión\(detail)")
+        case nil: String(localized: "Necesita que le respondas para seguir\(detail)")
         }
     }
 }

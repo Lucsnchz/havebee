@@ -26,42 +26,42 @@ public struct ToolAction: Equatable, Sendable {
         switch tool {
         case "Bash", "Shell", "run_terminal_command", "run_terminal_cmd":
             request = text("command", limit: 120).map { "Bash: \($0)" }
-            doing = "Corriendo " + (input?["command"]?.string.flatMap(Self.shortCommand) ?? "un comando")
+            doing = input?["command"]?.string.flatMap(Self.shortCommand).map { String(localized: "Corriendo \($0)") } ?? String(localized: "Corriendo un comando")
         case "Edit", "MultiEdit", "Write", "NotebookEdit", "search_replace", "write":
             let path = file("file_path", "notebook_path", "path", "target_notebook")
-            request = path.map { "editar \(AgentEventInterpreter.relative($0, to: cwd))" }
-            doing = "Editando " + (name(path) ?? "un archivo")
+            request = path.map { String(localized: "editar \(AgentEventInterpreter.relative($0, to: cwd))") }
+            doing = name(path).map { String(localized: "Editando \($0)") } ?? String(localized: "Editando un archivo")
         case "Read", "read_file":
             let path = file("file_path", "target_file", "path")
-            request = path.map { "leer \(AgentEventInterpreter.relative($0, to: cwd))" }
-            doing = "Leyendo " + (name(path) ?? "un archivo")
+            request = path.map { String(localized: "leer \(AgentEventInterpreter.relative($0, to: cwd))") }
+            doing = name(path).map { String(localized: "Leyendo \($0)") } ?? String(localized: "Leyendo un archivo")
         case "LS", "list_dir":
-            doing = "Mirando " + (name(file("path", "target_directory")) ?? "la carpeta")
+            doing = name(file("path", "target_directory")).map { String(localized: "Mirando \($0)") } ?? String(localized: "Mirando la carpeta")
         case "Grep", "grep":
-            doing = "Buscando " + (text("pattern").map { "«\($0)»" } ?? "en el código")
+            doing = text("pattern").map { String(localized: "Buscando «\($0)»") } ?? String(localized: "Buscando en el código")
         case "Glob":
-            doing = "Buscando archivos" + (text("pattern").map { " «\($0)»" } ?? "")
+            doing = text("pattern").map { String(localized: "Buscando archivos «\($0)»") } ?? String(localized: "Buscando archivos")
         case "WebFetch", "web_fetch":
             let url = text("url", limit: 2000)
-            request = url.map { "abrir \($0)" }
-            doing = "Leyendo " + (url.flatMap { URL(string: $0)?.host() } ?? "una página web")
+            request = url.map { String(localized: "abrir \($0)") }
+            doing = url.flatMap { URL(string: $0)?.host() }.map { String(localized: "Leyendo \($0)") } ?? String(localized: "Leyendo una página web")
         case "WebSearch", "web_search":
             let query = text("query", limit: 2000)
-            request = query.map { "buscar en la web «\($0)»" }
-            doing = "Buscando en la web" + (text("query").map { " «\($0)»" } ?? "")
+            request = query.map { String(localized: "buscar en la web «\($0)»") }
+            doing = text("query").map { String(localized: "Buscando en la web «\($0)»") } ?? String(localized: "Buscando en la web")
         case "Task", "Agent", "spawn_subagent":
-            request = "lanzar un subagente" + (text("description", limit: 2000).map { ": \($0)" } ?? "")
-            doing = "Con un subagente" + (text("description").map { ": \($0)" } ?? "")
+            request = text("description", limit: 2000).map { String(localized: "lanzar un subagente: \($0)") } ?? String(localized: "lanzar un subagente")
+            doing = text("description").map { String(localized: "Con un subagente: \($0)") } ?? String(localized: "Con un subagente")
         case "Skill":
-            doing = "Usando el skill" + (text("skill", "command").map { " \($0)" } ?? "")
+            doing = text("skill", "command").map { String(localized: "Usando el skill \($0)") } ?? String(localized: "Usando un skill")
         case "TaskOutput", "BashOutput", "task_output":
-            doing = "Esperando una tarea en segundo plano"
+            doing = String(localized: "Esperando una tarea en segundo plano")
         case "TaskStop", "KillShell", "kill_task":
-            doing = "Cortando una tarea en segundo plano"
+            doing = String(localized: "Cortando una tarea en segundo plano")
         case "AskUserQuestion", "ask_user_question":
-            doing = "Preguntándote algo"
+            doing = String(localized: "Preguntándote algo")
         case "ExitPlanMode", "exit_plan_mode":
-            doing = "Mostrándote su plan"
+            doing = String(localized: "Mostrándote su plan")
         // Cosas suyas: su lista de pendientes, buscar qué herramientas tiene.
         case "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ToolSearch", "todo_write", "search_tool":
             break
@@ -70,11 +70,11 @@ public struct ToolAction: Equatable, Sendable {
             let pieces = (tool.hasPrefix("mcp__") ? String(tool.dropFirst(5)) : tool).components(separatedBy: "__")
             if pieces.count >= 2 {
                 let named = "\(pieces.dropFirst().joined(separator: "__")) (MCP \(pieces[0]))"
-                request = "usar \(named)"
-                doing = "Usando \(named)"
+                request = String(localized: "usar \(named)")
+                doing = String(localized: "Usando \(named)")
             } else {
-                request = tool.hasPrefix("mcp__") ? "usar \(tool)" : nil
-                doing = "Usando \(tool)"
+                request = tool.hasPrefix("mcp__") ? String(localized: "usar \(tool)") : nil
+                doing = String(localized: "Usando \(tool)")
             }
         }
         self.request = request ?? tool

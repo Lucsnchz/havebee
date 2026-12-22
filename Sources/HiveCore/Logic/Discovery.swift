@@ -33,13 +33,13 @@ public enum CommandSuggestions {
         func requires(_ name: String) -> Bool { composer?["require"]?[name] != nil || composer?["require-dev"]?[name] != nil }
         let servedByHerd = laravel && herd?.host(for: root) != nil
         if laravel {
-            if !servedByHerd { found.append(Suggestion(name: "Servidor Laravel", command: "php artisan serve")) }
+            if !servedByHerd { found.append(Suggestion(name: String(localized: "Servidor Laravel"), command: "php artisan serve")) }
             // `listen` y no `work`: vuelve a cargar el código en cada job, así toma lo que acaba de cambiar el agente.
-            found.append(Suggestion(name: "Cola", command: "php artisan queue:listen --tries=1"))
+            found.append(Suggestion(name: String(localized: "Cola"), command: "php artisan queue:listen --tries=1"))
             found.append(Suggestion(name: "Tests", command: "php artisan test"))
             // Pest 5 corre solo los tests que tocó el cambio (TIA). Necesita Xdebug o PCOV: Herd trae Xdebug.
             if let pest = lockedMajor("pestphp/pest", lock: json("composer.lock")), pest >= 5 {
-                found.append(Suggestion(name: "Tests afectados", command: herd == nil ? "vendor/bin/pest --tia" : "herd coverage vendor/bin/pest --tia"))
+                found.append(Suggestion(name: String(localized: "Tests afectados"), command: herd == nil ? "vendor/bin/pest --tia" : "herd coverage vendor/bin/pest --tia"))
             }
             if requires("laravel/pail") { found.append(Suggestion(name: "Logs", command: "php artisan pail")) }
             if requires("laravel/pint") { found.append(Suggestion(name: "Pint", command: "vendor/bin/pint --dirty")) }
@@ -81,7 +81,7 @@ public enum CommandSuggestions {
         if hasViteScript { parts.append(("vite", "#fdba74", "\(runner) dev")) }
         guard parts.count > 1 else { return nil }
         let commands = parts.map { "\"\($0.command)\"" }.joined(separator: " ")
-        return Suggestion(name: "Dev con Herd",
+        return Suggestion(name: String(localized: "Dev con Herd"),
                           command: "npx concurrently -c \"\(parts.map(\.color).joined(separator: ","))\" \(commands) --names=\(parts.map(\.name).joined(separator: ",")) --kill-others")
     }
 
@@ -89,20 +89,20 @@ public enum CommandSuggestions {
     /// `installDebug` ni `testDebugUnitTest`: las tareas llevan el sabor (`installLocalDebug`), y el id
     /// instalado suma los `applicationIdSuffix` (`com.app.local`), así que se usa el sabor del día a día.
     static func gradleSuggestions(_ app: AndroidApp?) -> [Suggestion] {
-        var found = [Suggestion(name: "Compilar debug", command: "./gradlew assembleDebug")]
+        var found = [Suggestion(name: String(localized: "Compilar debug"), command: "./gradlew assembleDebug")]
         // Sin el build.gradle de la app (u otro nombre de módulo) quedan las tareas de siempre, sin logcat.
         let variant: AndroidApp.Variant?
         if let app { variant = app.debugVariant } else { variant = AndroidApp.Variant(flavor: nil, applicationId: nil) }
         if let variant {
             let task = (variant.flavor.map(AndroidApp.capitalizedFirst) ?? "") + "Debug"
             let label = variant.flavor.map { " (\($0))" } ?? ""
-            found.append(Suggestion(name: "Instalar en el teléfono\(label)", command: "./gradlew install\(task)"))
+            found.append(Suggestion(name: String(localized: "Instalar en el teléfono\(label)"), command: "./gradlew install\(task)"))
             found.append(Suggestion(name: "Tests\(label)", command: "./gradlew test\(task)UnitTest"))
         }
         found.append(Suggestion(name: "Lint", command: "./gradlew lint"))
         if let variant, let id = variant.applicationId {
             let label = variant.flavor.map { " (\($0))" } ?? ""
-            found.append(Suggestion(name: "Logcat de la app\(label)", command: "adb logcat --pid=$(adb shell pidof -s \(id))"))
+            found.append(Suggestion(name: String(localized: "Logcat de la app\(label)"), command: "adb logcat --pid=$(adb shell pidof -s \(id))"))
         }
         return found
     }

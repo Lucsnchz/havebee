@@ -41,22 +41,22 @@ public struct ConflictPrompt: Equatable, Sendable {
         switch choice {
         case .markResolved:
             guard hasMarkers else { return nil }
-            return ConflictPrompt(message: "Todavía quedan marcadores de conflicto (<<<<<<<) en \(file): si lo marcás como resuelto, van así al commit.",
-                                  confirmTitle: "Marcar igual")
+            return ConflictPrompt(message: String(localized: "Todavía quedan marcadores de conflicto (<<<<<<<) en \(file): si lo marcás como resuelto, van así al commit."),
+                                  confirmTitle: String(localized: "Marcar igual"))
         case .mine, .theirs:
             let mine = choice == .mine
             let side = resolution(for: choice, swapsOursAndTheirs: swapsOursAndTheirs)
             // DU: lo borró HEAD («ours»); UD: lo borró la otra rama («theirs»); DD: las dos.
             let deletes = (side == .ours && ["DU", "DD"].contains(code)) || (side == .theirs && ["UD", "DD"].contains(code))
-            let confirmTitle = mine ? "Sí, usar la mía" : "Sí, usar la de ellos"
+            let confirmTitle = mine ? String(localized: "Sí, usar la mía") : String(localized: "Sí, usar la de ellos")
             if deletes {
                 let message = mine
-                    ? "Tu versión borró \(file): el archivo se borra y se pierden los cambios de ellos."
-                    : "La versión de ellos borró \(file): el archivo se borra y se pierden tus cambios."
+                    ? String(localized: "Tu versión borró \(file): el archivo se borra y se pierden los cambios de ellos.")
+                    : String(localized: "La versión de ellos borró \(file): el archivo se borra y se pierden tus cambios.")
                 return ConflictPrompt(message: message, confirmTitle: confirmTitle)
             }
-            let lost = mine ? "los cambios de ellos" : "tus cambios"
-            return ConflictPrompt(message: "Se descartan \(lost) en \(file), también lo que hayas arreglado a mano.",
+            return ConflictPrompt(message: mine ? String(localized: "Se descartan los cambios de ellos en \(file), también lo que hayas arreglado a mano.")
+                                      : String(localized: "Se descartan tus cambios en \(file), también lo que hayas arreglado a mano."),
                                   confirmTitle: confirmTitle)
         }
     }

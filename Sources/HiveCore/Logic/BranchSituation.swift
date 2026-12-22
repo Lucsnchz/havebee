@@ -28,10 +28,10 @@ public enum BranchSituation: Equatable, Sendable {
     /// Lo que dicen el chip del encabezado y la tarjeta de la rama.
     public var label: String {
         switch self {
-        case .worktree: "Worktree"
-        case .main: "Carpeta principal"
-        case .inactive, .blocked: "Inactiva"
-        case .missing: "Sin carpeta"
+        case .worktree: String(localized: "Worktree")
+        case .main: String(localized: "Carpeta principal")
+        case .inactive, .blocked: String(localized: "Inactiva")
+        case .missing: String(localized: "Sin carpeta")
         }
     }
 

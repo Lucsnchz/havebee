@@ -6,10 +6,10 @@ public enum SessionHint {
     /// `home`: el nombre de la computadora donde vive, si no es esta.
     public static func text(for session: Session, status: SessionStatus, notice: String?, doing: String?, home: String?) -> String {
         if status == .dormant {
-            if let home { return "Está en \(home)" }
-            if session.sentAway != nil { return "Está en tu otro dispositivo" }
+            if let home { return String(localized: "Está en \(home)") }
+            if session.sentAway != nil { return String(localized: "Está en tu otro dispositivo") }
             if session.wasInterrupted(status: status) {
-                return "Quedó a mitad de una tarea: sigue " + (session.pendingWork?.onlyIfAsked == true ? "si tocás «Retomar» en el Inicio" : "al abrirla")
+                return session.pendingWork?.onlyIfAsked == true ? String(localized: "Quedó a mitad de una tarea: sigue si tocás «Retomar» en el Inicio") : String(localized: "Quedó a mitad de una tarea: sigue al abrirla")
             }
         }
         let label = status.label(for: session.kind)

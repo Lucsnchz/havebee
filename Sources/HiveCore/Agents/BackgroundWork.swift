@@ -65,5 +65,5 @@ public enum BackgroundRule {
         now.timeIntervalSince(lastEvent) > quiet
     }
 
-    public static let expiredNotification = "Las tareas en segundo plano no dan señales hace 15 minutos."
+    public static let expiredNotification = String(localized: "Las tareas en segundo plano no dan señales hace 15 minutos.")
 }
