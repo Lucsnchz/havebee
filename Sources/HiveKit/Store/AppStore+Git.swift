@@ -244,9 +244,12 @@ extension AppStore {
             refreshGit()
             return false
         }
+        let dormant = shownDormantSessions()
         mainHeads[ctx.project.id] = name
         confirmedHeads.insert(ctx.project.id)
         refreshGit()
+        // La de al lado también esperaba esta rama.
+        defer { wake(dormant) }
         switch pending.after {
         case .createSession(let kind, let start): createSession(branchId: pending.branchId, kind: kind, start: start)
         case .openSession(let id):
@@ -410,9 +413,7 @@ extension AppStore {
             mainHeads = merged
             scheduleSave()
         }
-        for id in dormant {
-            if let ctx = sessionContext(id), isActive(ctx.branch, in: ctx.project) { activate(id) }
-        }
+        wake(dormant)
         // Las que abriste antes de saber la rama de su carpeta: si las seguís mirando, ahora sí se
         // lanzan (o quedan dormidas, si resultó que la carpeta está en otra rama).
         let waiting = awaitingHead
@@ -492,6 +493,13 @@ extension AppStore {
         shownSessions.filter { id in
             guard let ctx = sessionContext(id) else { return false }
             return runtimes[id]?.status == .dormant && !isActive(ctx.branch, in: ctx.project)
+        }
+    }
+
+    /// Lanza las que siguen a la vista y ya tienen su rama activa (ver `shownDormantSessions`).
+    private func wake(_ dormant: [UUID]) {
+        for id in shownSessions where dormant.contains(id) {
+            if let ctx = sessionContext(id), isActive(ctx.branch, in: ctx.project) { activate(id) }
         }
     }
 

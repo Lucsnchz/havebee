@@ -188,6 +188,30 @@ struct StoreBesideTests {
         #expect(panes(w) == "A|C*")
     }
 
+    @Test("Hacer el checkout que esperaban las dos lanza las dos, no solo la que tocaste")
+    func checkout() async throws {
+        for creates in [false, true] {
+            let world = TestWorld(), repo = GitRepo(name: "tienda")
+            let made = ProcessCommandRunner().run("/usr/bin/git", ["branch", "feature"], cwd: repo.path, environment: [:])
+            #expect(made.ok, "\(made.errorMessage)")
+            let sessions = ["A", "B"].map { Session(name: $0, kind: .claude, createdAt: .reference) }
+            let feature = Branch(name: "feature", mode: .main, sessions: sessions)
+            let project = Project(name: "tienda", path: repo.path, branches: [Branch(name: "main", mode: .main), feature])
+            try StateStore(file: world.paths.stateFile).save(HiveState(
+                projects: [project], selection: .session(sessions[0].id), mainHeads: [project.id: "main"],
+                pairs: [project.id: SessionPair(left: sessions[0].id, right: sessions[1].id)]))
+            let store = world.makeStore()
+            await store.refreshGitNow()
+            for session in sessions { store.activate(session.id) }
+            #expect(world.processes.launches.isEmpty)
+            if creates { store.requestNewSession(branchId: feature.id, kind: .codex) } else { store.openInactiveSession(sessions[0].id) }
+            #expect(await store.performCheckout(try #require(store.pendingCheckout)))
+            if creates, case .session(let id)? = store.selection { store.activate(id) }
+            #expect(store.shownSessions.count == 2 && store.shownSessions.allSatisfy { store.runtimes[$0]?.isRunning == true }, "\(creates)")
+            #expect(world.processes.launches.count == 2)
+        }
+    }
+
     @Test("Si una sola pasa a otra rama, el panel se cierra; si van las dos, siguen juntas")
     func changesBranch() throws {
         for (running, left) in [(["A"], "A*"), (["B"], "A*"), (["A", "B"], "A*|B")] {
