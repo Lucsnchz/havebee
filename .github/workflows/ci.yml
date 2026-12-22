@@ -37,11 +37,11 @@ jobs:
         run: scripts/build-app.sh
       - name: Verify app signature and bundled notices
         run: |
-          codesign --verify --deep --strict build/Hive.app
-          test -s build/Hive.app/Contents/Resources/LICENSE
-          test -s build/Hive.app/Contents/Resources/THIRD_PARTY_NOTICES.md
-          test -s build/Hive.app/Contents/Resources/LICENSES/SwiftTerm-MIT.txt
-          test -s build/Hive.app/Contents/Resources/Credits.rtf
+          codesign --verify --deep --strict build/Havebee.app
+          test -s build/Havebee.app/Contents/Resources/LICENSE
+          test -s build/Havebee.app/Contents/Resources/THIRD_PARTY_NOTICES.md
+          test -s build/Havebee.app/Contents/Resources/LICENSES/SwiftTerm-MIT.txt
+          test -s build/Havebee.app/Contents/Resources/Credits.rtf
 
   secrets:
     name: Secret scan
