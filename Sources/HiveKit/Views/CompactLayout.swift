@@ -357,6 +357,8 @@ struct ProjectTabBar: View {
         .onChange(of: isDragging) { _, dragging in
             if !dragging { withAnimation(slide) { strip.endGesture() } }
         }
+        // Clic con la rueda: lo mismo que la ✕ y que ⌘W (pregunta si el agente está trabajando, y se deshace).
+        .onAppear { strip.middleClick = { [store] in store.requestArchive($0) } }
         .onDisappear { strip.endGesture() }
     }
 

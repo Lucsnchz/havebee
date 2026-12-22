@@ -129,7 +129,7 @@ La vista de cada rama muestra botones para crear sesiones, una tarjeta por sesi�
 - **Sitio y GitLab**: «Abrir sitio» abre la rama en el navegador (Herd o `polyscope.json`). El menú del remoto tiene «Traer cambios», «Publicar rama», «Crear MR en GitLab» (publica si hace falta y abre el MR), los MR de la rama y los pipelines (en GitHub, PR y Actions). Publicar y traer se cancelan con la ✕ junto al spinner.
 - **Uso y límites**: cuánto contexto ocupa cada sesión de Claude y Codex (un anillito en la barra, «Conviene usar /compact» desde 80 %) y qué porcentaje usaste de los límites de 5 horas y semanal, al pie del sidebar y del riel. Un clic en esos indicadores abre «IAs y uso», con Claude, Codex, Gemini y Grok, su estado de instalación y los límites y reinicios disponibles. Gemini y Grok aparecen aunque Hive todavía no lea sus límites. Sin porcentajes queda un botón «IAs» para abrir el mismo panel. Al pasar el 90 % de un límite llega una notificación, una sola vez hasta que se reinicie (ninguna si Claude ya está en pausa por ese límite).
 - **Diff**: clic en un archivo de «Cambios» y ves qué cambió, con la lista de archivos al costado (↑/↓ para pasar de uno a otro). En un conflicto, «Usar la mía», «Usar la de ellos» y «Marcar resuelto» piden confirmación en la misma barra.
-- **Archivar**: la ✕ de una pestaña (o ⌘W) archiva la sesión: deja de correr pero conserva su conversación. Las archivadas están al final de la vista de la rama, con «Restaurar» y «Ver historial», y también en el buscador.
+- **Archivar**: la ✕ de una pestaña (o ⌘W, o un clic con la rueda del mouse en la pestaña) archiva la sesión: deja de correr pero conserva su conversación. Las archivadas están al final de la vista de la rama, con «Restaurar» y «Ver historial», y también en el buscador.
 - **Antes de cortar, pregunta**: ⌘W, ⌘R, ⌘. y ⌘Q piden confirmación si un agente está trabajando o esperando permiso, o si una Terminal tiene un proceso corriendo (`npm run dev`, un build).
 - **Deshacer**: archivar, quitar un proyecto, borrar un comando o quitar un MCP muestran «Deshacer» unos segundos abajo, y también vale ⌘Z.
 
@@ -158,6 +158,8 @@ Todo Hive se maneja con el teclado. Los atajos están en los menús **Sesión** 
 | ⌘+ (o ⌘=), ⌘−, ⌘0 | Agrandar, achicar y volver al tamaño normal del texto de las terminales |
 | ⌘O | Agregar proyecto |
 | ⌘Z | Deshacer lo último (archivar, quitar un proyecto, borrar un comando o quitar un MCP) |
+
+Con el mouse, los botones laterales hacen lo mismo que ⇧⌘[ y ⇧⌘]: el de atrás va a la sesión anterior y el de adelante a la siguiente.
 
 En la terminal: ⌥ más una letra compone ñ, tildes y @; ⌥←/⌥→ saltan de a palabras; Shift+Enter (o ⌥Enter) hace salto de línea en un agente; Esc frena el turno de un agente; ⌘clic abre la ruta o el enlace bajo el puntero.
 

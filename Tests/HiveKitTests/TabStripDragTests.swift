@@ -14,16 +14,23 @@ private final class ActiveWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Un paso de la rueda sobre la ventana de un test. El de verdad sale de un CGEvent, que no deja elegir la ventana.
-private final class WheelEvent: NSEvent {
+/// La rueda y los otros botones del mouse sobre la ventana de un test. Los de verdad salen de un CGEvent, que no
+/// deja elegir la ventana.
+final class MouseEvent: NSEvent {
+    var kind = NSEvent.EventType.scrollWheel
     var target: NSWindow?
     var point = NSPoint.zero
+    var button = 0
     var delta = CGSize.zero
     var precise = false
     var gesture: NSEvent.Phase = []
     var momentum: NSEvent.Phase = []
 
-    override var type: NSEvent.EventType { .scrollWheel }
+    override var type: NSEvent.EventType { kind }
+    override var buttonNumber: Int { button }
+    override var clickCount: Int { 1 }
+    override var eventNumber: Int { 0 }
+    override var pressure: Float { 1 }
     override var window: NSWindow? { target }
     override var windowNumber: Int { target?.windowNumber ?? 0 }
     override var locationInWindow: NSPoint { point }
@@ -150,7 +157,7 @@ final class TabBarBench {
     /// La rueda del mouse o el trackpad (`phase`) en un punto de la ventana. Devuelve cuánto corrió la tira.
     func scroll(_ dy: CGFloat, dx: CGFloat = 0, at point: NSPoint, precise: Bool = false, phase: NSEvent.Phase = [],
                 momentum: NSEvent.Phase = []) -> CGFloat {
-        let event = WheelEvent()
+        let event = MouseEvent()
         (event.target, event.point, event.delta, event.precise) = (window, point, CGSize(width: dx, height: dy), precise)
         (event.gesture, event.momentum) = (phase, momentum)
         let before = offset
@@ -158,9 +165,18 @@ final class TabBarBench {
             NSApp.sendEvent(event)
         } else {
             // Lo que la tira deja pasar lo mueve AppKit, y eso no se puede simular: alcanza con que no lo tome.
-            _ = (strip.anchor as? TabStripAnchor.AnchorView)?.wheel(event)
+            _ = (strip.anchor as? TabStripAnchor.AnchorView)?.handle(event)
         }
         return offset - before
+    }
+
+    /// Aprieta la rueda en un punto y la suelta en otro (o en el mismo).
+    func middleClick(_ down: NSPoint, up: NSPoint? = nil, button: Int = 2) {
+        for (type, point) in [(NSEvent.EventType.otherMouseDown, down), (.otherMouseUp, up ?? down)] {
+            let event = MouseEvent()
+            (event.kind, event.target, event.point, event.button) = (type, window, point, button)
+            NSApp.sendEvent(event)
+        }
     }
 
     /// Aprieta, mueve de a poco y no suelta.
@@ -389,6 +405,19 @@ struct TabStripDragTests {
         try await b.click(cross("C"))
         #expect(b.tabs.tabs == "B A X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
         #expect(b.tabs.store.undoAction?.message == "Archivaste «C»")
+    }
+
+    @Test("Clic con la rueda archiva la pestaña que tocás, sin abrirla; soltar en otra no hace nada")
+    func middleClick() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        try b.middleClick(b.point("B"))
+        try await b.settle()
+        #expect(b.tabs.tabs == "A C X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
+        #expect(b.tabs.store.undoAction?.message == "Archivaste «B»")
+        try b.middleClick(b.point("A"), up: b.point("C"))
+        try b.middleClick(b.point("A"), button: 3)
+        b.middleClick(NSPoint(x: 1290, y: 20)) // donde no hay pestañas
+        #expect(b.tabs.tabs == "A C X Y")
     }
 
     @Test("Con agentes trabajando se arrastra igual")

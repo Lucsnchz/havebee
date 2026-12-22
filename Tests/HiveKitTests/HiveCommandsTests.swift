@@ -79,6 +79,31 @@ struct HiveCommandsTests {
         #expect(HiveNavigator.closeDecision(selection: nil, keyWindowIsMain: true, sheetOpen: false) == .closeWindow)
     }
 
+    @Test("Los botones laterales pasan de sesión solo en la ventana principal, sin hojas")
+    func sideButtons() throws {
+        #expect(HiveNavigator.sideButtonDelta(button: 3, windowIsMain: true, sheetOpen: false) == -1)
+        #expect(HiveNavigator.sideButtonDelta(button: 4, windowIsMain: true, sheetOpen: false) == 1)
+        #expect(HiveNavigator.sideButtonDelta(button: 2, windowIsMain: true, sheetOpen: false) == nil) // la rueda
+        #expect(HiveNavigator.sideButtonDelta(button: 3, windowIsMain: false, sheetOpen: false) == nil)
+        #expect(HiveNavigator.sideButtonDelta(button: 3, windowIsMain: true, sheetOpen: true) == nil)
+
+        // En el orden de las pestañas, y dando la vuelta, como ⇧⌘[ y ⇧⌘].
+        let w = try TabsWorld()
+        w.store.moveTab(w.id("X"), to: 1)
+        w.store.select(.session(w.id("A")))
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        func press(_ button: Int) -> Bool {
+            let event = MouseEvent()
+            (event.kind, event.target, event.button) = (.otherMouseDown, window, button)
+            return HiveNavigator.handleOtherMouse(event, store: w.store)
+        }
+        #expect(!press(4) && w.store.selection == .session(w.id("A"))) // Ajustes u otra ventana
+        window.identifier = NSUserInterfaceItemIdentifier(HiveApplication.mainWindowId)
+        #expect(press(4) && w.store.selection == .session(w.id("X")))
+        #expect(press(3) && press(3) && w.store.selection == .session(w.id("Y")))
+    }
+
     @Test("⌘. detiene la sesión solo en la ventana principal; en una hoja u otra ventana cancela")
     func stopDecision() {
         let id = UUID()

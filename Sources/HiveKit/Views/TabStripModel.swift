@@ -51,6 +51,9 @@ final class TabStripModel {
     /// Una vista del mismo tamaño que la tira, para llegar al desplazamiento de AppKit: el de SwiftUI no
     /// se puede mover de a poco en macOS 14.
     @ObservationIgnored weak var anchor: NSView?
+    /// Qué hacer con un clic de la rueda en una pestaña.
+    @ObservationIgnored var middleClick: (UUID) -> Void = { _ in }
+    @ObservationIgnored private var middlePressed: UUID?
     @ObservationIgnored private var tabs: [TabStrip.Tab] = []
     /// Cancelaste con Escape: lo que queda del gesto, hasta soltar el botón, no hace nada.
     @ObservationIgnored private var isCancelled = false
@@ -114,6 +117,23 @@ final class TabStripModel {
 
     /// Moviste la tira vos: se deja de buscar la pestaña elegida.
     func stopRevealing() { revealing?.cancel() }
+
+    // MARK: Clic con la rueda
+
+    /// Cuenta si la apretás y la soltás en la misma pestaña, como un clic común. SwiftUI no tiene uno propio.
+    /// `x` es desde el comienzo de la tira. Devuelve true si se ocupó.
+    func middleButton(down: Bool, x: CGFloat) -> Bool {
+        guard drag == nil else { return false }
+        let tab = frames.first { $0.value.minX <= x && x < $0.value.maxX }?.key
+        guard down else {
+            defer { middlePressed = nil }
+            guard let tab, tab == middlePressed else { return false }
+            middleClick(tab)
+            return true
+        }
+        middlePressed = tab
+        return tab != nil
+    }
 
     // MARK: Arrastrar
 
@@ -223,7 +243,7 @@ final class TabStripModel {
 }
 
 /// Va detrás de las pestañas, con su mismo tamaño: le da a `TabStripModel` el desplazamiento de la tira y
-/// hace que la rueda del mouse la mueva de costado.
+/// hace que la rueda del mouse la mueva de costado y que apretarla sobre una pestaña cuente como un clic.
 struct TabStripAnchor: NSViewRepresentable {
     let strip: TabStripModel
 
@@ -237,35 +257,42 @@ struct TabStripAnchor: NSViewRepresentable {
     final class AnchorView: NSView {
         weak var strip: TabStripModel?
         private var observer: NSObjectProtocol?
-        private var wheelMonitor: Any?
+        private var mouseMonitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let observer { NotificationCenter.default.removeObserver(observer) }
-            if let wheelMonitor { NSEvent.removeMonitor(wheelMonitor) }
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
             observer = nil
-            wheelMonitor = nil
+            mouseMonitor = nil
             guard window != nil, let clip = enclosingScrollView?.contentView else { return }
             clip.postsBoundsChangedNotifications = true
             observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip,
                                                               queue: nil) { [weak self] _ in
                 MainActor.assumeIsolated { self?.strip?.scrolled() }
             }
-            wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                MainActor.assumeIsolated { self?.wheel(event) ?? false } ? nil : event
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseDown, .otherMouseUp]) { [weak self] event in
+                MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
             }
+        }
+
+        /// Solo lo que pasa sobre la tira de esta ventana, sin una hoja encima. Devuelve true si se ocupó.
+        func handle(_ event: NSEvent) -> Bool {
+            guard event.window === window, window?.attachedSheet == nil, let scroll = enclosingScrollView,
+                  scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
+            if event.type == .scrollWheel { return wheel(event, visible: scroll.bounds.width) }
+            guard event.buttonNumber == 2 else { return false }
+            return strip?.middleButton(down: event.type == .otherMouseDown, x: convert(event.locationInWindow, from: nil).x) ?? false
         }
 
         /// La rueda de un mouse es vertical y no tiene fases; el trackpad (y Shift con la rueda, que llega de
         /// costado) ya mueve la tira solo.
-        func wheel(_ event: NSEvent) -> Bool {
-            guard event.window === window, event.phase.isEmpty, event.momentumPhase.isEmpty,
-                  event.scrollingDeltaX == 0, event.scrollingDeltaY != 0,
-                  let scroll = enclosingScrollView, scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
+        private func wheel(_ event: NSEvent, visible: CGFloat) -> Bool {
+            guard event.phase.isEmpty, event.momentumPhase.isEmpty, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0
             else { return false }
             strip?.stopRevealing()
             return strip?.scroll(by: TabStrip.wheelDelta(event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
-                                                         visible: scroll.bounds.width)) ?? false
+                                                         visible: visible)) ?? false
         }
     }
 }

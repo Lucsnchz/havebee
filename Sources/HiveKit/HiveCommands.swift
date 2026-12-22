@@ -526,6 +526,25 @@ enum HiveNavigator {
         reveal(store, session: next)
     }
 
+    /// Los botones laterales del mouse: el de atrás va a la sesión anterior y el de adelante a la siguiente. Solo
+    /// en la ventana principal y sin hojas abiertas: en Ajustes o en el buscador, lo de atrás no se mueve.
+    static func sideButtonDelta(button: Int, windowIsMain: Bool, sheetOpen: Bool) -> Int? {
+        guard windowIsMain, !sheetOpen else { return nil }
+        return switch button {
+        case 3: -1
+        case 4: 1
+        default: nil
+        }
+    }
+
+    /// Devuelve true si se ocupó del clic (y no hay que seguir pasándolo).
+    static func handleOtherMouse(_ event: NSEvent, store: AppStore) -> Bool {
+        guard let delta = sideButtonDelta(button: event.buttonNumber, windowIsMain: isMain(event.window),
+                                          sheetOpen: event.window?.attachedSheet != nil) else { return false }
+        goToAdjacentSession(store, delta: delta)
+        return true
+    }
+
     static func goToAdjacentProject(_ store: AppStore, delta: Int) {
         guard let next = SessionNavigation.adjacentProject(of: store.currentProjectId, delta: delta, in: orderedProjects(store)) else { return }
         open(store, project: next)

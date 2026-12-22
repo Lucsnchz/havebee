@@ -39,6 +39,7 @@ public struct HiveApplication: App {
 
 final class HiveAppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
+    private var mouseMonitor: Any?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Hive tiene una sola ventana: sin pestañas de ventana (y sin «Nueva pestaña» en ⌘T).
@@ -67,6 +68,10 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
             }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 let handled = MainActor.assumeIsolated { HiveCommands.handleKeyDown(event) }
+                return handled ? nil : event
+            }
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
+                let handled = MainActor.assumeIsolated { HiveNavigator.handleOtherMouse(event, store: store) }
                 return handled ? nil : event
             }
         }
