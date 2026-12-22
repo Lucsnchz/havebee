@@ -83,37 +83,48 @@ final class WindowBench: MouseBench {
     init(_ daily: DailyWorld, layout: HiveLayout = .compact, appearance: NSAppearance.Name = .darkAqua,
          size: CGSize = CGSize(width: 1920, height: 1000), panel: String = "", theme: TerminalPreferences.Theme = .system,
          material: FloatingMaterial = .translucent, active: Bool = false, stats: UsageStats = .shared) async throws {
-        _ = NSApplication.shared
         self.daily = daily
-        preferences.defaults.set(layout.rawValue, forKey: "layout")
-        preferences.defaults.set(panel, forKey: "sessionSidePanel")
-        preferences.defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
+        window = try await Self.window(of: daily.store, now: daily.world.now, defaults: preferences.defaults, layout: layout, appearance: appearance,
+                                       size: size, panel: panel, theme: theme, material: material, active: active, stats: stats)
+    }
+
+    static func window(of store: AppStore, now: Date, defaults: UserDefaults, layout: HiveLayout = .compact,
+                       appearance: NSAppearance.Name = .darkAqua, size: CGSize, panel: String = "", theme: TerminalPreferences.Theme = .system,
+                       material: FloatingMaterial = .translucent, active: Bool = false, stats: UsageStats = .shared) async throws -> NSWindow {
+        _ = NSApplication.shared
+        defaults.set(layout.rawValue, forKey: "layout")
+        defaults.set(panel, forKey: "sessionSidePanel")
+        defaults.set(theme.rawValue, forKey: TerminalPreferences.themeKey)
         // Cada terminal lee sus ajustes por su cuenta: sin esto quedaba con el tema de la app.
-        for terminal in daily.store.runtimes.values.compactMap(\.terminal) { TerminalTheme.apply(to: terminal, defaults: preferences.defaults) }
-        let view = ContentView(stats: stats).environment(daily.store).environment(\.hiveNow, daily.world.now)
-            .environment(\.floatingMaterial, material).defaultAppStorage(preferences.defaults)
+        for terminal in store.runtimes.values.compactMap(\.terminal) { TerminalTheme.apply(to: terminal, defaults: defaults) }
+        let view = ContentView(stats: stats).environment(store).environment(\.hiveNow, now)
+            .environment(\.floatingMaterial, material).defaultAppStorage(defaults)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Como la que arma SwiftUI, el contenido sigue debajo de la barra (con el árbol, así no se dibuja la lista).
         let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .miniaturizable]
         // `active`: como la que estás usando. En las demás, macOS se guarda el primer clic.
-        window = (active ? ActiveWindow.self : NSWindow.self).init(
+        let window = (active ? ActiveWindow.self : NSWindow.self).init(
             contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size),
             styleMask: layout == .compact ? style.union(.fullSizeContentView) : style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
-        window.contentView = NSHostingView(rootView: view)
+        window.contentView = NSHostingView(rootView: active ? AnyView(view.environment(\.controlActiveState, .key)) : AnyView(view))
         window.setContentSize(size)
         window.toolbarStyle = layout == .compact ? .unifiedCompact : .unified
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(900))
         window.titleVisibility = layout == .compact ? .hidden : .visible
         try await Task.sleep(for: .milliseconds(200))
+        return window
     }
 
     deinit { MainActor.assumeIsolated { window.close() } }
 
     /// La ventana como imagen. La terminal se esconde: `cacheDisplay` la pinta de blanco.
-    func image() throws -> NSBitmapImageRep {
+    func image() throws -> NSBitmapImageRep { try Self.image(of: window) }
+
+    /// Con `terminals`, la terminal va aparte, encima de su fondo.
+    static func image(of window: NSWindow, terminals drawn: Bool = false) throws -> NSBitmapImageRep {
         let frame = try #require(window.contentView?.superview)
         let terminals = Self.terminals(in: frame)
         terminals.forEach { $0.isHidden = true }
@@ -121,6 +132,20 @@ final class WindowBench: MouseBench {
         frame.layoutSubtreeIfNeeded()
         let rep = try #require(Snapshot.bitmap(for: frame))
         frame.cacheDisplay(in: frame.bounds, to: rep)
+        guard drawn else { return rep }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        for terminal in terminals {
+            let place = terminal.convert(terminal.bounds, to: frame), context = try #require(NSGraphicsContext.current).cgContext
+            context.saveGState()
+            context.translateBy(x: place.minX, y: frame.isFlipped ? frame.bounds.height - place.maxY : place.minY)
+            // Antes de escribir borra lo suyo: en una capa, así queda el fondo.
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            terminal.draw(terminal.bounds)
+            context.endTransparencyLayer()
+            context.restoreGState()
+        }
         return rep
     }
 
