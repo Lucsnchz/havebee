@@ -100,7 +100,9 @@ struct StoreSecondOpinionTests {
         start.prompt = "Mirá solo los tests"
         s.store.requestNewSession(branchId: main.id, kind: .codex, start: start)
         #expect(s.store.pendingCheckout?.after == .createSession(.codex, start))
-        s.store.pendingCheckout = nil
+        s.store.cancelCheckout(try #require(s.store.pendingCheckout))
+        #expect(s.store.pendingCheckout == nil)
+        #expect(s.store.undoAction?.message == "Guardé tu pedido: vuelve cuando pidas otra vez la segunda opinión")
         s.store.openNewSession(branchId: main.id, kind: .codex)
         #expect(s.store.newSessionTarget?.start == SessionStart())
         s.store.openSecondOpinion(on: id, from: .codex)
