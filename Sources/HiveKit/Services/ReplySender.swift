@@ -32,9 +32,14 @@ enum ReplySender {
         case permission
         /// En pausa por el límite de uso: el Enter elegiría en el menú de Claude.
         case limit
-        /// Corre, pero todavía no lee lo que se le pega.
+        /// Recién se abrió: todavía no lee lo que se le pega, o puede estar preguntando algo.
         case starting
+        /// Hace rato que se abrió y no avisó nada: puede seguir preguntando algo, o es uno que no avisa.
+        case silent
     }
+
+    /// Cuánto se le da a un agente para avisar que arrancó.
+    static let startupTime: TimeInterval = 15
 
     static func obstacle(to sessionId: UUID, store: AppStore) -> Obstacle? {
         guard store.sessionContext(sessionId) != nil else { return .missing }
@@ -112,7 +117,7 @@ enum ReplySender {
                 terminal?.sendInput([13])
             }
             return .typed
-        case .closed, .starting:
+        case .closed, .starting, .silent:
             // Sin proceso no hay a quién escribirle: abrimos la sesión y dejamos el texto a mano.
             handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
                      alert: AppAlert(title: "Copié tu respuesta", message: "Pegala cuando arranque la sesión."))
@@ -123,10 +128,17 @@ enum ReplySender {
     /// Manda un texto de varias líneas como un solo pedido, sin abrir la sesión ni tocar el portapapeles.
     /// Si no puede ir entero, no escribe nada: sin pegado entre corchetes se perderían los saltos de línea.
     /// El Enter espera más que en `send`, para que un agente termine de recibir un pegado largo.
-    static func deliver(_ text: String, to sessionId: UUID, store: AppStore, submitDelay: Duration = .milliseconds(400)) async -> Delivery {
+    /// Mientras el agente no avisó nada, ese Enter podría contestar lo que pregunta al arrancar: no se manda,
+    /// salvo que ya haya pasado un rato y lo pidas igual (`evenIfSilent`).
+    static func deliver(_ text: String, to sessionId: UUID, store: AppStore, submitDelay: Duration = .milliseconds(400),
+                        evenIfSilent: Bool = false) async -> Delivery {
         if let obstacle = obstacle(to: sessionId, store: store) { return .blocked(obstacle) }
-        guard let terminal = store.runtimes[sessionId]?.terminal, terminal.terminalStateSnapshot().bracketedPasteMode else {
+        guard let rt = store.runtimes[sessionId], let terminal = rt.terminal, terminal.terminalStateSnapshot().bracketedPasteMode else {
             return .blocked(.starting)
+        }
+        if !rt.hasSpoken, !evenIfSilent {
+            let launched = store.sessionContext(sessionId)?.session.lastLaunchedAt ?? .distantPast
+            return .blocked((0..<startupTime).contains(store.environment.now().timeIntervalSince(launched)) ? .starting : .silent)
         }
         terminal.sendInput(payload(text, bracketed: true)[...])
         try? await Task.sleep(for: submitDelay)

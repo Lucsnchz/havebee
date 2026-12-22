@@ -17,6 +17,7 @@ struct DiffCommentStoreTests {
         let (terminal, sent) = try f.launch()
         terminal.feed(text: "\u{1B}[?2004h")
         #expect(await waitUntil { terminal.terminalStateSnapshot().bracketedPasteMode })
+        f.store.handle([HiveEvent(sessionId: f.session.id, source: "claude", name: "SessionStart", payload: ["source": "startup"])])
         return (terminal, sent)
     }
 
@@ -56,6 +57,60 @@ struct DiffCommentStoreTests {
         #expect(await ReplySender.deliver("x", to: UUID(), store: f.store) == .blocked(.missing))
         #expect(sent().isEmpty)
         #expect(f.pasteboard.string(forType: .string) == nil && f.store.alert == nil && f.store.selection == nil)
+    }
+
+    @Test("Recién abierta o retomada, no se le escribe hasta que avisa que arrancó: puede estar preguntando algo",
+          arguments: [SessionKind.claude, .codex, .grok])
+    func waitsForTheAgent(kind: SessionKind) async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(kind)
+        var sent: [UInt8] = []
+        func deliver(evenIfSilent: Bool = false) async -> ReplySender.Delivery {
+            await ReplySender.deliver("uno\ndos", to: session.id, store: w.store, submitDelay: .zero, evenIfSilent: evenIfSilent)
+        }
+        /// La terminal de esta ejecución ya lee lo que se le pega, pero el agente todavía no avisó nada.
+        func readsPaste() async throws {
+            let terminal = try #require(rt.terminal)
+            sent = []
+            let original = terminal.onUserInput
+            terminal.onUserInput = { data in
+                sent += data
+                original?(data)
+            }
+            terminal.feed(text: "\u{1B}[?2004h")
+            #expect(await waitUntil { terminal.terminalStateSnapshot().bracketedPasteMode })
+        }
+        try await readsPaste()
+        #expect(await deliver() == .blocked(.starting))
+        // Pasó un rato y sigue sin avisar: tampoco se contesta a ciegas.
+        w.world.advance(ReplySender.startupTime)
+        #expect(await deliver() == .blocked(.silent))
+        #expect(sent.isEmpty && rt.status == .idle)
+        try w.started(session)
+        #expect(await deliver() == .sent)
+        #expect(sent == ReplySender.pasteStart + Array("uno\ndos".utf8) + ReplySender.pasteEnd + [13])
+
+        // Retomada: espera a que avise otra vez, y ya quieta y lista se le puede mandar enseguida.
+        w.store.relaunch(session.id)
+        try await readsPaste()
+        #expect(await deliver() == .blocked(.starting) && sent.isEmpty)
+        try w.started(session)
+        #expect(await deliver() == .sent && sent.last == 13)
+    }
+
+    @Test("A un agente que nunca avisa se le puede mandar igual, pero no encima de un permiso")
+    func evenIfSilent() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        // Sin leer lo que se le pega, se perderían los saltos de línea.
+        #expect(await ReplySender.deliver("x", to: session.id, store: w.store, submitDelay: .zero, evenIfSilent: true) == .blocked(.starting))
+        terminal.feed(text: "\u{1B}[?2004h")
+        #expect(await waitUntil { terminal.terminalStateSnapshot().bracketedPasteMode })
+        rt.status = .attention
+        #expect(await ReplySender.deliver("x", to: session.id, store: w.store, submitDelay: .zero, evenIfSilent: true) == .blocked(.permission))
+        rt.status = .idle
+        #expect(await ReplySender.deliver("x", to: session.id, store: w.store, submitDelay: .zero, evenIfSilent: true) == .sent)
     }
 
     @Test("Si pide permiso justo antes del Enter, el Enter no va")

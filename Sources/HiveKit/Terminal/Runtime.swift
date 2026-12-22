@@ -87,6 +87,9 @@ public final class SessionRuntime {
     @ObservationIgnored var workingSince: Date?
     /// Recibimos al menos un evento del agente (hooks / notify) en esta ejecución.
     @ObservationIgnored var hooksSeen = false
+    /// El agente ya avisó algo, por sus hooks o con su señal: lo que pregunta al arrancar (si confiás en la carpeta,
+    /// si aceptás un MCP nuevo) quedó atrás.
+    var hasSpoken: Bool { hooksSeen || turnSignal != nil }
     /// Subagentes o workflows que siguen trabajando después de que el agente principal terminó su
     /// turno. Mientras haya, la sesión figura trabajando aunque la terminal esté quieta.
     public internal(set) var backgroundAgents = 0

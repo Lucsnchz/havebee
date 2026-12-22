@@ -81,7 +81,8 @@ struct DiffCommentSheetTests {
         }
 
         /// Deja una sesión corriendo y lista para recibir un pegado, y anota lo que se le escribe.
-        func run(_ id: UUID) async throws -> () -> [UInt8] {
+        /// `speaks`: ya avisó que arrancó.
+        func run(_ id: UUID, speaks: Bool = true) async throws -> () -> [UInt8] {
             store.activate(id)
             let terminal = try #require(store.runtimes[id]?.terminal)
             var sent: [UInt8] = []
@@ -92,6 +93,11 @@ struct DiffCommentSheetTests {
             }
             terminal.feed(text: "\u{1B}[?2004h")
             #expect(await waitUntil { terminal.terminalStateSnapshot().bracketedPasteMode })
+            if speaks, id == claude {
+                store.handle([HiveEvent(sessionId: id, source: "claude", name: "SessionStart", payload: ["source": "startup"])])
+            } else if speaks {
+                store.handle(AgentSignal(app: "codex", state: .idle), from: terminal, session: id)
+            }
             return { sent }
         }
     }
@@ -213,6 +219,26 @@ struct DiffCommentSheetTests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(try await mouse.press("\r", code: 0x24, .command))
         #expect(await waitUntil { sent().last == 13 && f.review.comments.isEmpty })
+    }
+
+    @Test("Recién abierta no se le escribe; si pasa un rato y no avisa que arrancó, lo decidís vos")
+    func notReady() async throws {
+        let f = try await Fixture()
+        let sent = try await f.run(f.claude, speaks: false)
+        try f.comment("app/Order.php", 5, 5, "Sacalo de la configuración")
+        let mouse = await open(f)
+        #expect(try await mouse.press("\r", code: 0x24, .command))
+        try await Task.sleep(for: .milliseconds(200))
+        mouse.capture("comentar-15-arrancando")
+        f.world.advance(ReplySender.startupTime)
+        #expect(try await mouse.press("\r", code: 0x24, .command))
+        try await Task.sleep(for: .milliseconds(200))
+        mouse.capture("comentar-16-no-avisa")
+        #expect(sent().isEmpty && f.review.comments.count == 1)
+        // «Mandar igual»
+        try await mouse.click(CGPoint(x: 1000, y: 625))
+        #expect(await waitUntil { f.review.comments.isEmpty })
+        #expect(sent().last == 13)
     }
 
     @Test("Si pide permiso justo antes del Enter, dice que ya quedaron escritos ahí, también al volver a abrir la hoja")

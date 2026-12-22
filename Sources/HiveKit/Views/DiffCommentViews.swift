@@ -197,8 +197,8 @@ struct DiffCommentBar: View {
     let open: (DiffComment) -> (() -> Void)?
     let dismiss: () -> Void
     @State private var isSending = false
-    /// La sesión que en el último intento todavía no leía lo que se le pega.
-    @State private var notReady: UUID?
+    /// La sesión que en el último intento todavía no había avisado que arrancó.
+    @State private var notReady: (session: UUID, obstacle: ReplySender.Obstacle)?
     @State private var showsAll = false
     @State private var copied = false
 
@@ -256,7 +256,7 @@ struct DiffCommentBar: View {
             }
             Button(copied ? "Copiado" : "Copiar") { copy(comments) }
                 .help("Copiar los comentarios, con su archivo, línea y código")
-            Button(isSending ? "Mandando…" : comments.count == 1 ? "Mandar comentario" : "Mandar \(comments.count) comentarios", action: send)
+            Button(isSending ? "Mandando…" : comments.count == 1 ? "Mandar comentario" : "Mandar \(comments.count) comentarios") { send() }
                 .buttonStyle(.hiveProminent)
                 // Mientras escribís uno, ⌘↩ lo agrega.
                 .keyboardShortcut(review.draft == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
@@ -309,6 +309,7 @@ struct DiffCommentBar: View {
     private struct Warning {
         var text: String
         var action: (title: String, help: String, run: () -> Void)?
+        var offersSending = false
     }
 
     private func warning(_ session: Session) -> Warning? {
@@ -327,9 +328,13 @@ struct DiffCommentBar: View {
         case .closed, .missing:
             if store.runtimes[session.id]?.status.isStopping == true { return Warning(text: "\(name) se está cerrando.") }
             return Warning(text: "\(name) está cerrada.", action: ("Abrirla", "Abrir la sesión de fondo, sin salir del diff", { launch(session.id) }))
-        case .starting, nil: break
+        case .starting, .silent, nil: break
         }
-        if notReady == session.id { return Warning(text: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.") }
+        if let notReady, notReady.session == session.id {
+            guard notReady.obstacle == .silent else { return Warning(text: "\(name) todavía está arrancando. Probá de nuevo en unos segundos.") }
+            return Warning(text: "\(name) no avisó que arrancó. Fijate si está preguntando algo: mandarlos podría contestarlo.",
+                           action: goThere, offersSending: true)
+        }
         if hasDraft {
             return Warning(text: "\(name) tiene algo escrito sin mandar: va a ir junto con los comentarios.", action: goThere)
         }
@@ -357,6 +362,10 @@ struct DiffCommentBar: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let action = warning.action { Button(action.title, action: action.run).help(action.help) }
+            if warning.offersSending {
+                Button("Mandar igual") { send(evenIfSilent: true) }
+                    .help("Mandarlos sin esperar a que avise")
+            }
         }
     }
 
@@ -364,14 +373,14 @@ struct DiffCommentBar: View {
 
     /// Busca a quién van recién acá: SwiftUI puede quedarse con la primera versión de la acción de un atajo, y ⌘↩
     /// mandaría a la sesión que estaba elegida antes.
-    private func send() {
+    private func send(evenIfSilent: Bool = false) {
         guard let session = recipient else { return }
         review.saveDraft()
         let comments = review.comments
         isSending = true
         notReady = nil
         Task {
-            let delivery = await ReplySender.deliver(DiffCommentMessage.text(comments), to: session.id, store: store)
+            let delivery = await ReplySender.deliver(DiffCommentMessage.text(comments), to: session.id, store: store, evenIfSilent: evenIfSilent)
             isSending = false
             switch delivery {
             case .sent:
@@ -379,7 +388,7 @@ struct DiffCommentBar: View {
                 store.showNotice("Le mandé \(comments.count == 1 ? "el comentario" : "\(comments.count) comentarios") a «\(session.name)»")
                 dismiss()
             case .unsubmitted(.permission), .unsubmitted(.limit): review.markWritten(in: session.id)
-            case .blocked(.starting): notReady = session.id
+            case .blocked(let obstacle) where obstacle == .starting || obstacle == .silent: notReady = (session.id, obstacle)
             case .blocked, .unsubmitted: break // Ya lo dice el aviso de la sesión.
             }
         }

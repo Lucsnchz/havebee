@@ -27,6 +27,12 @@ struct AgentNoticeWorld {
         store.handle([HiveEvent(sessionId: session.id, source: session.kind.rawValue, name: name, payload: payload)])
     }
 
+    /// Lo primero que avisa al arrancar: Claude y Grok con un hook, Codex con su señal.
+    func started(_ session: Session) throws {
+        guard session.kind == .codex else { return event(session, "SessionStart") }
+        store.handle(AgentSignal(app: "codex", state: .idle), from: try #require(store.runtimes[session.id]?.terminal), session: session.id)
+    }
+
     func current(_ session: Session) throws -> Session { try #require(store.sessionContext(session.id)?.session) }
     var activity: Activity { get throws { store.activity(of: try #require(store.scratchProject)) } }
 }
