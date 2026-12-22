@@ -402,6 +402,24 @@ struct SectionTitle: View {
     }
 }
 
+/// El título de una hoja con formulario. Va afuera: el de la primera sección mide lo mismo que los otros.
+struct SheetTitle: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(HiveFont.title)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.horizontal, .top], 20)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Sección de una vista de detalle: título y, opcionalmente, algo a la derecha (ej. «Agregar»).
 struct DetailSection<Trailing: View, Content: View>: View {
     let title: String

@@ -279,7 +279,7 @@ struct ViewRenderTests {
         let demo = try demo()
         let id = demo.project.id
         let defaults = demo.defaults
-        await check(NewBranchSheet(projectId: id).environment(demo.store), size: CGSize(width: 500, height: 620), name: "08-nueva-rama",
+        await check(NewBranchSheet(projectId: id).environment(demo.store), size: CGSize(width: 500, height: 638), name: "08-nueva-rama",
                     defaults: defaults)
         await check(CustomizeProjectSheet(projectId: id).environment(demo.store), size: CGSize(width: 470, height: 520), name: "09-personalizar",
                     defaults: defaults)

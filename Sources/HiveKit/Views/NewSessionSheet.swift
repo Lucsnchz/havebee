@@ -22,8 +22,9 @@ struct NewSessionSheet: View {
     var body: some View {
         let availability = AgentAvailability.shared(for: store)
         VStack(spacing: 0) {
+            SheetTitle(title)
             Form {
-                Section(title) {
+                Section {
                     if isSecondOpinion {
                         Label {
                             Text(availability.isInstalled(kind)

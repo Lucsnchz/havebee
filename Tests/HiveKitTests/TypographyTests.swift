@@ -104,6 +104,21 @@ struct TypographyTests {
         try await Self.expect("Order.php", HiveFont.panelTitle, in: sheet, CGRect(x: 327, y: 4, width: 78, height: 36))
     }
 
+    @Test("«Nueva rama» y «Nueva sesión» llevan el mismo título que las otras hojas")
+    func sheetTitles() async throws {
+        let store = TestWorld().makeStore(), repo = GitRepo(name: "tienda"), defaults = SnapshotDefaults().defaults
+        await store.addProject(at: repo.path)
+        let project = try #require(store.repoProjects.first), branch = try #require(project.branches.first)
+        let size = CGSize(width: 500, height: 560), area = CGRect(x: 10, y: 8, width: 480, height: 44)
+        let newBranch = try #require(await Snapshot.render(NewBranchSheet(projectId: project.id).environment(store),
+                                                           size: size, name: "letra-04-nueva-rama", defaults: defaults).first)
+        try await Self.expect("Nueva rama en tienda", HiveFont.title, in: newBranch, area)
+        let target = NewSessionTarget(branchId: branch.id, kind: .claude)
+        let newSession = try #require(await Snapshot.render(NewSessionSheet(target: target).environment(store),
+                                                            size: size, name: "letra-05-nueva-sesion", defaults: defaults).first)
+        try await Self.expect("Nueva sesión en tienda › \(branch.name)", HiveFont.title, in: newSession, area)
+    }
+
     // MARK: - Que no vuelvan los tamaños sueltos
 
     /// Lo que no puede estar en una vista: un tamaño escrito a mano, un estilo del sistema (`.caption` mide 10 puntos) o

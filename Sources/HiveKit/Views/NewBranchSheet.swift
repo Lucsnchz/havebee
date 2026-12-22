@@ -62,6 +62,7 @@ struct NewBranchSheet: View {
     var body: some View {
         let project = store.project(projectId)
         VStack(spacing: 0) {
+            SheetTitle("Nueva rama en \(project?.name ?? "")")
             Form {
                 Section {
                     Picker("Origen", selection: $isNew) {
@@ -77,8 +78,6 @@ struct NewBranchSheet: View {
                     } else {
                         existingBranchRows
                     }
-                } header: {
-                    Text("Nueva rama en \(project?.name ?? "")")
                 }
 
                 if !noCommits {

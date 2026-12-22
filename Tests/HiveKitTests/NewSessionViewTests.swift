@@ -85,14 +85,14 @@ struct NewSessionViewTests {
         let branch = try #require(store.repoProjects.first?.branches.first)
         let defaults = SnapshotDefaults().defaults
         await check(NewSessionSheet(target: NewSessionTarget(branchId: branch.id, kind: .claude)).environment(store),
-                    size: CGSize(width: 500, height: 515), name: "w1-01-nueva-sesion", defaults: defaults)
+                    size: CGSize(width: 500, height: 533), name: "w1-01-nueva-sesion", defaults: defaults)
         let start = SessionStart(prompt: "Agregá validación de stock al checkout.\n\n- Si no alcanza, mostrá cuántas quedan.\n- Sumá los tests.",
                                  model: "gpt-7-prueba", effort: "high", permissions: .readOnly)
         await check(NewSessionSheet(target: NewSessionTarget(branchId: branch.id, kind: .codex, start: start)).environment(store),
-                    size: CGSize(width: 500, height: 570), name: "w1-02-nueva-sesion-codex", defaults: defaults)
+                    size: CGSize(width: 500, height: 588), name: "w1-02-nueva-sesion-codex", defaults: defaults)
         let long = SessionStart(prompt: String(repeating: "a ", count: SessionStart.maxPromptBytes))
         await check(NewSessionSheet(target: NewSessionTarget(branchId: branch.id, kind: .claude, start: long)).environment(store),
-                    size: CGSize(width: 500, height: 535), name: "w1-03-pedido-muy-largo", defaults: defaults)
+                    size: CGSize(width: 500, height: 553), name: "w1-03-pedido-muy-largo", defaults: defaults)
     }
 
     @Test("Nueva rama: el pedido aparece con Claude, Codex y Grok, y no con Gemini ni la terminal")
@@ -203,7 +203,7 @@ struct NewSessionViewTests {
             #expect(try itemHeight() > 0)
             store.openSecondOpinion(on: id, from: other)
             await check(NewSessionSheet(target: try #require(store.newSessionTarget)).environment(store),
-                        size: CGSize(width: 500, height: 550), name: name, defaults: defaults)
+                        size: CGSize(width: 500, height: 592), name: name, defaults: defaults)
             world.processes.installed = [try #require(kind.binary)]
             await AgentAvailability.shared(for: store).refresh().value
             #expect(try itemHeight() == 0)
