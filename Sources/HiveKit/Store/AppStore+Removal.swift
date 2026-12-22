@@ -47,7 +47,7 @@ extension AppStore {
             let stopping = Self.stoppingSummary(commands: commandRuns.filter { $0.branchId == id && $0.running }.count,
                                                 sessions: ctx.branch.sessions.filter { runtimes[$0.id]?.isRunning == true }.count)
             let message = [stopping, remoteSummary([id]), worktree ? nil : "La rama de git no se borra.",
-                           worktree ? "Podés quitarlo de Havebee conservando la carpeta, o borrar el worktree del disco." : nil,
+                           worktree ? "Podés quitarla de Havebee y conservar la carpeta, o borrar el worktree del disco." : nil,
                            accountSync == nil ? nil : "La rama se quita también de tus otras computadoras."]
                 .compactMap { $0 }.joined(separator: " ")
             pendingRemoval = PendingRemoval(item: item, title: "¿Quitar la rama «\(ctx.branch.name)»?", message: message, isWorktree: worktree)

@@ -314,7 +314,7 @@ struct AppStoreProjectTests {
         #expect(worktree.worktreePath != nil)
         store.requestRemoval(.branch(worktree.id))
         #expect(store.pendingRemoval?.isWorktree == true)
-        #expect(store.pendingRemoval?.message == "Podés quitarlo de Havebee conservando la carpeta, o borrar el worktree del disco.")
+        #expect(store.pendingRemoval?.message == "Podés quitarla de Havebee y conservar la carpeta, o borrar el worktree del disco.")
         store.requestRemoval(.branch(project.branches[0].id))
         #expect(store.pendingRemoval?.isWorktree == false)
         #expect(store.pendingRemoval?.message == "La rama de git no se borra.")
@@ -330,7 +330,7 @@ struct AppStoreProjectTests {
         store.saveCommand(projectId: project.id, commandId: nil, name: "Cola", command: "php artisan queue:work")
         for command in try #require(store.project(project.id)?.commands) { store.run(command.id, projectId: project.id, branchId: worktree.id) }
         store.requestRemoval(.branch(worktree.id))
-        #expect(store.pendingRemoval?.message == "Se detienen 2 comandos y 1 sesión. Podés quitarlo de Havebee conservando la carpeta, o borrar el worktree del disco.")
+        #expect(store.pendingRemoval?.message == "Se detienen 2 comandos y 1 sesión. Podés quitarla de Havebee y conservar la carpeta, o borrar el worktree del disco.")
         store.requestRemoval(.project(project.id))
         #expect(store.pendingRemoval?.message == "Se detienen 2 comandos y 1 sesión. Sus ramas, sesiones y comandos se quitan de Havebee. No se borra nada del disco: la carpeta y el repo quedan como están.")
         #expect(AppStore.stoppingSummary(commands: 1, sessions: 0) == "Se detiene 1 comando.")
