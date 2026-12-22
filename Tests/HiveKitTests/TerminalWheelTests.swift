@@ -6,7 +6,7 @@ import Testing
 
 /// Un evento de scroll dirigido a una ventana del test. `NSEvent` no se puede crear con estos datos y una
 /// ventana, así que los contesta esta subclase; no sale del proceso.
-private final class WheelEvent: NSEvent {
+final class WheelEvent: NSEvent {
     private let point: NSPoint
     private weak var target: NSWindow?
     private let delta: CGFloat

@@ -69,6 +69,8 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     private var isPastingAsUser = false
     /// Lo que Codex preguntó al arrancar y todavía no contestaste.
     private var startupQuestion: AgentSignal?
+    /// Una tecla o la rueda está moviendo el scroll (ver `TerminalScrollBar.scrolled`).
+    private var isScrollingByHand = false
 
     /// Cómo se llama en SwiftTerm la vista que dibuja su barra de desplazamiento.
     static let builtInScrollIndicator = NSUserInterfaceItemIdentifier("SwiftTermOverlayScrollerIndicator")
@@ -193,6 +195,11 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard !flags.contains(.command), !flags.contains(.control) else { return false }
 
+        if event.keyCode == TerminalKeys.Code.pageUp || event.keyCode == TerminalKeys.Code.pageDown {
+            scrollingByHand { keyDown(with: event) }
+            return true
+        }
+
         // Shift+Enter y ⌥Enter en un agente: salto de línea en el prompt (ESC CR en un solo envío).
         if preservesScrollbackOnClear,
            event.keyCode == TerminalKeys.Code.returnKey || event.keyCode == TerminalKeys.Code.keypadEnter,
@@ -245,15 +252,27 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     @discardableResult
     func handleScrollWheel(_ event: NSEvent) -> Bool {
         let delta = event.scrollingDeltaY
-        guard delta != 0, event.phase.isEmpty, event.momentumPhase.isEmpty, !event.hasPreciseScrollingDeltas,
-              // Con ⌥ la rueda mueve el scroll de la terminal aunque el programa use el mouse.
-              currentMouseMode == .off || event.modifierFlags.contains(.option) else { return false }
+        // Con ⌥ la rueda mueve el scroll de la terminal aunque el programa use el mouse.
+        guard delta != 0, currentMouseMode == .off || event.modifierFlags.contains(.option) else { return false }
+        scrollBar?.reveal()
+        guard event.phase.isEmpty, event.momentumPhase.isEmpty, !event.hasPreciseScrollingDeltas else { return false }
         // SwiftTerm multiplica y después redondea: con esta sensibilidad le da justo los renglones buscados.
         let lines = WheelScroll.lines(delta: delta, speed: currentPreferences.wheelSpeed)
         scrollSensitivity = CGFloat(lines) / delta
         defer { scrollSensitivity = 1 }
         scrollWheel(with: event)
         return true
+    }
+
+    private func scrollingByHand(_ body: () -> Void) {
+        isScrollingByHand = true
+        defer { isScrollingByHand = false }
+        body()
+    }
+
+    /// Ir de un resultado de la búsqueda a otro.
+    public override func performTextFinderAction(_ sender: Any?) {
+        scrollingByHand { super.performTextFinderAction(sender) }
     }
 
     // MARK: - Pegar
@@ -490,7 +509,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// La barra de desplazamiento de quien la muestra.
     private var scrollBar: TerminalScrollBar? { (superview as? TerminalHostView)?.scrollBar }
 
-    public func scrolled(source: TerminalView, position: Double) { scrollBar?.scrolled() }
+    public func scrolled(source: TerminalView, position: Double) { scrollBar?.scrolled(byHand: isScrollingByHand) }
     public func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 
     /// OSC 52: los programas pueden copiar al portapapeles. Leerlo no: queda el nil por defecto

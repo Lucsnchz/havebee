@@ -2,8 +2,8 @@ import AppKit
 import HiveCore
 
 /// Barra de desplazamiento de la terminal: va pegada al borde derecho, encima del margen, y no le saca
-/// ancho al texto. Aparece al acercar el puntero al borde (se puede agarrar) y un momento cada vez que se
-/// mueve el scroll. Reemplaza a la de SwiftTerm, que solo aparece al mover la rueda y queda más adentro.
+/// ancho al texto. Aparece al acercar el puntero al borde (se puede agarrar) y un momento cada vez que movés
+/// el scroll. Reemplaza a la de SwiftTerm, que solo aparece al mover la rueda y queda más adentro.
 final class TerminalScrollBar: NSView {
     static let width: CGFloat = 15
     /// A cuántos puntos del borde alcanza con acercar el puntero.
@@ -12,8 +12,14 @@ final class TerminalScrollBar: NSView {
     private static let minimumKnob = 40.0
 
     weak var terminal: HiveTerminalView? {
-        didSet { if terminal !== oldValue { hide(animated: false) } }
+        didSet {
+            guard terminal !== oldValue else { return }
+            wasAtEnd = isAtEnd
+            hide(animated: false)
+        }
     }
+    /// Si el último aviso encontró el scroll al final.
+    private var wasAtEnd = true
     /// El puntero está cerca del borde: la barra no se va.
     var pointerIsNear = false {
         didSet {
@@ -38,8 +44,14 @@ final class TerminalScrollBar: NSView {
 
     // MARK: - Mostrar y esconder
 
-    /// Se movió el scroll: la barra se deja ver un momento.
-    func scrolled() { reveal() }
+    /// Cambió el scroll. SwiftTerm avisa igual cuando lo corre la salida y en cada redibujo de un agente
+    /// trabajando: la barra se deja ver solo si lo moviste vos (`byHand`). La salida nunca deja el final ni
+    /// vuelve a él, así que eso también es tuyo: una búsqueda, seleccionar hacia arriba, escribir.
+    func scrolled(byHand: Bool) {
+        let moved = byHand || isAtEnd != wasAtEnd
+        wasAtEnd = isAtEnd
+        if moved { reveal() } else { contentChanged() }
+    }
 
     /// Llegó salida: si la barra está a la vista (o tendría que estarlo), sigue al contenido.
     func contentChanged() {
@@ -53,8 +65,10 @@ final class TerminalScrollBar: NSView {
     }
 
     private var canScroll: Bool { terminal?.canScroll == true }
+    private var isAtEnd: Bool { !canScroll || (terminal?.scrollPosition ?? 1) >= 1 }
 
-    private func reveal() {
+    /// Se deja ver un momento.
+    func reveal() {
         guard canScroll else {
             hide(animated: false)
             return

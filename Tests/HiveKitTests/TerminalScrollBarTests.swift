@@ -60,6 +60,72 @@ struct TerminalScrollBarTests {
         h.window.close()
     }
 
+    /// Lo que imprime un agente trabajando, sin que toques nada.
+    enum Work: String, CaseIterable {
+        /// El indicador «Pensando…»: un renglón que se redibuja en un bloque sincronizado.
+        case spinner
+        /// Salida común, que corre los renglones.
+        case output
+
+        func bytes(_ step: Int) -> [UInt8] {
+            switch self {
+            case .spinner: Array("\u{1B}[?2026h\r\u{1B}[2KPensando \(step)…\u{1B}[?2026l".utf8)
+            case .output: Array("paso \(step)\r\n".utf8)
+            }
+        }
+    }
+
+    @Test("Mientras un agente trabaja sigue escondida, estés al final o leyendo más arriba", arguments: Work.allCases, [false, true])
+    func working(work: Work, readingAbove: Bool) async throws {
+        let h = Harness()
+        defer { h.window.close() }
+        if readingAbove { h.terminal.scrollUp(lines: 100) }
+        #expect(await waitUntil { h.bar.isHidden })
+        var shown = 0
+        for step in 1...10 {
+            h.terminal.receive(work.bytes(step)[...])
+            // En pantalla, SwiftTerm avisa esto en cada cuadro que corre renglones.
+            if work == .output { h.terminal.scrolled(source: h.terminal, position: h.terminal.scrollPosition) }
+            try await Task.sleep(nanoseconds: 30_000_000)
+            if !h.bar.isHidden { shown += 1 }
+        }
+        #expect(shown == 0, "se vio en \(shown) de 10 cuadros")
+        // En cuanto movés la rueda, aparece.
+        h.terminal.handleScrollWheel(WheelEvent(1))
+        #expect(!h.bar.isHidden)
+    }
+
+    @Test("Aparece con lo que hacés vos: el trackpad, Re Pág y volver al final")
+    func byHand() async throws {
+        let h = Harness()
+        defer { h.window.close() }
+        func hides() async -> Bool { await waitUntil { h.bar.isHidden } }
+        // El trackpad lo mueve SwiftTerm; la barra acompaña el gesto.
+        #expect(!h.terminal.handleScrollWheel(WheelEvent(2, precise: true, phase: .changed)))
+        #expect(!h.bar.isHidden)
+        #expect(await hides())
+        // Dos veces: la segunda no sale del final.
+        for _ in 0..<2 {
+            let before = h.terminal.scrollPosition
+            h.terminal.processKeyEvent(try #require(Self.pageUp(in: h.window)))
+            #expect(h.terminal.scrollPosition < before && !h.bar.isHidden)
+            #expect(await hides())
+        }
+        h.terminal.scroll(toPosition: 1)
+        #expect(!h.bar.isHidden)
+        #expect(await hides())
+        // Con un programa que toma el mouse, la rueda es suya.
+        h.terminal.receive(Array("\u{1B}[?1000h".utf8)[...])
+        h.terminal.handleScrollWheel(WheelEvent(2, precise: true, phase: .changed))
+        #expect(h.bar.isHidden)
+    }
+
+    private static func pageUp(in window: NSWindow) -> NSEvent? {
+        let key = String(UnicodeScalar(UInt16(NSPageUpFunctionKey))!)
+        return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .function, timestamp: 0, windowNumber: window.windowNumber,
+                                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0x74)
+    }
+
     @Test("Se agarra con el mouse y sigue al puntero; tocar arriba o abajo avanza una pantalla")
     func drag() throws {
         let h = Harness()
