@@ -7,6 +7,7 @@ import SwiftUI
 /// las sesiones van en la barra de abajo). Cuando terminan todos, el chip se va a los 5 segundos.
 struct CommandsDock: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Todos los comandos terminaron hace un rato: el chip se esconde hasta que corra otro.
     @State private var settled = false
 
@@ -23,7 +24,7 @@ struct CommandsDock: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
                             .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .transition(.floating(from: .bottom, reduceMotion: reduceMotion))
                     }
                     DockChip()
                 }
@@ -67,9 +68,7 @@ private struct DockChip: View {
             .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+            .hiveFloating()
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

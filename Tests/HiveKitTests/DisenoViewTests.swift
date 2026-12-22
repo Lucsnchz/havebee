@@ -22,6 +22,28 @@ struct DisenoViewTests {
         }
     }
 
+    @Test("Lo que flota, con cada material, sobre una terminal oscura y una clara")
+    func floatingPieces() async {
+        let chip = HStack(spacing: 6) {
+            Image(systemName: "arrow.down").foregroundStyle(Theme.accent)
+            Text("2 mensajes nuevos")
+        }.font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 7)
+        let toast = HStack(spacing: 10) {
+            Text("Archivaste «Claude 2»")
+            Text("Deshacer").fontWeight(.semibold).foregroundStyle(Theme.accent)
+        }.font(.system(size: 12.5)).padding(.horizontal, 16).padding(.vertical, 9)
+        let reps = await Snapshot.render(VStack(spacing: 14) {
+            ForEach(FloatingMaterial.allCases, id: \.self) { material in
+                HStack(spacing: 20) {
+                    chip.modifier(FloatingSurface(material: material, shape: Capsule()))
+                    toast.modifier(FloatingSurface(material: material, shape: Capsule(), dark: true))
+                }
+            }
+        }.padding(20).background(Color(nsColor: TerminalTheme.background)),
+        size: CGSize(width: 480, height: 190), name: "diseno-07-flotantes", defaults: SnapshotDefaults().defaults)
+        #expect(reps.count == 2 && reps.allSatisfy { Snapshot.distinctColors($0) > 3 })
+    }
+
     @Test("El fondo compartido sale del tema de la terminal, y solo si coincide con el de la app")
     func surfaceColor() {
         let dark = TerminalPalette.dark.background, light = TerminalPalette.light.background

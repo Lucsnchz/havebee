@@ -341,9 +341,7 @@ struct HistoryNewMessagesButton: View {
             .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .hiveFloating()
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

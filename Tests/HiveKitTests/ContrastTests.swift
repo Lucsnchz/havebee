@@ -183,6 +183,25 @@ struct ContrastTests {
         }
     }
 
+    @Test("Lo que flota: vidrio en macOS 26, y un color parejo con «Reducir transparencia»")
+    func floatingMaterial() {
+        #expect(FloatingMaterial.current(reduceTransparency: true) == .opaque)
+        if #available(macOS 26, *) {
+            #expect(FloatingMaterial.current(reduceTransparency: false) == .glass)
+        } else {
+            #expect(FloatingMaterial.current(reduceTransparency: false) == .translucent)
+        }
+    }
+
+    @Test("El aviso que va siempre oscuro se lee sobre cualquier fondo, también de vidrio sobre una terminal blanca")
+    func darkFloatingText() {
+        let worst = HiveContrast.composite(FloatingSurface<Capsule>.darkVeil, over: .white)
+        let ratio = { (color: NSColor) in HiveContrast.ratio(HiveContrast.resolve(color, in: .darkAqua), on: worst) }
+        #expect(ratio(Theme.accentNSColor) >= 4.5 && ratio(.labelColor) >= 4.5)
+        // El rojo va solo en el ícono.
+        #expect(ratio(Theme.dangerNSColor) >= 3)
+    }
+
     /// Los archivos de HiveKit que dibujan estados de sesión (o definen los colores): los únicos que
     /// pueden usar el naranja de permiso y el verde de «te espera».
     static let statusColorFiles: Set<String> = ["DesignSystem.swift", "StatusStyle.swift", "SessionCards.swift",

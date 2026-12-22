@@ -66,12 +66,8 @@ struct GitProblemBanner: View {
                 .padding(.trailing, 8)
                 .padding(.vertical, 10)
                 .frame(maxWidth: 460)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-                // Siempre oscura, como el aviso de deshacer.
-                .environment(\.colorScheme, .dark)
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
-                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                .hiveFloating(in: RoundedRectangle(cornerRadius: 12, style: .continuous), dark: true)
+                .transition(.floating(from: .top, reduceMotion: reduceMotion))
             }
         }
         .animation(.easeOut(duration: 0.2), value: store.gitProblem)

@@ -183,6 +183,87 @@ extension View {
     func cardBackground() -> some View { hiveCard() }
 }
 
+// MARK: - Lo que flota
+
+/// El fondo de lo que flota sobre lo demás (avisos, la cápsula de comandos, el nombre en el riel).
+enum FloatingMaterial: CaseIterable {
+    /// Vidrio de macOS 26: trae su propio borde y su sombra.
+    case glass
+    /// El material translúcido de antes, con borde y sombra.
+    case translucent
+    /// Con «Reducir transparencia»: un color parejo.
+    case opaque
+
+    static func current(reduceTransparency: Bool) -> FloatingMaterial {
+        if reduceTransparency { return .opaque }
+        if #available(macOS 26, *) { return .glass }
+        return .translucent
+    }
+}
+
+struct FloatingSurface<S: InsettableShape>: ViewModifier {
+    let material: FloatingMaterial
+    let shape: S
+    /// Siempre oscuro, como un HUD: en claro, el «Deshacer» miel no se leía sobre blanco.
+    var dark = false
+
+    /// Debajo del texto del que va siempre oscuro: el vidrio solo toma el color de lo que tiene atrás.
+    static var darkVeil: NSColor { NSColor(white: 0, alpha: 0.75) }
+
+    func body(content: Content) -> some View {
+        switch material {
+        case .glass:
+            if #available(macOS 26, *) {
+                // Atrás y no alrededor: adentro del vidrio, el sistema le cambia el color al texto.
+                content.background(dark ? Color(nsColor: Self.darkVeil) : .clear, in: shape)
+                    .background { Color.clear.glassEffect(.regular, in: shape) }
+                    .modifier(DarkScheme(active: dark))
+            }
+        case .translucent: framed(content.background(.regularMaterial, in: shape))
+        case .opaque: framed(content.background(Color(nsColor: .controlBackgroundColor), in: shape))
+        }
+    }
+
+    private func framed(_ content: some View) -> some View {
+        content.overlay(shape.strokeBorder(Color.primary.opacity(material == .opaque ? 0.3 : 0.12)))
+            .modifier(DarkScheme(active: dark))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+    }
+}
+
+private struct DarkScheme: ViewModifier {
+    let active: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.environment(\.colorScheme, active ? .dark : scheme)
+    }
+}
+
+private struct HiveFloating<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let dark: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        content.modifier(FloatingSurface(material: .current(reduceTransparency: reduceTransparency), shape: shape, dark: dark))
+    }
+}
+
+extension View {
+    /// Fondo de algo que flota sobre lo demás. `dark`: siempre oscuro.
+    func hiveFloating(in shape: some InsettableShape = Capsule(), dark: Bool = false) -> some View {
+        modifier(HiveFloating(shape: shape, dark: dark))
+    }
+}
+
+extension AnyTransition {
+    /// Aparece deslizándose desde un borde; con «Reducir movimiento», en su lugar.
+    static func floating(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
+}
+
 // MARK: - Botones
 
 /// Botón principal con el acento: texto negro suave sobre miel, en claro y en oscuro. Es también el

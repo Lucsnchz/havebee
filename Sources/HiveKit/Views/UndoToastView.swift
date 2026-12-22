@@ -5,6 +5,7 @@ import SwiftUI
 /// Se va sola a los pocos segundos; ⌘Z hace lo mismo.
 struct UndoToastView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -37,12 +38,8 @@ struct UndoToastView: View {
                 .padding(.leading, 16)
                 .padding(.trailing, 12)
                 .padding(.vertical, 9)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
-                // Siempre oscura, como un HUD: en modo claro el «Deshacer» miel no se leía sobre blanco.
-                .environment(\.colorScheme, .dark)
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .hiveFloating(dark: true)
+                .transition(.floating(from: .bottom, reduceMotion: reduceMotion))
                 .id(action.id)
             }
         }

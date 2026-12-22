@@ -435,6 +435,7 @@ private struct HandoffFolderMenu: View {
 /// Cápsula arriba al centro: «Llegaron 3 sesiones de “Mac de la oficina” · Ver».
 struct IncomingHandoffBanner: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -469,12 +470,8 @@ struct IncomingHandoffBanner: View {
                 .padding(.leading, 14)
                 .padding(.trailing, 12)
                 .padding(.vertical, 9)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
-                // Siempre oscura, como el aviso de deshacer.
-                .environment(\.colorScheme, .dark)
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .hiveFloating(dark: true)
+                .transition(.floating(from: .top, reduceMotion: reduceMotion))
                 .id(package.id)
             }
         }
