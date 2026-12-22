@@ -64,6 +64,19 @@ struct AgentSignalTests {
         #expect(codex(.error, message: "stream\ndisconnected").notification == "Un error frenó el turno: stream disconnected")
     }
 
+    @Test("Lo que pregunta al arrancar: «Necesita permiso» y, al contestarlo, «Lista» (todavía no hubo ningún turno)")
+    func startup() {
+        func startup(_ state: AgentSignal.State, status: SessionStatus) -> AgentEventOutcome {
+            AgentEventInterpreter.interpret(AgentSignal(app: "codex", state: state, need: .question, isStartup: true),
+                                            agent: .codex, status: status, after: .blocked)
+        }
+        let asked = startup(.blocked, status: .idle)
+        #expect(asked.status == .attention && asked.notification == "Te pregunta algo antes de empezar")
+        let answered = startup(.idle, status: .attention)
+        #expect(answered.status == .idle && answered.permissionSettled && answered.notification == nil)
+        #expect(startup(.idle, status: .working) == AgentEventOutcome())
+    }
+
     @Test("Solo vale la de Codex en una sesión de Codex: a los demás los siguen sus hooks")
     func onlyCodex() {
         for state in AgentSignal.State.allCases {

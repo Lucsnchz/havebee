@@ -12,13 +12,17 @@ public struct AgentSignal: Equatable, Sendable {
     public let state: State
     public let need: Need?
     public let message: String?
+    /// Lo que Codex pregunta al arrancar, antes de abrir la charla (si confiás en la carpeta, si querés
+    /// actualizar): frenado mientras espera, y quieto cuando ya le contestaste.
+    public let isStartup: Bool
 
     /// El mensaje lo escribe un programa de afuera: se limpia acá, así nadie lo muestra crudo.
-    public init(app: String, state: State, need: Need? = nil, message: String? = nil) {
+    public init(app: String, state: State, need: Need? = nil, message: String? = nil, isStartup: Bool = false) {
         self.app = app
         self.state = state
         self.need = need
         self.message = AgentEventInterpreter.summary(message.map(Self.clean), limit: 120)
+        self.isStartup = isStartup
     }
 
     /// Sin caracteres de control ni invisibles: los que cambian la dirección del texto podrían hacer
@@ -47,7 +51,7 @@ extension AgentEventInterpreter {
         switch signal.state {
         case .blocked:
             outcome.status = .attention
-            outcome.notification = blockedText(signal)
+            outcome.notification = signal.isStartup ? startupQuestion : blockedText(signal)
         case .working:
             outcome.status = .working
             outcome.permissionSettled = status == .attention
@@ -56,6 +60,10 @@ extension AgentEventInterpreter {
             // espera el permiso.
             guard status == .attention else { break }
             outcome.status = .working
+            outcome.permissionSettled = true
+        case .idle where signal.isStartup:
+            guard status == .attention else { break }
+            outcome.status = .idle
             outcome.permissionSettled = true
         case .idle:
             // Frenaste el turno o rechazaste lo que pedía. Después de uno que terminó o falló solo dice que
@@ -69,6 +77,8 @@ extension AgentEventInterpreter {
         }
         return outcome
     }
+
+    static let startupQuestion = "Te pregunta algo antes de empezar"
 
     private static func blockedText(_ signal: AgentSignal) -> String {
         let detail = signal.message.map { ": \($0)" } ?? ""

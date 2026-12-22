@@ -62,6 +62,8 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     }
     var dropHighlightLayer: CALayer?
     private var isPastingAsUser = false
+    /// Lo que Codex preguntó al arrancar y todavía no contestaste.
+    private var startupQuestion: AgentSignal?
 
     /// `scrollback`: cuántas líneas se guardan para volver con el scroll (SwiftTerm trae 500).
     init(frame: NSRect, scrollback: Int) {
@@ -411,11 +413,21 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         processDelegate?.terminalTitleChanged(self, title: title)
     }
 
-    /// OSC 7501: el programa dice si trabaja, si espera algo tuyo o si se cortó. Cuenta el registro
-    /// principal (sin id); los demás son de sus subtareas.
+    /// OSC 7501: el programa dice si trabaja, si espera algo tuyo o si se cortó. El registro principal no
+    /// tiene id. Lo que Codex pregunta al arrancar va aparte (`startup/trust`, `startup/update`) y frena
+    /// todo: manda hasta que lo contestás, que es cuando lo borra. Los demás son de sus subtareas.
     public func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
-        guard let root = records.first(where: { $0.id.isEmpty }) else { return }
-        processDelegate?.terminalProgramSignaled(self, signal: AgentSignal(root))
+        let root = records.first { $0.id.isEmpty }.map { AgentSignal($0) }
+        let question = records.last { $0.id.hasPrefix("startup/") && $0.state == .blocked }.map { AgentSignal($0, isStartup: true) }
+        let answered = question == nil ? startupQuestion : nil
+        startupQuestion = question
+        if let question {
+            processDelegate?.terminalProgramSignaled(self, signal: question)
+        } else if let root, answered == nil || root.state != .idle {
+            processDelegate?.terminalProgramSignaled(self, signal: root)
+        } else if let answered {
+            processDelegate?.terminalProgramSignaled(self, signal: AgentSignal(app: answered.app, state: .idle, isStartup: true))
+        }
     }
 
     /// OSC 7: el shell avisa en qué carpeta está (para resolver los enlaces relativos). Cualquier
@@ -532,7 +544,7 @@ private final class TerminalDefaultsObserver {
 }
 
 extension AgentSignal {
-    init(_ status: TerminalProgramStatus) {
+    init(_ status: TerminalProgramStatus, isStartup: Bool = false) {
         let state: State = switch status.state {
         case .idle: .idle
         case .working: .working
@@ -546,6 +558,6 @@ extension AgentSignal {
         case .auth: .auth
         case nil: nil
         }
-        self.init(app: status.app ?? "", state: state, need: need, message: status.message)
+        self.init(app: status.app ?? "", state: state, need: need, message: status.message, isStartup: isStartup)
     }
 }

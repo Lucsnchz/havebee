@@ -249,6 +249,66 @@ struct StoreCodexSignalTests {
         #expect(try w.current(session).pendingWork != nil)
     }
 
+    @Test("Lo que Codex pregunta al arrancar se ve y se avisa; al contestarlo vuelve a «Lista»", arguments: [
+        "kind=permission:id=startup/trust", "kind=permission:id=startup/hooks", "kind=question:id=startup/update",
+    ])
+    func startupQuestion(record: String) async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        terminal.receiveSignal("state=blocked:app=codex:\(record)")
+        #expect(await waitUntil { rt.status == .attention })
+        #expect(rt.notice == "Te pregunta algo antes de empezar" && w.world.badge == "1")
+        // La charla puede estar abierta detrás de la pregunta, y elegir la respuesta no la da por trabajando.
+        terminal.receiveSignal("state=idle:app=codex")
+        w.store.userInput(session.id, [13][...])
+        terminal.receive(Array("\u{1B}]0;después\u{7}".utf8)[...])
+        #expect(await waitUntil { rt.title == "después" })
+        #expect(rt.status == .attention)
+
+        terminal.receiveSignal("state=clear:id=\(record.components(separatedBy: "id=")[1])")
+        #expect(await waitUntil { rt.status == .idle })
+        #expect(rt.notice == nil && !rt.unseen && w.world.badge == nil)
+        #expect(w.world.notifier.posts.map(\.body) == ["Te pregunta algo antes de empezar"])
+
+        // Desde ahí sigue como siempre.
+        w.store.userInput(session.id, Array("creá el archivo\r".utf8)[...])
+        terminal.receiveSignal("state=working:app=codex")
+        terminal.receiveSignal(Self.permission)
+        #expect(await waitUntil { rt.status == .attention })
+        #expect(rt.notice == AgentEventInterpreter.permissionNotification)
+    }
+
+    @Test("Dos preguntas al arrancar, una detrás de la otra; las señales de sus subtareas no cuentan")
+    func startupQuestions() async throws {
+        let w = AgentNoticeWorld()
+        let (session, rt) = try w.open(.codex)
+        let terminal = try #require(rt.terminal)
+        // Estaba retomando una tarea: la pregunta no la da por perdida.
+        w.store.userInput(session.id, Array("seguí\r".utf8)[...])
+        terminal.receiveSignal("state=blocked:app=codex:kind=permission:id=agentes/1")
+        terminal.receiveSignal("state=blocked:app=codex:kind=question:id=startup/update")
+        #expect(await waitUntil { rt.status == .attention })
+        #expect(rt.notice == "Te pregunta algo antes de empezar")
+        terminal.receiveSignal("state=clear:id=startup/update")
+        terminal.receiveSignal("state=blocked:app=codex:kind=permission:id=startup/trust")
+        terminal.receive(Array("\u{1B}]0;otra\u{7}".utf8)[...])
+        #expect(await waitUntil { rt.title == "otra" })
+        // Sigue frenado por lo mismo: no hace falta otro aviso.
+        #expect(rt.status == .attention && w.world.notifier.posts.count == 1)
+        #expect(try w.current(session).pendingWork != nil)
+        terminal.receiveSignal("state=clear:id=startup/trust")
+        #expect(await waitUntil { rt.status == .idle })
+        terminal.receiveSignal("state=working:app=codex")
+        #expect(await waitUntil { rt.status == .working })
+        // Si la charla ya trabajaba detrás, al contestar vuelve a eso.
+        terminal.receiveSignal("state=blocked:app=codex:kind=permission:id=startup/hooks")
+        #expect(await waitUntil { rt.status == .attention })
+        terminal.receiveSignal("state=clear:id=startup/hooks")
+        #expect(await waitUntil { rt.status == .working })
+        #expect(try w.current(session).pendingWork != nil)
+    }
+
     @Test("En Claude la misma señal no cambia nada: mandan sus hooks")
     func claudeIgnoresSignal() async throws {
         let w = AgentNoticeWorld()

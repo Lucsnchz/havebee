@@ -124,10 +124,11 @@ extension AppStore {
         rt.turnSignal = signal.state
         // El turno sigue vivo: la tecla con la que quisiste cortarlo no lo frenó.
         if signal.state == .working || signal.state == .blocked { rt.manuallyInterrupted = false }
-        applyStatus(outcome, to: rt)
+        // Lo que pregunta al arrancar no toca lo pendiente: si estaba retomando una tarea, sigue a medias.
+        applyStatus(outcome, to: rt, recordWork: !signal.isStartup)
     }
 
-    private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime) {
+    private func applyStatus(_ outcome: AgentEventOutcome, to rt: SessionRuntime, recordWork: Bool = true) {
         guard !rt.status.isStopping else {
             // Se está reiniciando: solo importa si le quedó algo a medias, para retomarlo.
             if let status = outcome.status { recordPendingWork(rt, status: status) }
@@ -136,7 +137,7 @@ extension AppStore {
         if outcome.status == .paused {
             pause(rt)
         } else if let status = outcome.status {
-            setStatus(rt, status, notify: outcome.notification)
+            setStatus(rt, status, notify: outcome.notification, recordWork: recordWork)
         }
         if let change = outcome.quotaWait { quotaWaitChanged(change, in: rt) }
         // El permiso se resolvió solo: si era lo único sin ver, se van la marca y el aviso del sistema.
