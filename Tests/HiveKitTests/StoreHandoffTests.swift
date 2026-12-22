@@ -229,13 +229,18 @@ struct StoreHandoffTests {
         d.officeStore.processExited(id, terminal: try #require(d.officeStore.runtimes[id]?.terminal), code: 0)
         let before = try #require(d.officeStore.sessionContext(id)?.session)
         #expect(before.recoveredDraft == prompt && before.name == prompt)
+        d.officeStore.history.append(HistoryEntry(date: .reference, role: .assistant, text: "Hola", agent: .claude),
+                                     sessionId: id, agentName: before.kind.label)
 
         await d.send(from: d.officeStore, [id])
         #expect(d.officeStore.handoffProgress?.phase == .done)
         let files = try d.packageFiles()
-        #expect(files.contains { $0.lastPathComponent == Handoff.manifestName })
+        #expect(files.contains { $0.lastPathComponent == Handoff.manifestName } && files.contains { $0.pathExtension == "lzfse" })
         for file in files {
-            #expect(try Data(contentsOf: file).range(of: Data("SECRETO".utf8)) == nil, "\(file.lastPathComponent)")
+            // La conversación y el historial van comprimidos.
+            let data = try Data(contentsOf: file)
+            let content = file.pathExtension == "lzfse" ? try (data as NSData).decompressed(using: .lzfse) as Data : data
+            #expect(!content.isEmpty && content.range(of: Data("SECRETO".utf8)) == nil, "\(file.lastPathComponent)")
         }
         #expect(d.officeStore.sessionContext(id)?.session.recoveredDraft == prompt)
 
