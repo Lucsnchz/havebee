@@ -239,10 +239,10 @@ private struct ProjectRow: View {
         .padding(.vertical, 4)
         .padding(.horizontal, 4)
         .background {
-            // La fila elegida directamente usa la selección nativa del List; el proyecto padre
-            // sigue resaltado cuando estás dentro de una de sus ramas o conversaciones.
-            NavigationSelectionBackground(selected: current && store.selection != .project(project.id), cornerRadius: 6)
+            // También cuando estás dentro de una de sus ramas o conversaciones.
+            NavigationSelectionBackground(selected: current, cornerRadius: 6)
         }
+        .background(NoSystemSelection())
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(project.path.tildePath)
@@ -308,6 +308,9 @@ private struct BranchRow: View {
                 }
             }
         }
+        // La placa empieza después de la flechita que la despliega.
+        .padding(.leading, 4)
+        .openRow(store.selection == .branch(branch.id), leading: 2)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(helpText(active: active, missing: missing))
@@ -368,6 +371,7 @@ struct SessionRow: View {
                 StatusIndicator(status: rt.status, unseen: rt.unseen, kind: session.kind)
             }
         }
+        .openRow(store.selection == .session(session.id))
         // Al pasar el mouse, lo que pide el agente si espera tu permiso o por qué se cortó (o dónde trabaja).
         .help(rt?.status.explained(by: rt?.notice) ?? drift.map { DriftedBranch.description($0, from: branch) } ?? "")
         .accessibilityElement(children: .combine)
@@ -384,6 +388,37 @@ struct SessionRow: View {
         }
         if let notice = rt?.status.explained(by: rt?.notice) { text += ". " + notice }
         return text
+    }
+}
+
+private extension View {
+    /// La rama o la sesión que tenés abierta: la misma placa que su proyecto, y termina donde la de él.
+    func openRow(_ open: Bool, leading: CGFloat = 6) -> some View {
+        padding(.trailing, 4)
+            .background {
+                NavigationSelectionBackground(selected: open, cornerRadius: 6)
+                    .padding(.leading, -leading)
+                    .padding(.vertical, -4)
+            }
+    }
+}
+
+/// Apaga el resaltado que la lista le pone a la fila elegida: azul con el foco, y casi invisible con el foco en la
+/// terminal. Lo abierto ya lo marcan las filas, siempre igual.
+private struct NoSystemSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        /// Los clics siguen siendo de la fila.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var view: NSView? = self
+            while let current = view, !(current is NSTableView) { view = current.superview }
+            (view as? NSTableView)?.selectionHighlightStyle = .none
+        }
     }
 }
 

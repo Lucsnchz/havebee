@@ -52,6 +52,40 @@ struct DisenoViewTests {
         #expect(SessionSurface.color(theme: .dark, scheme: .light) == nil && SessionSurface.color(theme: .light, scheme: .dark) == nil)
     }
 
+    @Test("En el árbol, la sesión, la rama o el proyecto que abriste llevan la misma placa gris, tengas o no el teclado ahí",
+          arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func openTreeRow(appearance: NSAppearance.Name) async throws {
+        let daily = try DailyWorld(), tienda = try #require(daily.store.project(daily.id("tienda")))
+        for id in [tienda.id] + tienda.branches.map(\.id) { daily.store.setExpanded(id, true) }
+        daily.store.select(nil)
+        let bench = try await WindowBench(daily, layout: .tree, appearance: appearance)
+        func table(in view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(table).first }
+        let list = try #require(table(in: bench.host))
+        // El color que más se repite en una fila es su fondo.
+        func fill(_ row: Int, _ rep: NSBitmapImageRep) -> String {
+            let rect = list.convert(list.rect(ofRow: row), to: nil), top = rep.size.height - rect.maxY
+            var count: [String: Int] = [:]
+            for x in stride(from: rect.maxX - 120, to: rect.maxX - 20, by: 1) {
+                for y in stride(from: top + 6, to: top + rect.height - 6, by: 1) { count[Self.text(WindowBench.color(rep, x, y)), default: 0] += 1 }
+            }
+            return count.max { $0.value < $1.value }!.key
+        }
+        // Los dos fijados, el divisor, «tienda», «main» y sus sesiones.
+        for (item, row) in [(SidebarItem.project(tienda.id), 3), (.branch(tienda.branches[0].id), 4), (.session(daily.id(DailyWorld.idle)), 6)] {
+            daily.store.select(item)
+            for focused in [true, false] {
+                bench.window.makeFirstResponder(focused ? list : nil)
+                try await bench.pause(200)
+                let rep = try bench.image()
+                #expect(list.selectedRow == row && list.selectionHighlightStyle == .none)
+                let plate = fill(row, rep), channels = plate.split(separator: ",").compactMap { Int($0) }
+                #expect(plate == fill(3, rep) && plate != fill(7, rep), "\(row): \(plate), \(fill(3, rep)), \(fill(7, rep))")
+                #expect(channels.max()! - channels.min()! < 6, "\(plate)")
+            }
+        }
+        try bench.snapshot("diseno-12-arbol-abierta\(appearance == .darkAqua ? "" : "-claro")")
+    }
+
     /// Las barras a las que les toca el fondo compartido, en una ventana de 1920 x 1000: la de herramientas, las
     /// pestañas, la terminal y la de abajo.
     private static let bars: [(name: String, x: CGFloat, y: CGFloat)] = [
