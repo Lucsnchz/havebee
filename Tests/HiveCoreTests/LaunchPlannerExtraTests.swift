@@ -17,13 +17,12 @@ struct LaunchPlannerExtraTests {
         return ctx
     }
 
-    static let altScreen = #"tui.alternate_screen="never""#
+    static let altScreen = "--no-alt-screen"
 
     @Test("Codex arranca sin pantalla alternativa si el ajuste está prendido, también al reanudar")
-    func codexAltScreen() throws {
+    func codexAltScreen() {
         let fresh = LaunchPlanner.plan(context(.codex))
-        let index = try #require(fresh.args.firstIndex(of: Self.altScreen))
-        #expect(fresh.args[index - 1] == "-c")
+        #expect(fresh.args.contains(Self.altScreen))
 
         let resumed = LaunchPlanner.plan(context(.codex, agentId: "t-1"))
         #expect(resumed.args.first == "resume")
@@ -34,6 +33,52 @@ struct LaunchPlannerExtraTests {
         #expect(!off.args.contains(Self.altScreen))
         // Claude sigue con su variable de entorno, no con argumentos.
         #expect(!LaunchPlanner.plan(context(.claude)).args.contains(Self.altScreen))
+    }
+
+    @Test("Codex: las opciones sueltas reemplazan a los -c, y --no-daemon va solo si esa versión lo conoce")
+    func codexOwnOptions() throws {
+        for thread in [nil, "t-1"] {
+            let args = LaunchPlanner.plan(context(.codex, agentId: thread) { $0.codexTakesNoDaemon = true }).args
+            #expect(!args.contains { $0.contains("alternate_screen") })
+            #expect(args.filter { $0 == "--no-daemon" }.count == 1)
+            // El aviso de fin de turno sigue yendo por -c: no hay otra manera sin escribir en ~/.codex.
+            let notify = try #require(args.firstIndex { $0.hasPrefix("notify=") })
+            #expect(args[notify - 1] == "-c")
+            // Las opciones van antes del thread que retoma.
+            if let thread { #expect(args.last == thread) }
+            #expect(!LaunchPlanner.plan(context(.codex, agentId: thread)).args.contains("--no-daemon"))
+        }
+    }
+
+    @Test("La versión de Codex se lee de lo que contesta; si no se entiende, no se supone nada")
+    func codexVersion() {
+        #expect(CodexVersion(output: "codex-cli 0.179.0\n")?.takesNoDaemon == true)
+        #expect(CodexVersion(output: "codex-cli 0.156.0")?.takesNoDaemon == true)
+        #expect(CodexVersion(output: "codex-cli 0.155.2")?.takesNoDaemon == false)
+        #expect(CodexVersion(output: "codex-cli 1.0.0")?.takesNoDaemon == true)
+        #expect(CodexVersion(output: "codex-cli 0.180.0-alpha.3")?.takesNoDaemon == true)
+        for odd in ["", "codex-cli", "command not found", "codex-cli dev"] { #expect(CodexVersion(output: odd) == nil) }
+    }
+
+    @Test("LaunchContextBuilder le pregunta la versión al Codex del PATH de la sesión", arguments: ["0.179.0", "0.150.0", nil])
+    func builderAsksCodexVersion(_ version: String?) throws {
+        let root = TempDir("hive-codex-version")
+        let bin = root.subdir("bin")
+        if let version {
+            // Contesta solo a --version: cualquier otra cosa sería lanzarlo de verdad.
+            let script = root.write("bin/codex", "#!/bin/sh\n[ \"$*\" = --version ] && echo \"codex-cli \(version)\"\n")
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        }
+        let repo = root.subdir("repo").path
+        let agents = AgentStorage(claudeConfigDir: root.subdir("claude"), codexHome: root.subdir("codex"), geminiHome: root.subdir("gemini"))
+        func build(_ kind: SessionKind) -> LaunchContext {
+            LaunchContextBuilder(session: Session(name: "S", kind: kind), project: Project(name: "app", path: repo),
+                                 branch: Branch(name: "main", mode: .main), directory: repo, path: "\(bin.path):/usr/bin:/bin",
+                                 inheritedEnvironment: [:], paths: HivePaths(root: root.url.appendingPathComponent("Hive")),
+                                 agents: agents, historyHint: false).build()
+        }
+        #expect(build(.codex).codexTakesNoDaemon == (version == "0.179.0"))
+        #expect(!build(.claude).codexTakesNoDaemon)
     }
 
     @Test("Gemini: el chat guardado le gana al encontrado en la carpeta")

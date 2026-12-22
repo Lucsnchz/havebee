@@ -49,7 +49,7 @@ struct ConversationScrollbackTests {
         if agent == .claude {
             #expect(plan.environment["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] == "1")
         } else {
-            #expect(plan.args.contains(#"tui.alternate_screen="never""#))
+            #expect(plan.args.contains("--no-alt-screen"))
         }
     }
 }

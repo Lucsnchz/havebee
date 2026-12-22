@@ -43,6 +43,8 @@ public struct LaunchContext: Sendable {
     public var mcpServers: [MCPServer]
     public var geminiSettingsPath: String?
     public var codexExistingNotify: [String]?
+    /// Este Codex conoce `--no-daemon` (ver `CodexVersion`).
+    public var codexTakesNoDaemon: Bool
     /// Claude arranca con el statusLine de Hive (uso de contexto y límites). Lo llena quien arma el contexto
     /// según el ajuste `showClaudeUsage`; por defecto, apagado (los ajustes de siempre, sin statusLine).
     public var claudeUsage: Bool
@@ -68,7 +70,7 @@ public struct LaunchContext: Sendable {
                 inheritedEnvironment: [String: String], paths: HivePaths, claudeInline: Bool = true, historyHint: Bool = true,
                 newAgentId: String = UUID().uuidString.lowercased(), claudeConversationExists: Bool = false,
                 grokConversationExists: Bool = false, discoveredAgentId: String? = nil, mcpFile: URL? = nil, mcpServers: [MCPServer] = [],
-                geminiSettingsPath: String? = nil, codexExistingNotify: [String]? = nil,
+                geminiSettingsPath: String? = nil, codexExistingNotify: [String]? = nil, codexTakesNoDaemon: Bool = false,
                 claudeUsage: Bool = false, claudeUserStatusLine: String? = nil, handoffContext: String? = nil,
                 historyEntries: [HistoryEntry] = [], resumeInterruptedWork: Bool = false) {
         self.session = session
@@ -88,6 +90,7 @@ public struct LaunchContext: Sendable {
         self.mcpServers = mcpServers
         self.geminiSettingsPath = geminiSettingsPath
         self.codexExistingNotify = codexExistingNotify
+        self.codexTakesNoDaemon = codexTakesNoDaemon
         self.claudeUsage = claudeUsage
         self.claudeUserStatusLine = claudeUserStatusLine
         self.handoffContext = handoffContext
@@ -157,8 +160,11 @@ public enum LaunchPlanner {
             // Igual que Claude: sin pantalla alternativa, la charla queda en el scroll para leerla y copiarla.
             let restored = ConversationScrollback.previousEntries(ctx.historyEntries, resuming: thread != nil)
             if ctx.claudeInline || ctx.session.handoffFrom != nil || !restored.isEmpty {
-                args += ["-c", #"tui.alternate_screen="never""#]
+                args.append("--no-alt-screen")
             }
+            // Por los `-c`, Codex no usa su servidor compartido y en cada arranque lo advierte. Pedírselo
+            // con todas las letras es lo mismo (los avisos llegan igual) y no advierte nada.
+            if ctx.codexTakesNoDaemon { args.append("--no-daemon") }
             if let thread { args.append(thread) } else if let start { args += start.options(for: .codex) }
             let continuing = ctx.resumeInterruptedWork && thread != nil
             if continuing { args.append(InterruptedWork.prompt) } else if let prompt { args += prompt }

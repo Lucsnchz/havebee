@@ -105,6 +105,7 @@ public struct LaunchContextBuilder: Sendable {
             grokConversationExists: session.kind == .grok && session.agentSessionId.map(agents.grokSessionExists) == true,
             discoveredAgentId: discovered, mcpFile: mcpFile, mcpServers: mcpServers, geminiSettingsPath: geminiSettings,
             codexExistingNotify: session.kind == .codex ? agents.codexExistingNotify() : nil,
+            codexTakesNoDaemon: session.kind == .codex && CodexVersion.installed(path: path)?.takesNoDaemon == true,
             claudeUsage: claudeUsage, claudeUserStatusLine: userStatusLine, handoffContext: handoffContext,
             historyEntries: entries, resumeInterruptedWork: canContinueInterruptedWork(agentId: resolved.agentSessionId ?? discovered))
     }

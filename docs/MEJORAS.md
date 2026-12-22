@@ -119,7 +119,7 @@ Todo lo de esta sección está en el código y en `git log 405d9ae..HEAD`.
 - **Detener corta también los shells que ignoran SIGTERM y los agentes colgados**: manda SIGTERM, después SIGHUP y, al final, SIGKILL a todo el grupo. Un agente tiene 8 s, para que guarde la conversación.
 - **Seguridad:** un programa ya no puede leer tu portapapeles por la terminal (OSC 52).
 - **La campana** hace rebotar el Dock si no estás mirando.
-- Claude sigue con `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, y Codex corre en la terminal normal con `tui.alternate_screen="never"`.
+- Claude sigue con `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, y Codex corre en la terminal normal con `--no-alt-screen`.
 
 ### Agentes e historial
 
@@ -383,6 +383,7 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 | Preparar, quitar, descartar y commitear desde el panel de Cambios | En el día a día los commits los hacen los agentes. | M |
 | Prompts guardados con variables y envío a varias sesiones | Necesita una API para mandar texto a una sesión y UI en la sesión y en las tarjetas. | M |
 | Usar los hooks de Codex (SessionStart, PermissionRequest, Interrupt) en lugar del notify | Es grande, y hay que probar el flujo de confianza de hooks sin prompts pagos. | L |
+| Lanzar a Codex sin ningún `-c` | `codex --help` 0.179 dice que `-c` queda viejo, pero sigue andando. Lo que advertía en cada arranque era que con `-c` no usa su servidor compartido: pedírselo con `--no-daemon` lo saca. Quedan por `-c` el aviso de fin de turno (`notify`), los MCP del proyecto, dónde está el historial (`developer_instructions`) y el esfuerzo, porque no tienen opción propia. De esos, Codex advierte solo por el esfuerzo, y solo al empezar una sesión en la que elegiste uno. La otra manera (`--profile`) es un archivo dentro de `~/.codex`, que Hive no toca. Cuando Codex saque `-c`, hay que volver acá. | M |
 | Diff en una ventana propia que se actualiza en vivo | Cambia cómo se presenta la escena y el store. Por ahora la hoja se puede agrandar. | M |
 | Puntos de control por prompt (`refs/hive`) | Toca el índice de git en cada prompt y puede perder datos si sale mal: necesita su propia ronda, con tests de git real. | M |
 | La misma tarea con Claude y Codex en paralelo, para comparar | «Pedir segunda opinión» ya abre a la otra IA en solo lectura; falta que las dos escriban, cada una en su worktree, y la vista para comparar. | L |

@@ -105,7 +105,7 @@ Estado: **aprobado** (21/12/2026: «lo hagas todo todo completo»). Sale de una 
 | W3 | Comentar líneas del diff y mandarlas | Un solo mensaje, y elegís a qué sesión |
 | W4 | «Ya está en main» y «Terminar rama…» | Contra `origin/main` ya traído. No marca una rama sin commits. Con squash dice que no lo pudo comprobar |
 | W5 | Permitir o rechazar desde la tarjeta | Solo Claude, solo «una vez», con el comando completo a la vista. Ver la decisión 4 |
-| W6 | Codex sin la advertencia de opciones viejas | Solo lo que se pueda cambiar sin escribir en `~/.codex` |
+| W6 | Codex sin la advertencia de opciones viejas | Solo lo que se pueda cambiar sin escribir en `~/.codex`. Ver la decisión 7 |
 
 ## 4. Decisiones tomadas
 
@@ -115,6 +115,7 @@ Estado: **aprobado** (21/12/2026: «lo hagas todo todo completo»). Sale de una 
 4. **Permitir desde la tarjeta viene apagado.** Está en Ajustes › Avisos hasta probarlo con Claude real. Nunca ofrece «permitir siempre», y si Havebee no contesta, la terminal sigue como hoy.
 5. **El gasto en dólares no se muestra.** Es una estimación a precio de lista y con suscripción confunde.
 6. **La terminal no tiene ⌘↑ / ⌘↓ para ir de pedido en pedido** (22/12/2026). Se probó poner la marca `133;P;k=i` al mandar Enter, con Claude Code 2.1.354 y Codex 0.179.0 contra un servidor de prueba. No mueve el cursor ni cambia lo que dibujan, pero no se queda en el pedido. En Claude, si cambia el tamaño de la ventana con el pedido a la vista, terminó hasta 20 renglones más arriba, en medio de otra respuesta. En Codex queda siempre en su cuadro de escritura. Para volver a un pedido está el Historial. `TerminalPromptMarkTests` muestra los dos casos.
+7. **Codex arranca sin la advertencia, y casi todos los `-c` quedan** (22/12/2026). La advertencia de cada arranque no era por las opciones viejas: era que con cualquier `-c` Codex no usa su servidor compartido. Con `--no-daemon` dice lo mismo sin advertir, y el aviso de fin de turno y la señal de estado llegan igual (probado con Codex 0.179.0, una carpeta propia en lugar de `~/.codex` y un servidor de prueba). Va solo si `codex --version` contesta 0.156 o más: con una opción que no conoce, Codex no arranca. `--no-alt-screen` reemplaza a su `-c`. Los demás no tienen opción propia y quedan; por qué, en `MEJORAS.md`. Si elegís el esfuerzo al crear una sesión, Codex todavía advierte esa vez.
 
 ## 5. Fuera de alcance
 
