@@ -951,7 +951,7 @@ struct NewSessionButton: View {
         let current = store.defaultBranch(for: project)
         Menu {
             if let current {
-                Section(project.isScratch ? "En tu carpeta personal" : "En \(current.name)") {
+                Section(project.isScratch ? "En tu carpeta personal" : "En la rama \(current.name)") {
                     NewSessionItems(branchId: current.id)
                 }
             }

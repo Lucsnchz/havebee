@@ -115,7 +115,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@\n\nGo over the closing steps again. If there are unsaved changes, you need to type the branch name."
+            "value": "%@\n\nReview the worktree again. If there are uncommitted changes, you need to type the branch name."
           }
         }
       }
@@ -677,7 +677,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: you've used %lld%% of your %@, %@."
+            "value": "%@: you've used %lld%% of your %@ (%@)."
           }
         }
       }
@@ -1190,7 +1190,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld unsent texts"
+            "value": "%lld unsent drafts"
           }
         }
       }
@@ -1984,7 +1984,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add MCP"
+            "value": "Add MCP Server"
           }
         }
       }
@@ -2054,7 +2054,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add an MCP to .mcp.json"
+            "value": "Add an MCP server to .mcp.json"
           }
         }
       }
@@ -2164,7 +2164,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleting the worktree loses these changes."
+            "value": "These changes will be lost when you delete the worktree."
           }
         }
       }
@@ -2564,7 +2564,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Own database"
+            "value": "Separate database"
           }
         }
       }
@@ -2574,7 +2574,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Own database: %@ already exists, using it as is."
+            "value": "Separate database: %@ already exists, using it as is."
           }
         }
       }
@@ -2584,7 +2584,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Own database: copied %@ to %@."
+            "value": "Separate database: copied %@ to %@."
           }
         }
       }
@@ -2594,7 +2594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Own database: copied %@ for this branch."
+            "value": "Separate database: copied %@ for this branch."
           }
         }
       }
@@ -3034,7 +3034,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each one gets the same text and starts working: it uses your limit."
+            "value": "Each one gets the same text and starts working: it counts toward your usage limit."
           }
         }
       }
@@ -3044,7 +3044,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each one picks up where it left off and uses your limit."
+            "value": "Each one picks up where it left off and counts toward your usage limit."
           }
         }
       }
@@ -3104,7 +3104,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch to tree view"
+            "value": "Switch to Tree View"
           }
         }
       }
@@ -3334,7 +3334,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main folder"
+            "value": "Main Folder"
           }
         }
       }
@@ -3864,7 +3864,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "As usual"
+            "value": "Default"
           }
         }
       }
@@ -4114,7 +4114,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copies “%@” to “%@”: this branch's migrations don't touch the others. It's deleted with the worktree."
+            "value": "Copies “%@” to “%@”: this branch's migrations don't touch the others. The copy is deleted with the worktree."
           }
         }
       }
@@ -4224,7 +4224,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy the Command"
+            "value": "Copy Command"
           }
         }
       }
@@ -4274,7 +4274,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy the terminal's scrollback"
+            "value": "Copy Terminal Scrollback"
           }
         }
       }
@@ -4314,7 +4314,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy the output"
+            "value": "Copy Output"
           }
         }
       }
@@ -4604,7 +4604,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When Nothing Is Working"
+            "value": "When No Sessions Are Working"
           }
         }
       }
@@ -4764,7 +4764,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave Laravel ready to use"
+            "value": "Get Laravel ready to use"
           }
         }
       }
@@ -4994,7 +4994,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop and close"
+            "value": "Stop and Close"
           }
         }
       }
@@ -5134,7 +5134,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit MCP"
+            "value": "Edit MCP server"
           }
         }
       }
@@ -5214,7 +5214,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run in %@"
+            "value": "Run on %@"
           }
         }
       }
@@ -5345,7 +5345,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The limit has reset: write to it to continue."
+            "value": "The limit has reset: send a message to continue."
           }
         }
       }
@@ -5475,7 +5475,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "First one installed"
+            "value": "First available"
           }
         }
       }
@@ -5860,6 +5860,16 @@
         }
       }
     },
+    "En la rama %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On %@"
+          }
+        }
+      }
+    },
     "En otra carpeta": {
       "localizations": {
         "en": {
@@ -5875,7 +5885,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On another branch"
+            "value": "On Another Branch"
           }
         }
       }
@@ -6325,7 +6335,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting until nothing is working or half-typed. Then it restarts on its own."
+            "value": "Waiting until no sessions are working and nothing is half-typed. Then it restarts on its own."
           }
         }
       }
@@ -6965,7 +6975,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your prompt was saved: it's in “New Session with a Prompt…” of “%@”"
+            "value": "Your prompt was saved: it's under “New Session with a Prompt…” in “%@”"
           }
         }
       }
@@ -7135,7 +7145,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Havebee %@ installs when nothing is working"
+            "value": "Havebee %@ installs when no sessions are working"
           }
         }
       }
@@ -7225,7 +7235,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Havebee: what was on this Mac before bringing “%@”"
+            "value": "Havebee: what was on this Mac before bringing over “%@”"
           }
         }
       }
@@ -7245,7 +7255,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are uncommitted changes: git takes them to the new branch, or cancels the checkout if they conflict."
+            "value": "There are uncommitted changes: git carries them over to the branch you're switching to, or cancels the checkout if they conflict."
           }
         }
       }
@@ -7365,7 +7375,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "AIs and usage"
+            "value": "AIs and Usage"
           }
         }
       }
@@ -7715,7 +7725,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The worktree's folder no longer exists: %@. The branch leaves Havebee by itself when what's running there finishes."
+            "value": "The worktree's folder no longer exists: %@. The branch will be removed from Havebee automatically when what's running there finishes."
           }
         }
       }
@@ -7775,7 +7785,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The main folder moved to “%@”: this session sees that branch, not “%@”."
+            "value": "The main folder switched to “%@”: this session sees that branch, not “%@”."
           }
         }
       }
@@ -7785,7 +7795,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The conversation stays in the terminal's scrollback, even after /clear, so you can read and copy it. If you turn this off, they use their full screen with its own scrolling."
+            "value": "The conversation stays in the terminal's scrollback, even after /clear, so you can read and copy it. If you turn this off, they use their own full-screen view with its own scrolling."
           }
         }
       }
@@ -7855,7 +7865,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The account is deleted in 72 hours. You'll be notified by email and on all your computers, and until then you can cancel it from any of them. After that, everything you saved (projects, history and conversations) is deleted from the server and the account is closed on all your computers. What's on each computer isn't touched."
+            "value": "The account will be deleted in 72 hours. You'll be notified by email and on all your computers, and until then you can cancel it from any of them. After that, everything you saved (projects, history and conversations) will be deleted from the server and the account will be closed on all your computers. What's on each computer isn't touched."
           }
         }
       }
@@ -7865,7 +7875,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The account is deleted in 72 hours. You'll be notified by email and on all your computers, and until then it can be canceled from an approved computer. After that, everything you saved (projects, history and conversations) is deleted from the server and the account is closed on all your computers. What's on each computer isn't touched."
+            "value": "The account will be deleted in 72 hours. You'll be notified by email and on all your computers, and until then it can be canceled from an approved computer. After that, everything you saved (projects, history and conversations) will be deleted from the server and the account will be closed on all your computers. What's on each computer isn't touched."
           }
         }
       }
@@ -8015,7 +8025,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch is also removed from your other computers."
+            "value": "The branch will also be removed from your other computers."
           }
         }
       }
@@ -8195,7 +8205,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Their version deleted %@: the file is deleted and your changes are lost."
+            "value": "Their version deleted %@: the file will be deleted and your changes will be lost."
           }
         }
       }
@@ -8285,7 +8295,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ones that were working are waiting for you in Home: they go on when you click “Continue”."
+            "value": "The ones that were working are waiting for you in Home: they go on when you click “Resume”."
           }
         }
       }
@@ -8505,7 +8515,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear the output"
+            "value": "Clear Output"
           }
         }
       }
@@ -8565,7 +8575,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Done: the new computer can come in now."
+            "value": "Done: the new computer can now use your account."
           }
         }
       }
@@ -8605,7 +8615,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You've reached the usage limit. Check in the terminal when it resets and write to it then; if it doesn't say, try again in a while."
+            "value": "You've reached the usage limit. Check in the terminal when it resets and send a message then; if it doesn't say, try again in a while."
           }
         }
       }
@@ -8635,7 +8645,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You've reached the usage limit. It resets %@. If Claude doesn't continue on its own, write to it."
+            "value": "You've reached the usage limit. It resets %@. If Claude doesn't continue on its own, send it a message."
           }
         }
       }
@@ -8645,7 +8655,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You've reached the usage limit. It resets %@: write to it then to continue."
+            "value": "You've reached the usage limit. It resets %@: send a message then to continue."
           }
         }
       }
@@ -9585,7 +9595,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't find mysql and mysqldump to copy the database. Install the MySQL client or create the worktree without “Own database”."
+            "value": "Couldn't find mysql and mysqldump to copy the database. Install the MySQL client or create the worktree without “Separate database”."
           }
         }
       }
@@ -9695,7 +9705,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your reply wasn't typed, so it wouldn't be sent stuck to that. It's on the clipboard."
+            "value": "Your reply wasn't typed, so it wouldn't be sent together with that text. It's on the clipboard."
           }
         }
       }
@@ -9795,7 +9805,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing is working: all conversations are saved."
+            "value": "No sessions are working: all conversations are saved."
           }
         }
       }
@@ -10205,7 +10215,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save any session."
+            "value": "Couldn't save any of the sessions."
           }
         }
       }
@@ -10445,7 +10455,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't bring any session."
+            "value": "Couldn't bring over any sessions."
           }
         }
       }
@@ -10515,7 +10525,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not copied (found %@)."
+            "value": "Won't be copied (found %@)."
           }
         }
       }
@@ -10535,7 +10545,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't bring:"
+            "value": "Couldn't bring over:"
           }
         }
       }
@@ -10575,7 +10585,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": ".env, keys, dependencies and the database don't travel. If a session is working, it's interrupted here and you continue it on the other device."
+            "value": ".env, keys, dependencies and the database aren't included. If a session is working, it's interrupted here and you continue it on the other device."
           }
         }
       }
@@ -10795,7 +10805,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New session in %@"
+            "value": "New session on %@"
           }
         }
       }
@@ -10835,7 +10845,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New MCP"
+            "value": "New MCP server"
           }
         }
       }
@@ -11405,7 +11415,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fold the answer you have open (it isn't lost) and see this permission request to answer it"
+            "value": "Collapse the reply you have open (it isn't lost) and see this permission request to answer it"
           }
         }
       }
@@ -11445,7 +11455,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move to First"
+            "value": "Move to Start"
           }
         }
       }
@@ -11790,6 +11800,16 @@
         }
       }
     },
+    "Quedarme acá": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay Here"
+          }
+        }
+      }
+    },
     "Quedaron a medias": {
       "localizations": {
         "en": {
@@ -11875,7 +11895,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Left in the middle of a task: it continues if you click “Continue” in Home"
+            "value": "Left in the middle of a task: it continues if you click “Resume” in Home"
           }
         }
       }
@@ -11905,7 +11925,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There's an unsent text."
+            "value": "There's an unsent draft."
           }
         }
       }
@@ -11975,7 +11995,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You removed the MCP “%@”"
+            "value": "You removed the MCP server “%@”"
           }
         }
       }
@@ -12495,7 +12515,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue"
+            "value": "Resume"
           }
         }
       }
@@ -12515,7 +12535,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue All %lld"
+            "value": "Resume All %lld"
           }
         }
       }
@@ -12745,7 +12765,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It's deleted from the archived sessions. This can't be undone."
+            "value": "It will be deleted from the archived sessions. This can't be undone."
           }
         }
       }
@@ -12755,7 +12775,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its history in Havebee is deleted (everything before each /clear). This can't be undone."
+            "value": "Its history in Havebee will be deleted (everything before each /clear). This can't be undone."
           }
         }
       }
@@ -12765,7 +12785,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It was deleted or moved outside Havebee. Since something is still running here, the branch leaves Havebee by itself when it finishes. The git branch isn't deleted."
+            "value": "It was deleted or moved outside Havebee. Something is still running here, so the branch will be removed from Havebee automatically when that finishes. The git branch isn't deleted."
           }
         }
       }
@@ -12795,7 +12815,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” is canceled."
+            "value": "“%@” will be canceled."
           }
         }
       }
@@ -12805,7 +12825,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld remote operations are canceled."
+            "value": "%lld remote operations will be canceled."
           }
         }
       }
@@ -12835,7 +12855,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its terminal is closed and it's removed from Havebee. If you want to keep it, archive it."
+            "value": "Its terminal will be closed and it will be removed from Havebee. If you want to keep it, archive it."
           }
         }
       }
@@ -12845,7 +12865,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It's closed and its history in Havebee is deleted (everything before each /clear). This can't be undone. If you want to keep it, archive it."
+            "value": "It will be closed and its history in Havebee will be deleted (everything before each /clear). This can't be undone. If you want to keep it, archive it."
           }
         }
       }
@@ -12915,7 +12935,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copied: %@"
+            "value": "Will be copied: %@"
           }
         }
       }
@@ -13025,7 +13045,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Their changes in %@ are discarded, along with anything you fixed by hand."
+            "value": "Their changes in %@ will be discarded, along with anything you fixed by hand."
           }
         }
       }
@@ -13035,7 +13055,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your changes in %@ are discarded, along with anything you fixed by hand."
+            "value": "Your changes in %@ will be discarded, along with anything you fixed by hand."
           }
         }
       }
@@ -13065,7 +13085,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It's also deleted from your other computers."
+            "value": "It will also be deleted from your other computers."
           }
         }
       }
@@ -13145,7 +13165,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It's also removed from your other computers."
+            "value": "It will also be removed from your other computers."
           }
         }
       }
@@ -13195,7 +13215,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stay Here"
+            "value": "Continue Here"
           }
         }
       }
@@ -13435,7 +13455,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If something is working, it asks before interrupting it."
+            "value": "If a session is working, Havebee asks before interrupting it."
           }
         }
       }
@@ -13545,7 +13565,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If you quit, they get interrupted."
+            "value": "If you quit, that work gets interrupted."
           }
         }
       }
@@ -13575,7 +13595,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If you haven't brought it to the other device yet, it's no longer offered there. If you already did, you end up with two copies that go their separate ways."
+            "value": "If you haven't brought it over to the other device yet, it will no longer be offered there. If you already did, you'll end up with two copies that go their separate ways."
           }
         }
       }
@@ -13595,7 +13615,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It picks up where it left off and uses your limit."
+            "value": "It picks up where it left off and counts toward your usage limit."
           }
         }
       }
@@ -14105,7 +14125,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its branches, sessions and commands are removed from Havebee. Nothing is deleted from disk: the folder and the repo stay as they are."
+            "value": "Its branches, sessions and commands will be removed from Havebee. Nothing is deleted from disk: the folder and the repo stay as they are."
           }
         }
       }
@@ -14385,7 +14405,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loose terminals and agents, outside any repo. They start in %@."
+            "value": "Standalone terminals and agents, outside any repo. They start in %@."
           }
         }
       }
@@ -14405,7 +14425,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish branch"
+            "value": "Finish Branch"
           }
         }
       }
@@ -14625,7 +14645,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You haven't opened any session yet."
+            "value": "You haven't opened any sessions yet."
           }
         }
       }
@@ -14935,7 +14955,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull, publish and create the %@ of “%@”"
+            "value": "Pull, publish and create the %@ for “%@”"
           }
         }
       }
@@ -15165,7 +15185,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your version deleted %@: the file is deleted and their changes are lost."
+            "value": "Your version deleted %@: the file will be deleted and their changes will be lost."
           }
         }
       }
@@ -15205,7 +15225,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your prompts"
+            "value": "Your Prompts"
           }
         }
       }
@@ -15475,7 +15495,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses the same database as the main project: whatever this branch migrates, all of them see."
+            "value": "Uses the same database as the main project: anything this branch migrates affects every branch."
           }
         }
       }
@@ -15885,7 +15905,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Havebee history travels; %@ can't resume its conversation on another device."
+            "value": "Only the Havebee history goes along; %@ can't resume its conversation on another device."
           }
         }
       }
@@ -15975,7 +15995,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fold the card again"
+            "value": "Collapse the card again"
           }
         }
       }
@@ -15985,7 +16005,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fold the card again (Esc). What you wrote isn't lost."
+            "value": "Collapse the card again (Esc). What you wrote isn't lost."
           }
         }
       }
@@ -16165,7 +16185,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There's already an MCP with that name in this project."
+            "value": "There's already an MCP server with that name in this project."
           }
         }
       }
@@ -16445,7 +16465,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "running in %@"
+            "value": "running on %@"
           }
         }
       }
@@ -16566,7 +16586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "in %@"
+            "value": "on %@"
           }
         }
       }
@@ -16616,7 +16636,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ effort"
+            "value": "effort: %@"
           }
         }
       }
@@ -17416,7 +17436,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "a loose commit (detached HEAD)"
+            "value": "a commit with no branch (detached HEAD)"
           }
         }
       }
@@ -17446,7 +17466,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "one unsent text"
+            "value": "one unsent draft"
           }
         }
       }

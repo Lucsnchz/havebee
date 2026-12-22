@@ -278,7 +278,7 @@ struct DiffCommentBar: View {
             .help("Cerrar y perder lo que escribiste")
             Button("Guardar para después", action: saveAndDismiss)
                 .help("Cerrar. Vuelven a estar cuando abras un diff de esta carpeta.")
-            Button("Seguir acá") { isClosing = false }
+            Button("Quedarme acá") { isClosing = false }
                 .buttonStyle(.hiveProminent)
                 .help("No cerrar")
         }
