@@ -83,6 +83,8 @@ extension AppStore {
                 continue
             }
             rt.hooksSeen = true
+            // Codex ya arrancó: lo que imprime no hace falta para explicar un fallo de arranque.
+            rt.terminal?.capturesStartupOutput = false
             rt.lastEventAt = environment.now()
             // Un thread de Codex distinto del de la sesión puede ser de un subagente: esos avisos se ignoran.
             let outcome = AgentEventInterpreter.interpret(event, status: rt.status, agentSessionId: ctx.session.agentSessionId,

@@ -17,6 +17,7 @@ struct StoreCodexNotificationTests {
             $0.lastMessage = "Respuesta anterior"
         }
         let rt = try #require(s.store.runtimes[session.id])
+        #expect(rt.terminal?.capturesStartupOutput == true)
         s.store.setStatus(rt, .working)
         let before = try #require(s.store.sessionContext(session.id)?.session)
         let lastEvent = rt.lastEventAt
@@ -31,6 +32,7 @@ struct StoreCodexNotificationTests {
         s.store.handle([titleEvent])
         #expect(rt.status == .working && !rt.unseen)
         #expect(!rt.hooksSeen && rt.lastEventAt == lastEvent)
+        #expect(rt.terminal?.capturesStartupOutput == true)
         #expect(s.world.notifier.posts.isEmpty && s.world.badge == nil)
         #expect(s.store.sessionContext(session.id)?.session == before)
         #expect(s.store.history.load(session.id).isEmpty)
@@ -42,6 +44,8 @@ struct StoreCodexNotificationTests {
             "last-assistant-message": .string(answer),
         ])])
         #expect(rt.status == .waiting && rt.unseen && rt.hooksSeen)
+        // Con el primer turno hecho, Codex ya arrancó: no hay fallo de arranque para el que guardar su salida.
+        #expect(rt.terminal?.capturesStartupOutput == false)
         #expect(s.world.notifier.posts.count == 1)
         let post = try #require(s.world.notifier.posts.last)
         #expect(post.body == answer && post.subtitle == "Revisá el QR · Tu turno")

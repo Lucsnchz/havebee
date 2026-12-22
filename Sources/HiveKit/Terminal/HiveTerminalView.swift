@@ -24,11 +24,14 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     private var onOutput: (() -> Void)?
     /// Solo Codex: cola acotada del proceso para recuperar su diagnóstico y borrador de arranque.
     /// `feed`/`restoreHistory` no entran acá: una cita del error en el historial no es un fallo nuevo.
-    var capturesStartupOutput = false
-    private var startupOutput = Data()
+    /// Al apagarlo (Codex ya arrancó) se suelta lo guardado.
+    var capturesStartupOutput = false {
+        didSet { if !capturesStartupOutput { startupOutput.clear() } }
+    }
+    private var startupOutput = OutputTail(limit: 256 * 1024)
 
     func codexStartupFailure() -> CodexStartupFailure? {
-        CodexStartupFailure.parse(output: String(decoding: startupOutput, as: UTF8.self))
+        CodexStartupFailure.parse(output: startupOutput.text)
     }
 
     /// Si un agente borra pantalla y scroll justo después de un Enter (como /clear), en vez de
@@ -348,11 +351,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
 
     /// Salida del proceso (pasa por el filtro de /clear si corresponde).
     func receive(_ slice: ArraySlice<UInt8>) {
-        if capturesStartupOutput {
-            startupOutput.append(contentsOf: slice)
-            let limit = 256 * 1024
-            if startupOutput.count > limit { startupOutput.removeFirst(startupOutput.count - limit) }
-        }
+        if capturesStartupOutput { startupOutput.append(slice) }
         onOutput?()
         guard preservesScrollbackOnClear else {
             feed(byteArray: slice)
