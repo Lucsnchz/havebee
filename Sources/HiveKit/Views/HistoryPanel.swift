@@ -37,6 +37,8 @@ struct HistoryPanel: View {
     /// Entrada a la que hay que saltar cuando se aplique la búsqueda (viene de ⌘K con «?»).
     @State private var jumpTarget: UUID?
     @FocusState private var searchFocused: Bool
+    @State private var scroll = HistoryScroll()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var reportsConversation: Bool { session.kind.reportsConversation }
     private var entries: [HistoryEntry] { showEverything && reportsConversation ? everything : finals }
@@ -67,6 +69,7 @@ struct HistoryPanel: View {
         .task(id: reloadKey) { await keepLoaded() }
         .onChange(of: query) { focusMatch() }
         .onChange(of: HistoryJumpRequest.shared.pending?.entryId) { applyJumpIfNeeded() }
+        .onChange(of: session.id) { scroll.goToEnd() }
     }
 
     // MARK: - Partes
@@ -107,7 +110,8 @@ struct HistoryPanel: View {
 
     private func controls(_ found: [UUID]) -> some View {
         VStack(spacing: 8) {
-            Picker("Qué mostrar", selection: $showEverything) {
+            // Al cambiar la lista entera se empieza por lo último.
+            Picker("Qué mostrar", selection: Binding(get: { showEverything }, set: { scroll.goToEnd(); showEverything = $0 })) {
                 Text("Todo").tag(true)
                 Text("Solo respuestas finales").tag(false)
             }
@@ -166,12 +170,22 @@ struct HistoryPanel: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 14)
+                .background(HistoryScrollReader(scroll: scroll))
             }
-            .onAppear { if query.isEmpty, let last = shown.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-            .onChange(of: shown.last?.id) { if query.isEmpty, let last = shown.last { proxy.scrollTo(last.id, anchor: .bottom) } }
+            .overlay(alignment: .bottom) {
+                if scroll.newMessages > 0 {
+                    HistoryNewMessagesButton(count: scroll.newMessages) { scroll.goToEnd() }
+                        .padding(.bottom, 12)
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: scroll.newMessages > 0)
+            .onAppear { scroll.show(shown, following: query.isEmpty) }
+            .onChange(of: shown.last?.id) { scroll.show(shown, following: query.isEmpty) }
             .onChange(of: scrollTarget) {
                 guard let target = scrollTarget else { return }
-                withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                scroll.stay()
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
             }
         }
     }
@@ -306,6 +320,35 @@ struct HistoryPanel: View {
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             withAnimation { if note == text { note = nil } }
         }
+    }
+}
+
+/// «↓ 2 mensajes nuevos», sobre el final de la lista mientras leés más arriba.
+struct HistoryNewMessagesButton: View {
+    let count: Int
+    let action: () -> Void
+
+    static func text(_ count: Int) -> String { count == 1 ? "1 mensaje nuevo" : "\(count) mensajes nuevos" }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down")
+                    .foregroundStyle(Theme.accent)
+                Text(Self.text(count))
+                    .monospacedDigit()
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Ir al último mensaje")
+        .accessibilityLabel("\(Self.text(count)). Ir al último")
     }
 }
 
