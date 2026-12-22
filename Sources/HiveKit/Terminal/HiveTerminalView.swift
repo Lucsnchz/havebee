@@ -77,6 +77,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         bellStyle = .soundAndVisual
         registerForDraggedTypes(TerminalDrop.types)
         TerminalKeyMonitor.install()
+        TerminalWheelMonitor.install()
     }
 
     override convenience init(frame: NSRect) {
@@ -220,9 +221,32 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         if !handleKeyDown(event) { keyDown(with: event) }
     }
 
+    /// Los ajustes que valen ahora.
+    private var currentPreferences: TerminalPreferences {
+        appliedPreferences ?? TerminalPreferences.read(preferencesDefaults)
+    }
+
     /// Qué hace ⌥ según los ajustes.
-    private var optionKey: TerminalPreferences.OptionKey {
-        (appliedPreferences ?? TerminalPreferences.read(preferencesDefaults)).optionKey
+    private var optionKey: TerminalPreferences.OptionKey { currentPreferences.optionKey }
+
+    // MARK: - Rueda del mouse
+
+    /// La rueda de un mouse avanza los renglones por paso de los ajustes. Devuelve si se encargó: el
+    /// trackpad y el Magic Mouse (tienen fases de gesto o mandan píxeles) y los programas que toman el
+    /// mouse quedan como los maneja SwiftTerm, que no deja sobrescribir `scrollWheel` (lo llama
+    /// `TerminalWheelMonitor`).
+    @discardableResult
+    func handleScrollWheel(_ event: NSEvent) -> Bool {
+        let delta = event.scrollingDeltaY
+        guard delta != 0, event.phase.isEmpty, event.momentumPhase.isEmpty, !event.hasPreciseScrollingDeltas,
+              // Con ⌥ la rueda mueve el scroll de la terminal aunque el programa use el mouse.
+              currentMouseMode == .off || event.modifierFlags.contains(.option) else { return false }
+        // SwiftTerm multiplica y después redondea: con esta sensibilidad le da justo los renglones buscados.
+        let lines = WheelScroll.lines(delta: delta, speed: currentPreferences.wheelSpeed)
+        scrollSensitivity = CGFloat(lines) / delta
+        defer { scrollSensitivity = 1 }
+        scrollWheel(with: event)
+        return true
     }
 
     // MARK: - Pegar
@@ -531,6 +555,34 @@ enum TerminalKeyMonitor {
             }
             return handled ? nil : event
         }
+    }
+}
+
+/// Le pasa la rueda del mouse a la terminal que está debajo del puntero, para que `handleScrollWheel`
+/// le ponga la velocidad de los ajustes.
+@MainActor
+enum TerminalWheelMonitor {
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            let handled = MainActor.assumeIsolated {
+                event.window.flatMap { terminal(at: event.locationInWindow, in: $0) }?.handleScrollWheel(event) ?? false
+            }
+            return handled ? nil : event
+        }
+    }
+
+    /// La terminal que recibiría un evento en ese punto (nil si la tapa otra cosa).
+    static func terminal(at point: NSPoint, in window: NSWindow) -> HiveTerminalView? {
+        guard let content = window.contentView else { return nil }
+        var view = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+        while let current = view {
+            if let terminal = current as? HiveTerminalView { return terminal }
+            view = current.superview
+        }
+        return nil
     }
 }
 

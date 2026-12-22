@@ -162,7 +162,7 @@ Al saltar a una sesión con el teclado, el árbol se despliega hasta ella y la t
 *Hive → Ajustes* tiene tres pestañas:
 
 - **General**: apariencia de toda la app (seguir al sistema, oscuro o claro), Claude y Codex en la terminal normal (para que la charla quede en el scroll), avisarle a la IA que existe el historial, mostrar el uso de Claude en su barra, y un aviso si tu `notify` de Codex tiene un formato que Hive no entiende.
-- **Terminal**: fuente, tamaño (9 a 28 pt, también con ⌘+ y ⌘−), cursor, tema (seguir a la aplicación, oscuro o claro), qué hace la tecla ⌥ (escribir caracteres o funcionar como Meta) y con qué editor se abren los archivos (Android Studio y Xcode se eligen solos según el proyecto). La apariencia de la app y la terminal se aplican al instante y pueden elegirse por separado.
+- **Terminal**: fuente, tamaño (9 a 28 pt, también con ⌘+ y ⌘−), cursor, tema (seguir a la aplicación, oscuro o claro), qué hace la tecla ⌥ (escribir caracteres o funcionar como Meta), cuántos renglones avanza cada paso de la rueda del mouse (3 si no lo cambiás; el trackpad y los programas que usan el mouse quedan igual) y con qué editor se abren los archivos (Android Studio y Xcode se eligen solos según el proyecto). La apariencia de la app y la terminal se aplican al instante y pueden elegirse por separado.
 - **Avisos**: si macOS tiene los avisos permitidos (con un botón a Ajustes del Sistema si no) y si suenan.
 
 ## Historial que sobrevive a /clear

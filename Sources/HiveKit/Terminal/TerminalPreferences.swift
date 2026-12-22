@@ -10,9 +10,13 @@ struct TerminalPreferences: Equatable {
     static let cursorKey = "terminalCursor"
     static let themeKey = "terminalTheme"
     static let optionKeyKey = "terminalOptionKey"
+    static let wheelSpeedKey = "terminalWheelSpeed"
 
     static let defaultFontSize = 13.0
     static let fontSizeRange = 9.0...28.0
+    /// Renglones que avanza un paso de la rueda del mouse.
+    static let defaultWheelSpeed = 3
+    static let wheelSpeedRange = 1...10
     /// Nombre que se guarda para la fuente monoespaciada del sistema.
     static let systemFontName = "SF Mono"
 
@@ -103,6 +107,7 @@ struct TerminalPreferences: Equatable {
     var theme = Theme.system
     var appAppearance = AppAppearance.system
     var optionKey = OptionKey.characters
+    var wheelSpeed = Self.defaultWheelSpeed
 
     static func read(_ defaults: UserDefaults = .standard) -> TerminalPreferences {
         var prefs = TerminalPreferences()
@@ -112,6 +117,9 @@ struct TerminalPreferences: Equatable {
         if let cursor = defaults.string(forKey: cursorKey).flatMap(Cursor.init(rawValue:)) { prefs.cursor = cursor }
         if let theme = defaults.string(forKey: themeKey).flatMap(Theme.init(rawValue:)) { prefs.theme = theme }
         if let option = defaults.string(forKey: optionKeyKey).flatMap(OptionKey.init(rawValue:)) { prefs.optionKey = option }
+        if let speed = defaults.object(forKey: wheelSpeedKey) as? Int {
+            prefs.wheelSpeed = min(max(speed, wheelSpeedRange.lowerBound), wheelSpeedRange.upperBound)
+        }
         return prefs
     }
 

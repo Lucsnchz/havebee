@@ -177,13 +177,14 @@ struct SettingsGeneralPane: View {
     }
 }
 
-/// Letra, cursor, tema y tecla Option de la terminal, y el editor para abrir archivos.
+/// Letra, cursor, tema, tecla Option y rueda del mouse de la terminal, y el editor para abrir archivos.
 struct SettingsTerminalPane: View {
     @AppStorage(TerminalPreferences.fontNameKey) private var fontName = TerminalPreferences.systemFontName
     @AppStorage(TerminalPreferences.fontSizeKey) private var fontSize = TerminalPreferences.defaultFontSize
     @AppStorage(TerminalPreferences.cursorKey) private var cursor = TerminalPreferences.Cursor.blinkBlock.rawValue
     @AppStorage(TerminalPreferences.themeKey) private var theme = TerminalPreferences.Theme.system.rawValue
     @AppStorage(TerminalPreferences.optionKeyKey) private var optionKey = TerminalPreferences.OptionKey.characters.rawValue
+    @AppStorage(TerminalPreferences.wheelSpeedKey) private var wheelSpeed = TerminalPreferences.defaultWheelSpeed
     @AppStorage(ExternalApps.preferredEditorKey) private var preferredEditor = ""
     @State private var families: [String] = []
     @State private var editors: [ExternalApp] = []
@@ -224,6 +225,18 @@ struct SettingsTerminalPane: View {
                 } label: {
                     Text("Tecla ⌥ Option")
                     Text("Desactivá Meta para escribir tildes, @ y corchetes. ⌥← y ⌥→ siguen saltando de a palabras.")
+                }
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Text(wheelSpeed == 1 ? "1 renglón por paso" : "\(wheelSpeed) renglones por paso")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Stepper("Velocidad de la rueda", value: $wheelSpeed, in: TerminalPreferences.wheelSpeedRange)
+                            .labelsHidden()
+                    }
+                } label: {
+                    Text("Velocidad de la rueda")
+                    Text("Solo para la rueda del mouse: el trackpad y los programas que usan el mouse no cambian.")
                 }
             } header: {
                 Text("Terminal")
