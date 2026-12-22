@@ -123,7 +123,10 @@ public enum LaunchPlanner {
             var args = ctx.claudeConversationExists
                 ? ["--resume", agentId] + (start?.resumeOptions(for: .claude) ?? [])
                 : ["--session-id", agentId, "--name", ctx.session.name] + (start?.options(for: .claude) ?? [])
-            args += ["--settings", (ctx.claudeUsage ? ctx.paths.claudeSettingsWithUsage : ctx.paths.claudeSettings).path]
+            let settings = start?.secondOpinionOf == nil
+                ? (ctx.claudeUsage ? ctx.paths.claudeSettingsWithUsage : ctx.paths.claudeSettings)
+                : (ctx.claudeUsage ? ctx.paths.claudeReadOnlySettingsWithUsage : ctx.paths.claudeReadOnlySettings)
+            args += ["--settings", settings.path]
             if ctx.claudeUsage, let statusLine = ctx.claudeUserStatusLine?.trimmingCharacters(in: .whitespacesAndNewlines), !statusLine.isEmpty {
                 env["HIVE_USER_STATUSLINE"] = statusLine
             }

@@ -108,14 +108,27 @@ public enum EventBridge {
         return .object(settings)
     }
 
-    /// Escribe el script y los dos ajustes de Claude (con y sin statusLine) en la carpeta de datos.
+    /// Unos ajustes de Claude para una segunda opinión. El modo plan solo no alcanza: con el modo automático
+    /// disponible corre comandos sin preguntar, y si se pueden saltear los permisos, también edita. Así no tiene
+    /// con qué editar, y te pregunta antes de cualquier comando que no sea de lectura.
+    static func readOnly(_ settings: JSONValue) -> JSONValue {
+        guard case .object(var settings) = settings else { return settings }
+        settings["useAutoModeDuringPlan"] = false
+        settings["permissions"] = ["deny": ["Edit", "Write", "NotebookEdit"], "disableBypassPermissionsMode": "disable"]
+        return .object(settings)
+    }
+
+    /// Escribe el script y los ajustes de Claude (con y sin statusLine, y los de una segunda opinión) en la carpeta
+    /// de datos.
     public static func install(paths: HivePaths) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: paths.eventsDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: paths.binDir, withIntermediateDirectories: true)
         try script.write(to: paths.eventBin, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.eventBin.path)
-        for (settings, url) in [(claudeSettings, paths.claudeSettings), (claudeSettingsWithUsage, paths.claudeSettingsWithUsage)] {
+        for (settings, url) in [(claudeSettings, paths.claudeSettings), (claudeSettingsWithUsage, paths.claudeSettingsWithUsage),
+                                (readOnly(claudeSettings), paths.claudeReadOnlySettings),
+                                (readOnly(claudeSettingsWithUsage), paths.claudeReadOnlySettingsWithUsage)] {
             let data = try JSONSerialization.data(withJSONObject: settings.anyValue, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             try data.write(to: url, options: .atomic)
         }

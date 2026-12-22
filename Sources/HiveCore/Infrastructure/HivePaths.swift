@@ -24,6 +24,9 @@ public struct HivePaths: Sendable, Equatable {
     public var claudeSettings: URL { root.appendingPathComponent("claude-settings.json") }
     /// Los mismos ajustes más el statusLine de Hive, que guarda el uso de contexto y los límites de Claude.
     public var claudeSettingsWithUsage: URL { root.appendingPathComponent("claude-settings-usage.json") }
+    /// Los dos anteriores para una segunda opinión, que no puede tocar archivos.
+    public var claudeReadOnlySettings: URL { root.appendingPathComponent("claude-settings-read-only.json") }
+    public var claudeReadOnlySettingsWithUsage: URL { root.appendingPathComponent("claude-settings-read-only-usage.json") }
     /// Lo último que Claude le pasó al statusLine de cada sesión (usage/<sesión>.json).
     public var usageDir: URL { root.appendingPathComponent("usage", isDirectory: true) }
     public var historyDir: URL { root.appendingPathComponent("history", isDirectory: true) }

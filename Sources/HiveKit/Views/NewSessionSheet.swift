@@ -170,10 +170,8 @@ struct SessionOptionRows: View {
                     ForEach(AgentPermissions.offered(by: kind), id: \.self) { Text($0.label(for: kind)).tag(Optional($0)) }
                 }
             }
-            if let permissions = start.permissions {
-                // El modo plan de Claude no es un candado: se apaga desde la sesión.
-                Text(locksPermissions && kind == .claude ? "Arranca en modo plan: no cambia nada mientras no salgas de ese modo."
-                     : permissions.explanation(for: kind))
+            if let explanation = start.explanation(for: kind) {
+                Text(explanation)
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

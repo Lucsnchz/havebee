@@ -134,7 +134,7 @@ struct NewSessionViewTests {
             #expect(try itemHeight() > 0)
             store.openSecondOpinion(on: id, from: other)
             await check(NewSessionSheet(target: try #require(store.newSessionTarget)).environment(store),
-                        size: CGSize(width: 500, height: 530), name: name, defaults: defaults)
+                        size: CGSize(width: 500, height: 550), name: name, defaults: defaults)
             world.processes.installed = [try #require(kind.binary)]
             await AgentAvailability.shared(for: store).refresh().value
             #expect(try itemHeight() == 0)

@@ -110,6 +110,18 @@ struct SessionStartTests {
         #expect(SessionStart(permissions: .ask).resumeOptions(for: .grok).isEmpty)
     }
 
+    @Test("Lo que dice cada permiso no promete de más: qué borra «Editar sin preguntar» y qué puede hacer Claude al planificar")
+    func explanations() throws {
+        func text(_ kind: SessionKind, _ permissions: AgentPermissions, opinion: Bool = false) throws -> String {
+            try #require(SessionStart(permissions: permissions, secondOpinionOf: opinion ? UUID() : nil).explanation(for: kind))
+        }
+        #expect(try text(.claude, .edits) == "Cambia, mueve y borra archivos de la carpeta sin pedirte permiso. Para otros comandos te pregunta.")
+        #expect(try text(.claude, .readOnly) == "Lee el proyecto y te muestra un plan. No edita archivos hasta que lo apruebes, pero puede correr comandos.")
+        #expect(try text(.claude, .readOnly, opinion: true) == "No puede editar archivos. Para correr un comando que no sea de lectura te pide permiso.")
+        #expect(try text(.codex, .readOnly, opinion: true) == text(.codex, .readOnly))
+        #expect(SessionStart(model: "opus").explanation(for: .claude) == nil)
+    }
+
     @Test("El modo de permisos que informa Claude en sus hooks; el de un subagente no dice nada de la sesión")
     func reportedPermissions() {
         for (mode, expected) in [("default", AgentPermissions.ask), ("acceptEdits", .edits), ("auto", .auto), ("plan", .readOnly)] {

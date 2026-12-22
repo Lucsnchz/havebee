@@ -77,11 +77,20 @@ public struct SessionStart: Codable, Hashable, Sendable {
         return args
     }
 
+    /// Qué quieren decir los permisos elegidos, debajo del selector.
+    public func explanation(for kind: SessionKind) -> String? {
+        // Ver `EventBridge.readOnly`.
+        if kind == .claude, secondOpinionOf != nil { return "No puede editar archivos. Para correr un comando que no sea de lectura te pide permiso." }
+        return permissions?.explanation(for: kind)
+    }
+
     /// Lo que hay que repetir al retomar: Claude vuelve con su modelo, pero no con el esfuerzo. Con los permisos
     /// vuelve salvo que preguntara antes de cada cambio: ahí les gana el `defaultMode` de sus ajustes, si hay uno.
+    /// Una segunda opinión siempre vuelve en modo plan.
     public func resumeOptions(for kind: SessionKind) -> [String] {
         guard kind == .claude else { return [] }
-        return (effort.map { ["--effort", $0] } ?? []) + (permissions == .ask ? AgentPermissions.ask.arguments(for: kind) : [])
+        let repeated = permissions == .ask || secondOpinionOf != nil ? permissions : nil
+        return (effort.map { ["--effort", $0] } ?? []) + (repeated?.arguments(for: kind) ?? [])
     }
 
     /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion
@@ -178,15 +187,14 @@ public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Qué quiere decir, debajo del selector.
-    public func explanation(for kind: SessionKind) -> String {
+    func explanation(for kind: SessionKind) -> String {
         switch self {
         case .ask: "Lee el proyecto. Te pide permiso para cambiar archivos o correr comandos."
         case .edits: kind == .codex ? "Cambia archivos y corre comandos en la carpeta. Para salir de ahí te pregunta."
-            : "Cambia archivos sin pedirte permiso. Para correr comandos te pregunta."
+            : "Cambia, mueve y borra archivos de la carpeta sin pedirte permiso. Para otros comandos te pregunta."
         case .auto: "Una revisión automática contesta los permisos por vos."
         case .readOnly: kind == .codex ? "Lee el proyecto. No puede cambiar archivos sin que se lo permitas."
-            : "Lee el proyecto y te muestra un plan. No cambia nada hasta que lo apruebes."
+            : "Lee el proyecto y te muestra un plan. No edita archivos hasta que lo apruebes, pero puede correr comandos."
         }
     }
 

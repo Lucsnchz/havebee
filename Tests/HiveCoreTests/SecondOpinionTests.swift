@@ -67,6 +67,35 @@ struct SecondOpinionTests {
         #expect(try f.originalFiles() == before)
     }
 
+    @Test("Claude arranca y vuelve con ajustes que le sacan las herramientas de edición y preguntan antes de otros comandos", arguments: [false, true])
+    func claudeReadOnly(usage: Bool) throws {
+        let f = try OpinionFixture(of: .codex, from: .claude)
+        try EventBridge.install(paths: f.paths)
+        func arguments(_ session: Session, resuming: Bool) -> [String] {
+            LaunchPlanner.plan(LaunchContext(
+                session: session, project: Project(name: "tienda", path: f.dir.path), branch: Branch(name: "main", mode: .main), directory: f.dir.path,
+                path: "/bin", inheritedEnvironment: [:], paths: f.paths, claudeConversationExists: resuming, claudeUsage: usage)).args
+        }
+        func settings(_ session: Session, resuming: Bool) throws -> JSONValue {
+            let args = arguments(session, resuming: resuming)
+            let index = try #require(args.firstIndex(of: "--settings"))
+            return try #require(JSONValue.parse(try Data(contentsOf: URL(fileURLWithPath: args[index + 1]))))
+        }
+        for resuming in [false, true] {
+            let args = arguments(f.opinion, resuming: resuming)
+            #expect(args.contains(resuming ? "--resume" : "--session-id"))
+            #expect(args[try #require(args.firstIndex(of: "--permission-mode")) + 1] == "plan")
+            let readOnly = try settings(f.opinion, resuming: resuming)
+            #expect(readOnly["permissions"]?["deny"]?.array?.compactMap(\.string) == ["Edit", "Write", "NotebookEdit"])
+            #expect(readOnly["permissions"]?["disableBypassPermissionsMode"]?.string == "disable")
+            #expect(readOnly["useAutoModeDuringPlan"]?.asBool == false)
+            // Lo demás, igual que en cualquier sesión.
+            let usual = try settings(Session(name: "Chat", kind: .claude, start: SessionStart(permissions: .readOnly)), resuming: resuming)
+            #expect(usual["permissions"] == nil && usual["useAutoModeDuringPlan"] == nil)
+            #expect(readOnly["hooks"] == usual["hooks"] && readOnly["statusLine"] == usual["statusLine"] && (usual["statusLine"] != nil) == usage)
+        }
+    }
+
     @Test("También lee lo último que la otra IA todavía no le pasó a Hive")
     func liveTranscript() throws {
         var f = try OpinionFixture(of: .claude, from: .codex)
