@@ -272,7 +272,7 @@ struct ArchivedSessions: View {
             AgentLogo(kind: session.kind, size: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.name).font(HiveFont.name)
-                Text(session.recoveredDraft.map { "Borrador sin enviar: \($0)" } ?? session.lastMessage ?? "Sin respuestas guardadas.")
+                Text(session.recoveredDraft.map { "Borrador sin mandar: \($0)" } ?? session.lastMessage ?? "Sin respuestas guardadas.")
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
