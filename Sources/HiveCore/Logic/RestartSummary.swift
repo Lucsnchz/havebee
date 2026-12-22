@@ -14,6 +14,8 @@ public struct RestartSummary: Equatable, Sendable {
     public var unsent: [String]
     /// Lo que sigue sin Havebee, a cargo del guardián.
     public var continuing: [String]
+    /// Dónde más se perdería lo escrito si en lugar de seguir se cortara.
+    public var unsentIfCut: [String] = []
 
     public init(resuming: [String] = [], cut: [String] = [], lost: [String] = [], operations: [String] = [], unsent: [String] = [],
                 continuing: [String] = []) {
@@ -56,6 +58,11 @@ public struct RestartSummary: Equatable, Sendable {
             lines.append(Line(kind: .unsent, text: String(localized: "Se pierde lo que escribiste sin mandar en \(Self.list(unsent))")))
         }
         return lines
+    }
+
+    /// Lo que se pierde solo si se corta lo que puede seguir.
+    public var cutWarning: String? {
+        unsentIfCut.isEmpty ? nil : String(localized: "Si cortás todo, se pierde además lo que escribiste sin mandar en \(Self.list(unsentIfCut))")
     }
 
     static func list(_ names: [String], quoted: Bool = true) -> String { NameList.text(names, quoted: quoted) + "." }

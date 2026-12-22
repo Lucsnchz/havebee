@@ -149,9 +149,13 @@ final class HiveAppDelegate: NSObject, NSApplicationDelegate {
             case .leave:
                 guard accepts(.busy) else { return .terminateCancel }
                 leaving = .busy
-            case .cut: break
+            case .cut:
+                // Que corte lo que trabaja ya lo elegiste; perder algo que escribiste, no.
+                guard store.restartSummary(leaving: .nothing).unsent.isEmpty || accepts(.nothing) else { return .terminateCancel }
             case nil:
                 let message = store.quitMessage(leaving: .nothing) ?? QuitWarning.message(working: summary.continuing.count, commands: 0) ?? ""
+                var summary = summary
+                summary.unsentIfCut = store.restartSummary(leaving: .nothing).unsent.filter { !summary.unsent.contains($0) }
                 guard let choice = leave(message, summary) else { return .terminateCancel }
                 if choice == .leave { leaving = .busy }
             }
@@ -317,7 +321,7 @@ enum QuitWarning {
     /// Qué pasa si lo dejás trabajando, y qué se corta o se pierde igual.
     static func leavingDetail(_ summary: RestartSummary) -> String {
         ([String(localized: "Si los dejás, siguen sin Havebee: quedan a la vista en la barra de menú y siguen gastando tu límite de uso.")]
-            + summary.lines.filter { $0.kind != .continues }.map(\.text)).joined(separator: "\n\n")
+            + summary.lines.filter { $0.kind != .continues }.map(\.text) + [summary.cutWarning].compactMap { $0 }).joined(separator: "\n\n")
     }
 
     /// Qué pasa si salís igual: lo que se corta y vuelve, y dónde está lo escrito que se pierde.

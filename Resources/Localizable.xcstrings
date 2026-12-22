@@ -13550,6 +13550,16 @@
         }
       }
     },
+    "Si cortás todo, se pierde además lo que escribiste sin mandar en %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you stop everything, you also lose what you typed and didn't send in %@"
+          }
+        }
+      }
+    },
     "Si dejás esta opción apagada, la rama queda disponible para crear otro worktree. La rama remota se conserva.": {
       "localizations": {
         "en": {
