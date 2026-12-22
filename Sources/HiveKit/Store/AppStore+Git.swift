@@ -388,7 +388,7 @@ extension AppStore {
     /// otra que la suya. Nil si no hay nada que preguntar, también si ya elegiste «Dejar así».
     func movedHead(for sessionId: UUID) -> String? {
         guard let ctx = sessionContext(sessionId), runtimes[sessionId]?.isRunning == true, !isActive(ctx.branch, in: ctx.project),
-              let head = mainHeads[ctx.project.id], keptHeads[ctx.branch.id]?.head != head else { return nil }
+              let head = mainHeads[ctx.project.id], keptHeads[ctx.branch.id]?.covers(head) != true else { return nil }
         // Si el agente se pasó a otro worktree, no está viendo la carpeta principal.
         if let drift = agentDrift(sessionId), drift.directory != ctx.project.path { return nil }
         return head

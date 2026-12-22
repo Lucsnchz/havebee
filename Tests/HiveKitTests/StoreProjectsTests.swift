@@ -217,6 +217,35 @@ struct StoreMovedHeadTests {
         #expect(s.store.alert == nil)
     }
 
+    @Test("«Dejar así» sigue valiendo si la carpeta pasa por un commit suelto y vuelve a la misma rama")
+    func keepsAcrossDetachedHead() async throws {
+        let s = try await Setup()
+        let main = s.project.branches[0]
+        try s.runSession(on: main.id)
+        func moved(_ command: String) async -> String? {
+            s.repo.sh(command)
+            await s.store.refreshGitNow()
+            return s.store.movedHead(for: s.session.id)
+        }
+        #expect(await moved("git checkout -q -b fix/bar") == "fix/bar")
+        s.store.keepSessions(branchId: main.id)
+        #expect(await moved("git checkout -q --detach") == nil)
+        #expect(s.store.mainHead(of: s.project.id) == "")
+        #expect(await moved("git checkout -q fix/bar") == nil)
+        // Del commit suelto a otra rama sí es otro cambio.
+        #expect(await moved("git checkout -q --detach") == nil)
+        #expect(await moved("git checkout -q -b fix/baz") == "fix/baz")
+        // Lo mismo si lo primero que dejaste así fue el commit suelto.
+        #expect(await moved("git checkout -q --detach") == "")
+        s.store.keepSessions(branchId: main.id)
+        #expect(s.store.movedHead(for: s.session.id) == nil)
+        #expect(await moved("git checkout -q fix/baz") == "fix/baz")
+        // Y si volvió a la de la sesión, empieza de nuevo.
+        s.store.keepSessions(branchId: main.id)
+        #expect(await moved("git checkout -q main") == nil)
+        #expect(await moved("git checkout -q --detach") == "")
+    }
+
     @Test("Con un commit suelto no hay rama a dónde moverlas; si el agente se fue a otro worktree, no pregunta")
     func detachedAndWorktree() async throws {
         let s = try await Setup()

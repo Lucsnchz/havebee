@@ -41,6 +41,10 @@ public struct UndoAction: Identifiable {
 struct KeptHead: Equatable {
     let projectId: UUID
     let head: String
+
+    /// Si lo que elegiste vale también con la carpeta en `current` ("" si está en un commit suelto, que
+    /// suele ser de paso: al volver a la misma rama no es otro cambio).
+    func covers(_ current: String?) -> Bool { current == head || current == "" }
 }
 
 /// Qué hacer después de un checkout que se pidió para abrir algo.

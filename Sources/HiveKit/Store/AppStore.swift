@@ -32,10 +32,10 @@ public final class AppStore {
     var dirStatus: [String: GitStatus] = [:]
     /// Rama que tiene hoy la carpeta principal de cada proyecto ("" si HEAD está desacoplado).
     var mainHeads: [UUID: String] = [:] {
-        didSet { keptHeads = keptHeads.filter { mainHeads[$0.value.projectId] == $0.value.head } }
+        didSet { keptHeads = keptHeads.filter { $0.value.covers(mainHeads[$0.value.projectId]) } }
     }
     /// Las ramas en las que elegiste «Dejar así» cuando la carpeta principal se fue a otra (ver
-    /// `movedHead`). Vale hasta que cambie de nuevo.
+    /// `movedHead`). Vale hasta que pase a otra rama o vuelva a la de la sesión.
     var keptHeads: [UUID: KeptHead] = [:]
     /// Carpetas de worktrees que ya no existen (se borraron o movieron por fuera de Hive).
     public internal(set) var missingWorktrees: Set<String> = []
