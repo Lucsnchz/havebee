@@ -36,15 +36,18 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             UndoToastView()
+                .background(FloatingZone())
                 .padding(.bottom, 18)
         }
         .overlay(alignment: .top) {
             IncomingHandoffBanner()
+                .background(FloatingZone())
                 .padding(.top, 10)
         }
         .overlay(alignment: .top) {
             // Debajo de las pestañas y del aviso de llegada: puede quedar un rato y no los tapa.
             GitProblemBanner()
+                .background(FloatingZone())
                 .padding(.top, 52)
         }
         .toolbar {

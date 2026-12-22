@@ -91,6 +91,16 @@ private final class PanesBench: NSObject {
         return try bench.snapshot(name)
     }
 
+    /// Los avisos que flotan sobre la ventana.
+    var notices: [NSRect] {
+        views(FloatingZone.Zone.self).map { $0.convert($0.bounds, to: nil) }.filter { $0.width > 20 }
+    }
+
+    func views<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
+        let view = view ?? bench.host
+        return ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
+    }
+
     func table(in view: NSView? = nil) -> NSTableView? {
         let view = view ?? bench.host
         return view as? NSTableView ?? view.subviews.lazy.compactMap { self.table(in: $0) }.first
@@ -218,6 +228,44 @@ struct SessionPanesTests {
         #expect(await p.types(p.a))
         #expect(p.store.selection == .session(p.a) && p.store.openPair == nil)
         #expect(p.store.sessionContext(p.b)?.session.isArchived == false && p.store.runtimes[p.b]?.isRunning == true)
+    }
+
+    @Test("Un clic en un aviso que flota sobre un panel es para el aviso: el teclado no se mueve")
+    func floatingNotices() async throws {
+        let p = try await PanesBench(), mails = p.daily.id("Traducir los mails")
+        p.store.viewBeside(p.b)
+        try await p.bench.pause(300)
+        /// Dónde está el aviso, sobre el panel derecho.
+        func notice() async throws -> NSRect {
+            #expect(await waitUntil { p.notices.count == 1 })
+            try await p.bench.pause(300)
+            let frame = try #require(p.notices.first)
+            #expect(frame.maxX > p.frame(p.b).minX + 40)
+            return frame
+        }
+        // «Deshacer», el texto y la ✕.
+        for (fromRight, archived) in [(CGFloat(65), false), (190, true), (17, true)] {
+            p.store.archive(mails)
+            let frame = try await notice()
+            try await p.click(NSPoint(x: frame.maxX - fromRight, y: frame.midY))
+            #expect(p.store.selection == .session(p.a) && p.typing == p.a, "\(fromRight)")
+            #expect(p.store.sessionContext(mails)?.session.isArchived == archived && (p.store.undoAction == nil) == (fromRight != 190))
+            p.store.dismissUndo()
+            p.store.restoreArchived(mails, select: false)
+            #expect(await waitUntil { p.notices.isEmpty })
+        }
+        // El de git, arriba.
+        p.store.gitProblems[p.daily.id("tienda")] = GitProblem(message: "fatal: detected dubious ownership in repository")
+        let frame = try await notice()
+        for fromRight in stride(from: CGFloat(10), to: 60, by: 7) where p.store.gitProblem != nil {
+            try await p.click(NSPoint(x: frame.maxX - fromRight, y: frame.maxY - 19))
+            #expect(p.store.selection == .session(p.a) && p.typing == p.a, "\(fromRight)")
+        }
+        #expect(p.store.gitProblem == nil)
+        // Cuando se fue, ahí vuelve a estar el panel.
+        #expect(await waitUntil { p.notices.isEmpty })
+        try await p.click(NSPoint(x: frame.maxX - 17, y: frame.maxY - 60))
+        #expect(await p.types(p.b))
     }
 
     @Test("⌥ clic en una pestaña la pone al lado; un doble clic no la abre y la cierra")

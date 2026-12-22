@@ -419,8 +419,31 @@ class MouseWatchView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         // Lo visible solo, sin sus bordes, puede ser la ventana entera; sin lo visible, contaría lo que quedó afuera
         // al desplazar la lista.
-        guard event.window === window, window?.attachedSheet == nil, bounds.contains(point), visibleRect.contains(point) else { return false }
+        guard let window, event.window === window, window.attachedSheet == nil, bounds.contains(point), visibleRect.contains(point),
+              !FloatingZone.covers(event.locationInWindow, in: window) else { return false }
         return onMouse?(event) ?? false
+    }
+}
+
+/// Va detrás de un aviso que flota sobre toda la ventana: un clic ahí es para el aviso, no para el panel o la pestaña que
+/// tapa.
+struct FloatingZone: NSViewRepresentable {
+    static func covers(_ point: NSPoint, in window: NSWindow) -> Bool {
+        Zone.shown.allObjects.contains { $0.window === window && $0.bounds.contains($0.convert(point, from: nil)) }
+    }
+
+    func makeNSView(context: Context) -> Zone { Zone() }
+    func updateNSView(_ zone: Zone, context: Context) {}
+
+    final class Zone: NSView {
+        fileprivate static let shown = NSHashTable<Zone>.weakObjects()
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { Self.shown.remove(self) } else { Self.shown.add(self) }
+        }
     }
 }
 
