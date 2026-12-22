@@ -12,6 +12,8 @@ public struct HandoffImporter: Sendable {
     public var workDir: URL
     public var git: GitCLI
     public var home: String
+    /// Clonar también de una carpeta de esta computadora (ver `Handoff.isClonable`).
+    public var allowsLocalRemotes = false
 
     public init(agents: AgentStorage, historyDir: URL, backupsDir: URL, workDir: URL, git: GitCLI = GitCLI(), home: String) {
         self.agents = agents
@@ -203,7 +205,9 @@ public struct HandoffImporter: Sendable {
         let parent = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
         if let url {
-            guard Handoff.isSafeRemote(url) else { throw HandoffError(String(localized: "No clono \(url): no parece un remoto de git.")) }
+            guard Handoff.isClonable(url, allowsLocal: allowsLocalRemotes) else {
+                throw HandoffError(String(localized: "No clono \(url): clono solo por https o ssh. Cloná el repo vos, agregalo a Havebee y volvé a intentar."))
+            }
             let r = git.run(["clone", "--quiet", "--", url, path], in: parent, timeout: 3600, network: true)
             guard r.ok else { throw HandoffError(String(localized: "No pude clonar \(url): \(r.errorMessage)")) }
         } else {
@@ -365,6 +369,16 @@ public struct HandoffImporter: Sendable {
         let claudeFolder = agents.claudeConfigDir.appendingPathComponent("projects", isDirectory: true)
             .appendingPathComponent(Handoff.claudeProjectFolder(directory), isDirectory: true)
         var transcript: URL?
+        // Si algo falla en el medio, queda todo como estaba: media conversación nueva y media vieja no la abre nadie.
+        var moved: [(from: URL, to: URL)] = []
+        var written: [URL] = []
+        var finished = false
+        defer {
+            if !finished {
+                for url in written { try? fm.removeItem(at: url) }
+                for move in moved.reversed() { try? fm.moveItem(at: move.to, to: move.from) }
+            }
+        }
         for file in item.files {
             let destination: URL
             // Ninguna ruta se sale de su carpeta (ver `Handoff.inside`).
@@ -379,14 +393,17 @@ public struct HandoffImporter: Sendable {
             }
             if (try? fm.attributesOfItem(atPath: destination.path)) != nil {
                 let saved = try Handoff.inside(backup.appendingPathComponent(file.place.rawValue), file.path)
-                try? fm.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.moveItem(at: destination, to: saved)
+                try fm.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: destination, to: saved)
+                moved.append((destination, saved))
             }
+            written.append(destination)
             try HandoffFiles.unpack(try Handoff.inside(folder, file.stored), to: destination,
                                     replacements: file.place == .history ? [] : rewrite)
             let id = item.session.agentSessionId ?? ""
             if (file.place == .claude && file.path == "\(id).jsonl") || file.place == .codex { transcript = destination }
         }
+        finished = true
         guard let id = item.session.agentSessionId else { return }
         if item.session.kind == .claude, transcript != nil {
             // Otra copia de la misma conversación en otra carpeta (de un viaje anterior) le ganaría a esta.

@@ -71,6 +71,8 @@ public struct AppEnvironment {
     var quitChoice: () -> QuitChoice? = { QuitChoice.read() }
     /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
     public var defaults: UserDefaults = .standard
+    /// Clonar también de una carpeta de esta computadora (los tests).
+    public var allowsLocalRemotes = false
     /// El evento en curso (los tests ponen el suyo).
     var currentEvent: () -> NSEvent? = { NSApplication.shared.currentEvent }
     /// Qué corre en primer plano en una terminal (en los tests, lo que diga cada uno).

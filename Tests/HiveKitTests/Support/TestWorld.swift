@@ -162,6 +162,7 @@ final class TestWorld {
         environment.defaults = defaults
         environment.guardian = guardian
         environment.quitChoice = { [weak self] in self?.quitChoice }
+        environment.allowsLocalRemotes = true
         environment.currentEvent = { [weak self] in self?.currentEvent }
         return environment
     }

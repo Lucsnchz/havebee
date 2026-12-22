@@ -29,6 +29,23 @@ extension Handoff {
         return ["https", "http", "ssh", "git", "file", "git+ssh", "ssh+git"].contains(remote[..<range.lowerBound].lowercased())
     }
 
+    /// Uno que Havebee clona solo, sin que lo escribas: por https o ssh, que comprueban con quién hablan. Ni `http` y
+    /// `git`, que se pueden cambiar en el camino, ni una carpeta de esta computadora. `allowsLocal`: para los tests.
+    public static func isClonable(_ remote: String, allowsLocal: Bool = false) -> Bool {
+        guard isSafeRemote(remote) else { return false }
+        if allowsLocal { return true }
+        if let range = remote.range(of: "://") {
+            let host = remote[range.upperBound...].prefix { $0 != "/" }
+            return ["https", "ssh", "git+ssh", "ssh+git"].contains(remote[..<range.lowerBound].lowercased())
+                && !host.isEmpty && !host.hasPrefix("-") && !host.contains("@-")
+        }
+        // «usuario@servidor:ruta», como lo da GitHub. Un `:` después de una `/` ya es parte de una carpeta.
+        let parts = remote.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[1].isEmpty, !parts[0].contains("/") else { return false }
+        let host = parts[0].split(separator: "@", omittingEmptySubsequences: false)
+        return host.count == 2 && host.allSatisfy { !$0.isEmpty && !$0.hasPrefix("-") }
+    }
+
     /// Una ruta absoluta dentro de la carpeta personal, sin `.` ni `..`.
     public static func isInside(_ path: String, home: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)

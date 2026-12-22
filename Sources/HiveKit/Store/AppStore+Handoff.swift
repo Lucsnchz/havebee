@@ -73,9 +73,11 @@ extension AppStore {
     var handoffWorkDir: URL { environment.paths.root.appendingPathComponent("handoff/work", isDirectory: true) }
 
     var handoffImporter: HandoffImporter {
-        HandoffImporter(agents: environment.agents, historyDir: environment.paths.historyDir,
-                        backupsDir: environment.paths.root.appendingPathComponent("handoff/backups", isDirectory: true),
-                        workDir: handoffWorkDir, home: environment.home.path)
+        var importer = HandoffImporter(agents: environment.agents, historyDir: environment.paths.historyDir,
+                                       backupsDir: environment.paths.root.appendingPathComponent("handoff/backups", isDirectory: true),
+                                       workDir: handoffWorkDir, home: environment.home.path)
+        importer.allowsLocalRemotes = environment.allowsLocalRemotes
+        return importer
     }
 
     /// Las copias de lo que pisa una sesión que llega por la cuenta: aparte, para borrarlas al salir de ella.

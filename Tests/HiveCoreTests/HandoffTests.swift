@@ -20,7 +20,9 @@ final class TestMac: @unchecked Sendable {
 
     var exporter: HandoffExporter { HandoffExporter(agents: agents, historyDir: history, workDir: dir.subdir("work")) }
     var importer: HandoffImporter {
-        HandoffImporter(agents: agents, historyDir: history, backupsDir: dir.subdir("backups"), workDir: dir.subdir("work"), home: home)
+        var importer = HandoffImporter(agents: agents, historyDir: history, backupsDir: dir.subdir("backups"), workDir: dir.subdir("work"), home: home)
+        importer.allowsLocalRemotes = true
+        return importer
     }
 
     func path(_ relative: String) -> String { (home as NSString).appendingPathComponent(relative) }
