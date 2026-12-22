@@ -103,11 +103,35 @@ struct HistoryReadingTests {
             }
         }
 
+        /// Dónde está, desde arriba, el recuadro miel de la coincidencia elegida.
+        var currentMatch: NSRect? {
+            guard let rep = Snapshot.bitmap(for: host) else { return nil }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsHigh) / host.bounds.height
+            let accent = NSColor(Theme.accent).usingColorSpace(.sRGB)!
+            let rows = (Int(120 * scale)..<rep.pixelsHigh).filter {
+                guard let color = rep.colorAt(x: rep.pixelsWide / 2, y: $0)?.usingColorSpace(.sRGB) else { return false }
+                return abs(color.hueComponent - accent.hueComponent) < 0.03 && color.saturationComponent > 0.5 && color.brightnessComponent > 0.7
+            }
+            guard let first = rows.first, let last = rows.last, last > first else { return nil }
+            return NSRect(x: 0, y: CGFloat(first) / scale, width: host.bounds.width, height: CGFloat(last - first) / scale)
+        }
+
         func snapshot(_ name: String) {
             guard let dir = ProcessInfo.processInfo.environment["HIVE_SNAPSHOTS"], let rep = Snapshot.bitmap(for: host) else { return }
             host.cacheDisplay(in: host.bounds, to: rep)
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+
+        /// El menú «Tus pedidos» del encabezado. SwiftUI recién le pone los renglones al abrirlo.
+        var promptsMenu: NSPopUpButton? {
+            func find(_ view: NSView) -> NSPopUpButton? {
+                if let button = view as? NSPopUpButton, button.title == "Tus pedidos" { return button }
+                for child in view.subviews { if let found = find(child) { return found } }
+                return nil
+            }
+            return find(host)
         }
 
         /// Un clic donde aparece «↓ N mensajes nuevos».
@@ -191,5 +215,46 @@ struct HistoryReadingTests {
         for _ in 0..<5 where panel.distanceToEnd >= 1 { try await panel.scrollTo(panel.documentHeight) }
         try await panel.receive(2)
         #expect(await waitUntil { panel.distanceToEnd < 2 }, "quedó a \(panel.distanceToEnd)")
+    }
+
+    @Test("Ir a un mensaje lo deja a la vista, también si vas dos veces al mismo; lo que llega no te saca de ahí")
+    func jump() async throws {
+        let panel = try Panel()
+        defer { panel.close() }
+        #expect(await waitUntil { panel.documentHeight > 0 && panel.distanceToEnd < 2 })
+        #expect(panel.promptsMenu?.isEnabled == true)
+        try await panel.settle()
+        let target = try #require(panel.store.history.load(panel.session.id).first { $0.text == "Mensaje 20" })
+        // Desde el final, y otra vez después de haberse ido a otro lado.
+        for place in ["final", "principio"] {
+            HistoryJumpRequest.shared.pending = .init(sessionId: panel.session.id, entryId: target.id, query: "Mensaje 20")
+            #expect(await waitUntil { HistoryJumpRequest.shared.pending == nil })
+            try await panel.settle()
+            panel.snapshot("historial-ir-a-\(place)")
+            let match = try #require(panel.currentMatch, "desde el \(place) no se ve")
+            #expect((200...600).contains(match.midY), "desde el \(place) quedó en \(match)")
+            try await panel.receive(1)
+            #expect(panel.currentMatch?.midY == match.midY)
+            try await panel.scrollTo(0)
+            #expect(panel.currentMatch == nil)
+        }
+    }
+
+    @Test("«Tus pedidos» tiene la hora y una línea de cada uno, y elegir uno pide ir ahí")
+    func promptsMenu() throws {
+        guard #available(macOS 14.4, *) else { return }
+        _ = NSApplication.shared
+        let now = Date()
+        let entries = [HistoryEntry(date: now.addingTimeInterval(-86_400), role: .user, text: "Agregá la tabla"),
+                       HistoryEntry(date: now, role: .assistant, text: "Listo"),
+                       HistoryEntry(date: now, role: .user, text: "Validá\nel stock")]
+        var opened: [UUID] = []
+        let menu = NSHostingMenu(rootView: HistoryPromptItems(prompts: PromptList(entries)) { opened.append($0) })
+        menu.update()
+        let time = now.formatted(date: .omitted, time: .shortened)
+        #expect(menu.items.map(\.title).filter { !$0.isEmpty } == ["Hoy", "\(time)  Validá el stock", "Ayer", "\(time)  Agregá la tabla"])
+        let index = try #require(menu.items.firstIndex { $0.title.hasSuffix("Agregá la tabla") })
+        for _ in 0..<2 { menu.performActionForItem(at: index) }
+        #expect(opened == [entries[0].id, entries[0].id])
     }
 }

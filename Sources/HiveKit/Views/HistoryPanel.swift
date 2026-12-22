@@ -33,12 +33,20 @@ struct HistoryPanel: View {
     @State private var query = ""
     @State private var matchIndex = 0
     @State private var note: String?
-    @State private var scrollTarget: UUID?
+    /// Los pedidos de lo que se está mostrando.
+    @State private var prompts = PromptList([])
+    @State private var scrollTarget: ScrollTarget?
     /// Entrada a la que hay que saltar cuando se aplique la búsqueda (viene de ⌘K con «?»).
     @State private var jumpTarget: UUID?
     @FocusState private var searchFocused: Bool
     @State private var scroll = HistoryScroll()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Una entrada a la que ir. Cada pedido es distinto: elegir dos veces la misma vuelve a llevarte.
+    private struct ScrollTarget: Equatable {
+        let entry: UUID
+        let request = UUID()
+    }
 
     private var reportsConversation: Bool { session.kind.reportsConversation }
     private var entries: [HistoryEntry] { showEverything && reportsConversation ? everything : finals }
@@ -70,42 +78,51 @@ struct HistoryPanel: View {
         .onChange(of: query) { focusMatch() }
         .onChange(of: HistoryJumpRequest.shared.pending?.entryId) { applyJumpIfNeeded() }
         .onChange(of: session.id) { scroll.goToEnd() }
+        .onChange(of: shown) { prompts = PromptList(shown) }
     }
 
     // MARK: - Partes
 
     private func header(_ shown: [HistoryEntry]) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "clock.arrow.circlepath")
-                .foregroundStyle(.secondary)
-            Text("Historial")
-                .font(.system(size: 13, weight: .semibold))
-            if let note {
-                Text(note)
-                    .font(.caption)
+        // En el ancho mínimo del panel, el ícono le deja su lugar a «Tus pedidos».
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                Image(systemName: "clock.arrow.circlepath")
                     .foregroundStyle(.secondary)
-                    .transition(.opacity)
+                headerContent(shown)
             }
-            Spacer()
-            if showsGlobalSearch {
-                // Una sola búsqueda en todas las sesiones: la de ⌘K con «?», con lo que ya escribiste acá.
-                // Otro ícono que la lupa del campo, que busca solo en esta sesión.
-                HistoryIconButton(symbol: "bubble.left.and.text.bubble.right", label: "Buscar en todas las sesiones (⌘K con «?»)") {
-                    store.openSwitcher(query: SwitcherIndex.historySearch(query))
-                }
-            }
-            HistoryIconButton(symbol: "doc.on.doc", label: "Copiar todo el historial") {
-                ExternalApps.copyToPasteboard(HistoryExport.plainText(shown, agent: session.kind.label))
-                flash("Copiado")
-            }
-            .disabled(shown.isEmpty)
-            HistoryIconButton(symbol: "arrow.up.forward.square", label: "Abrir el archivo (es el mismo que puede leer la IA)") {
-                NSWorkspace.shared.open(store.history.markdownURL(session.id))
-            }
-            .disabled(shown.isEmpty)
+            HStack(spacing: 6) { headerContent(shown) }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    @ViewBuilder private func headerContent(_ shown: [HistoryEntry]) -> some View {
+        // El aviso («Copiado») va en el lugar del título: al lado de «Tus pedidos» no entraban los dos.
+        Text(note ?? "Historial")
+            .font(.system(size: 13, weight: .semibold))
+            .fixedSize()
+            .contentTransition(.opacity)
+        Spacer(minLength: 0)
+        if reportsConversation {
+            HistoryPromptsMenu(prompts: prompts) { scrollTarget = ScrollTarget(entry: $0) }
+        }
+        if showsGlobalSearch {
+            // Una sola búsqueda en todas las sesiones: la de ⌘K con «?», con lo que ya escribiste acá.
+            // Otro ícono que la lupa del campo, que busca solo en esta sesión.
+            HistoryIconButton(symbol: "bubble.left.and.text.bubble.right", label: "Buscar en todas las sesiones (⌘K con «?»)") {
+                store.openSwitcher(query: SwitcherIndex.historySearch(query))
+            }
+        }
+        HistoryIconButton(symbol: "doc.on.doc", label: "Copiar todo el historial") {
+            ExternalApps.copyToPasteboard(HistoryExport.plainText(shown, agent: session.kind.label))
+            flash("Copiado")
+        }
+        .disabled(shown.isEmpty)
+        HistoryIconButton(symbol: "arrow.up.forward.square", label: "Abrir el archivo (es el mismo que puede leer la IA)") {
+            NSWorkspace.shared.open(store.history.markdownURL(session.id))
+        }
+        .disabled(shown.isEmpty)
     }
 
     private func controls(_ found: [UUID]) -> some View {
@@ -185,7 +202,8 @@ struct HistoryPanel: View {
             .onChange(of: scrollTarget) {
                 guard let target = scrollTarget else { return }
                 scroll.stay()
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                // Sin animación: con filas todavía sin medir en el medio, animado quedaba en otro lado.
+                proxy.scrollTo(target.entry, anchor: .center)
             }
         }
     }
@@ -282,7 +300,7 @@ struct HistoryPanel: View {
     }
 
     private func scrollToMatch() {
-        scrollTarget = currentMatch
+        scrollTarget = currentMatch.map { ScrollTarget(entry: $0) }
     }
 
     /// Con una búsqueda nueva va a la primera coincidencia (o a la entrada pedida, si viene de un salto).
@@ -297,7 +315,7 @@ struct HistoryPanel: View {
             if let resolved = original.flatMap({ HistoryExport.counterpart(of: $0, in: candidates) }),
                let index = found.firstIndex(of: resolved) {
                 matchIndex = index
-                scrollTarget = resolved
+                scrollTarget = ScrollTarget(entry: resolved)
                 return
             }
         }
@@ -319,6 +337,35 @@ struct HistoryPanel: View {
         Task {
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             withAnimation { if note == text { note = nil } }
+        }
+    }
+}
+
+/// «Tus pedidos»: una línea y la hora de cada uno, para volver a ese momento de la charla.
+struct HistoryPromptsMenu: View {
+    let prompts: PromptList
+    let open: (UUID) -> Void
+
+    var body: some View {
+        Menu("Tus pedidos") { HistoryPromptItems(prompts: prompts, open: open) }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(prompts.days.isEmpty)
+            .help("Ir a uno de tus pedidos")
+    }
+}
+
+struct HistoryPromptItems: View {
+    let prompts: PromptList
+    let open: (UUID) -> Void
+
+    var body: some View {
+        ForEach(prompts.days) { day in
+            Section(day.label) {
+                ForEach(day.prompts) { prompt in
+                    Button("\(prompt.date.formatted(date: .omitted, time: .shortened))  \(prompt.line)") { open(prompt.id) }
+                }
+            }
         }
     }
 }
