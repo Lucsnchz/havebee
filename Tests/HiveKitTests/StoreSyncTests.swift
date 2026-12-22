@@ -713,6 +713,31 @@ struct StoreFollowTests {
         #expect(isReadOnly(c.office) && c.office.processes.launches.last?.args.contains("high") == true)
     }
 
+    @Test("«Seguir igual» no sabe con qué permisos estaba allá: arranca preguntando, salvo que acá fuera en solo lectura", arguments: [
+        (AgentPermissions?.none, "manual"), (.edits, "manual"), (.readOnly, "plan"),
+    ])
+    func followAnywayAsks(here: AgentPermissions?, mode: String) async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        c.officeStore.projects.updateSession(id) { $0.start = SessionStart(permissions: .ask) }
+        await c.sync()
+        // Lo que eligió casa una vez que la tuvo.
+        c.houseStore.projects.updateSession(id) { $0.start = here.map { SessionStart(effort: "low", permissions: $0) } }
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        c.houseStore.followAnyway(id)
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == nil)
+        c.houseStore.activate(id)
+        let args = try #require(c.house.processes.launches.last).args
+        #expect(args.contains("--resume") && args.indices.contains { args[$0...].starts(with: ["--permission-mode", mode]) })
+        #expect(args.contains("low") == (here != nil))
+        // Queda elegido: sigue así hasta que lo cambies en el agente.
+        let start = try #require(c.houseStore.sessionContext(id)?.session.start)
+        #expect(start.permissions == (here == .readOnly ? .readOnly : .ask))
+    }
+
     @Test("El pedido que no salió queda como borrador donde lo escribiste, no viaja y no se manda solo al volver", arguments: [false, true])
     func pendingPromptStays(anyway: Bool) async throws {
         let c = try await TwoComputers()

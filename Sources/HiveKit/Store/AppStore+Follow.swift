@@ -342,6 +342,9 @@ extension AppStore {
             }.value
             var session = ctx.session
             session.elsewhere = nil
+            // Con qué permisos estaba allá solo lo dice el paquete, que acá no hay: pudo ser «Preguntar antes de cada
+            // cambio», así que arranca preguntando aunque acá tuviera otros.
+            session.start = session.kind.takesPrompt ? SessionStart(permissions: .asking(for: session.kind)) : nil
             let item = HandoffItem(
                 project: HandoffProject(id: project.id, name: project.name, path: project.path, remotes: [], isScratch: project.isScratch,
                                         color: project.color, icon: nil, commands: project.commands),
