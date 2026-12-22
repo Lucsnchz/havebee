@@ -47,6 +47,12 @@ public final class SessionRuntime {
     /// En una Terminal, lo que está corriendo («npm run dev»), para la pestaña. Solo en memoria: puede decir
     /// en qué trabajás, así que no se guarda ni viaja con la cuenta.
     public internal(set) var runningCommand: String?
+    /// El proceso que se cortaría al cerrar una Terminal, con el nombre que dice su pestaña («npm run dev») o, si
+    /// todavía no lo tiene, el suyo («node»). "" si no se sabe; nil si no corre nada.
+    var runningJob: String? {
+        guard !kind.isAgent, let job = terminal?.foregroundJob else { return nil }
+        return runningCommand ?? job
+    }
     /// Lo que estaba en primer plano la última vez que se miró.
     @ObservationIgnored var foreground: ForegroundCommand?
     /// Si lo que corre es largo y termina sin que lo mires, se avisa.

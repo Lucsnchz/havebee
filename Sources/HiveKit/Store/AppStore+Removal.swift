@@ -65,8 +65,7 @@ extension AppStore {
             // Si está en algo (la misma regla que ⌘W), que se sepa antes de elegir: «Archivarla» y
             // «Eliminar sesión» lo cortan sin volver a preguntar.
             let busy = runtimes[id].flatMap { rt in
-                rt.isRunning ? InterruptRule.removalNote(status: rt.status, isAgent: rt.kind.isAgent,
-                                                         foregroundJob: rt.kind.isAgent ? nil : rt.terminal?.foregroundJob) : nil
+                rt.isRunning ? InterruptRule.removalNote(status: rt.status, isAgent: rt.kind.isAgent, foregroundJob: rt.runningJob) : nil
             }
             let everywhere = accountSync == nil ? nil : "Se elimina también de tus otras computadoras."
             pendingRemoval = PendingRemoval(item: item, title: "¿Eliminar «\(ctx.session.name)»?",

@@ -126,11 +126,23 @@ struct TerminalCommandTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         terminal.sendInput(Array("CLAVE=hunter2 '\(script.path)' local --token hunter2\r".utf8)[...])
         #expect(await waitUntil { store.tick(); return rt.runningCommand == "servidor.sh local" })
+        // Lo que se cortaría se dice igual que en la pestaña, no con el nombre del proceso («sh»).
+        #expect(terminal.foregroundJob != "servidor.sh local")
+        store.requestStop(id)
+        let alert = try #require(store.alert)
+        #expect(alert.title == "«servidor.sh local» está corriendo en «Terminal 1»")
+        #expect(alert.message.contains("Para cortar solo «servidor.sh local» y seguir en la terminal, apretá Ctrl+C."))
+        store.alert = nil
+        store.requestRemoval(.session(id))
+        #expect(store.pendingRemoval?.message.hasPrefix("«servidor.sh local» está corriendo: se corta.") == true)
+        store.pendingRemoval = nil
+        #expect(store.restartSummary() == RestartSummary(lost: ["servidor.sh local"]))
         store.saveNow()
         let saved = try String(contentsOf: world.paths.stateFile, encoding: .utf8)
         #expect(!saved.contains("servidor.sh") && !saved.contains("hunter2"))
         terminal.sendInput([3])
         #expect(await waitUntil { store.tick(); return rt.runningCommand == nil })
+        #expect(store.interruptConfirmation(.stop, of: id) == nil && store.restartSummary() == RestartSummary())
         terminal.sendInput(Array("exit\r".utf8)[...])
         #expect(await waitUntil { !terminal.isProcessRunning })
     }

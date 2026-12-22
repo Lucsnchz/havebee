@@ -516,7 +516,7 @@ extension AppStore {
     func interruptConfirmation(_ action: SessionInterruption, of id: UUID) -> InterruptConfirmation? {
         guard let rt = runtimes[id], rt.isRunning, let ctx = sessionContext(id) else { return nil }
         return InterruptRule.confirmation(for: action, sessionName: ctx.session.name, isAgent: rt.kind.isAgent,
-                                          status: rt.status, foregroundJob: rt.kind.isAgent ? nil : rt.terminal?.foregroundJob)
+                                          status: rt.status, foregroundJob: rt.runningJob)
     }
 
     private func confirmInterruption(_ action: SessionInterruption, of id: UUID, perform: @escaping () -> Void) {
@@ -551,7 +551,7 @@ extension AppStore {
             }
             guard let rt, rt.isRunning else { continue }
             if !rt.kind.isAgent {
-                if let job = rt.terminal?.foregroundJob { summary.lost.append(job.isEmpty ? session.name : job) }
+                if let job = rt.runningJob { summary.lost.append(job.isEmpty ? session.name : job) }
             } else if rt.status == .attention {
                 summary.cut.append(session.name)
             } else if rt.status == .working || rt.status == .paused || rt.backgroundCommands > 0 {
