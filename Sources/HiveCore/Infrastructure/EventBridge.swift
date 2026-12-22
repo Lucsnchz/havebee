@@ -86,9 +86,10 @@ public enum EventBridge {
     }
 
     /// Eventos de Grok Build que le interesan a Hive. StopCancelled: el turno terminó sin completarse
-    /// (lo cortaste). Sin `matcher`, los de herramientas corren con todas.
+    /// (lo cortaste). Sin `matcher`, los de herramientas corren con todas. Una versión de Grok que no conozca
+    /// alguno lo saltea.
     public static let grokEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
-                                    "Notification", "Stop", "StopFailure", "StopCancelled"]
+                                    "PermissionDenied", "Notification", "Stop", "StopFailure", "StopCancelled"]
 
     /// Hooks personales de Grok (~/.grok/hooks/hive.json), con el mismo formato que los de Claude.
     public static var grokHooks: JSONValue {

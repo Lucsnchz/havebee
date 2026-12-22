@@ -27,7 +27,8 @@ public enum AgentStep: Equatable, Sendable {
         case "PreToolUse":
             guard let doing = ToolAction(tool: tool, input: payload["tool_input"] ?? payload["toolInput"])?.doing else { return nil }
             self = .started(id: id, text: doing)
-        case "PostToolUse", "PostToolUseFailure":
+        // Grok no avisa el fin de la tanda, pero sí de cada una que los permisos no dejan correr.
+        case "PostToolUse", "PostToolUseFailure", "PermissionDenied":
             self = .finished(id: id)
         case "PostToolBatch":
             self = .settled

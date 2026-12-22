@@ -139,6 +139,22 @@ struct AgentActivityTests {
         }
     }
 
+    @Test("En Grok, una que los permisos no dejan correr no queda como si siguiera, ni tapa a la que corre a la vez")
+    func grokDenied() {
+        func grok(_ name: String, _ id: String, _ tool: String, _ input: JSONValue = [:]) -> HiveEvent {
+            event(name, ["toolName": .string(tool), "toolUseId": .string(id), "toolInput": input], source: "grok")
+        }
+        let denied = grok("PermissionDenied", "2", "run_terminal_command")
+        #expect(shown([grok("PreToolUse", "1", "run_terminal_command", ["command": "npm test"]),
+                       grok("PreToolUse", "2", "run_terminal_command", ["command": "rm -rf storage"]), denied,
+                       grok("PostToolUse", "1", "run_terminal_command")] + Array(repeating: event("Stop", [:], source: "grok"), count: 3))
+            == ["Corriendo npm test", "Corriendo rm -rf storage", "Corriendo npm test", "Corriendo npm test", "Corriendo npm test",
+                "Corriendo npm test", AgentActivity.thinking])
+        // Hive se lo pide, y no cambia el estado: el turno sigue.
+        #expect(EventBridge.grokEvents.contains("PermissionDenied"))
+        #expect(AgentEventInterpreter.interpret(denied, status: .working, agentSessionId: "g-1").status == nil)
+    }
+
     @Test("Un subagente de Grok no saca a la sesión de tu turno")
     func grokSubagentStatus() {
         let inside = event("PreToolUse", ["toolName": "read_file", "subagentType": "explore"], source: "grok")
