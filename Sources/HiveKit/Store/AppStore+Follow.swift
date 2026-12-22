@@ -73,6 +73,12 @@ extension AppStore {
         sync.state.requested = (sync.state.requested ?? [:]).merging([Self.ref(id): environment.now()]) { $1 }
     }
 
+    /// La sesión ya es de acá pero su paquete no se pudo usar: se puede «Seguir igual» con lo que haya en la cuenta.
+    public func followCanSkipPackage(_ id: UUID) -> Bool {
+        guard case .failed? = following[id], let sync = accountSync, let lease = sync.state.leases?[Self.ref(id)] else { return false }
+        return lease.holder == sync.device && lease.transfer != nil
+    }
+
     /// Ya pasó el tiempo de esperar a la otra: se puede «Seguir igual».
     public func followIsQuiet(_ id: UUID) -> Bool {
         guard case .asking(let since)? = following[id] else { return false }
@@ -139,6 +145,10 @@ extension AppStore {
                 // Ya está acá, o ya es de acá y falta instalarla (lo hace `installArrivedSessions`).
                 guard let holder = session.elsewhere, current?.holder != sync.device else {
                     if session.elsewhere == nil { following[id] = nil }
+                    // «Seguir igual» con el paquete perdido: se sigue con lo que haya en la cuenta.
+                    if action == .force, session.elsewhere != nil, let lost = current, lost.transfer != nil {
+                        guard try await writeLease(SessionLease(holder: sync.device, previous: lost.previous, forced: true), ref, sync) else { continue }
+                    }
                     break
                 }
                 if let other = current?.pendingRequest(now: now), other != sync.device {
@@ -160,8 +170,15 @@ extension AppStore {
         for (ref, lease) in sync.state.leases ?? [:] {
             guard let requester = lease.pendingRequest(now: now), requester != sync.device, let id = UUID(uuidString: ref),
                   let ctx = sessionContext(id), ctx.session.elsewhere == nil else { continue }
+            // Solo a una que sigue en la cuenta. Una recién sumada puede faltar en la lista: se vuelve a pedir.
+            if !isInAccount(requester) { await account.refresh() }
+            guard isInAccount(requester) else { continue }
             try await handOff(ctx, to: requester, lease: lease, sync)
         }
+    }
+
+    private func isInAccount(_ device: String) -> Bool {
+        account.devices.contains { $0.approved && Self.ref($0.id) == device }
     }
 
     func handOff(_ ctx: (project: Project, branch: Branch, session: Session), to requester: String, lease: SessionLease, _ sync: AccountSync) async throws {
@@ -254,8 +271,13 @@ extension AppStore {
                   sync.state.requested?[ref] != nil, !sync.failedInstalls.contains(id) else { continue }
             following[id] = .installing
             let result: Result<HandoffImporter.Imported, Error>
-            if let transfer = lease.transfer, let entry = await sync.objects.entry(.transfer, transfer), !entry.destroyed {
-                result = await installTransfer(id, transfer, sync)
+            if let transfer = lease.transfer {
+                if let entry = await sync.objects.entry(.transfer, transfer), !entry.destroyed {
+                    result = await installTransfer(id, transfer, sync)
+                } else {
+                    // Sin el paquete, lo que hay en la cuenta es más viejo: se avisa, y decidís vos.
+                    result = .failure(HandoffError(String(localized: "Lo que mandó la otra computadora ya no está en la cuenta. Con «Seguir igual» sigue acá con la última conversación que se guardó, sin lo que tenía sin commitear.")))
+                }
             } else {
                 result = await installFromAccount(id, from: previous, sync)
             }

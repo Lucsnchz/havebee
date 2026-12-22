@@ -673,6 +673,70 @@ struct StoreFollowTests {
         #expect(c.office.processes.launches.count == launches)
     }
 
+    @Test("«Seguir acá» y el paquete se perdió: avisa en vez de traer una copia vieja; con «Seguir igual» sigue con lo guardado")
+    func lostPackage() async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        c.houseStore.followHere(id)
+        await c.houseStore.syncNow()
+        await c.officeStore.syncNow()
+        let package = try #require(await transfers(c.officeStore).first)
+        try await c.officeStore.accountSync?.objects.destroy(.transfer, package.ref)
+
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere != nil, "no se instaló")
+        guard case .failed(let message)? = c.houseStore.following[id] else { Issue.record("no avisó"); return }
+        #expect(message.contains("Seguir igual"))
+        #expect(c.houseStore.followCanSkipPackage(id))
+
+        c.houseStore.followAnyway(id)
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.sessionContext(id)?.session.elsewhere == nil)
+        #expect(c.houseStore.following[id] == nil && !c.houseStore.followCanSkipPackage(id))
+    }
+
+    @Test("Una sesión no se manda a una computadora que no está en la cuenta, ni por un pedido con fecha futura", arguments: [false, true])
+    func strangerAsks(future: Bool) async throws {
+        let c = try await TwoComputers()
+        let w = try await c.working()
+        let id = w.session.id
+        let sync = try #require(c.houseStore.accountSync)
+        let asked = c.house.now.addingTimeInterval(future ? 86_400 : 0)
+        let lease = SessionLease(holder: c.officeDevice, request: future ? c.houseDevice : UUID().uuidString.lowercased(),
+                                 requestedAt: Int64(asked.timeIntervalSince1970 * 1000))
+        #expect(try await c.houseStore.writeLease(lease, AppStore.ref(id), sync))
+        await c.officeStore.syncNow()
+        #expect(c.officeStore.accountSync?.state.leases?[AppStore.ref(id)] == lease, "la oficina lo leyó")
+        #expect(c.officeStore.sessionContext(id)?.session.elsewhere == nil)
+        #expect(c.officeStore.runtimes[id]?.status == .working)
+        #expect(await transfers(c.officeStore).isEmpty)
+    }
+
+    @Test("Un ajuste con una forma rara no cierra la app ni se guarda, y algo cambiado en la cuenta se ve en Ajustes")
+    func oddSettings() async throws {
+        let c = try await TwoComputers()
+        let sync = try #require(c.houseStore.accountSync)
+        let keys = AppStore.syncedSettings
+        #expect(keys.count > 4)
+        var clock = SyncClock(device: "otra")
+        var document = SyncDocument()
+        let odd: [JSONValue] = [.array([.null]), .object(["a": .null]), .string(String(repeating: "x", count: 5000)), .array([])]
+        document.set(Dictionary(uniqueKeysWithValues: zip(keys, odd)).merging([keys[4]: "bien"]) { $1 }, clock: &clock, now: c.house.now)
+        c.houseStore.mergeSettings(document, sync, now: c.house.now)
+        for key in keys.prefix(4) { #expect(c.house.defaults.object(forKey: key) == nil, "\(key)") }
+        #expect(c.house.defaults.string(forKey: keys[4]) == "bien")
+
+        await c.sync()
+        #expect(c.houseStore.account.rejectedItems == 0)
+        let id = try #require(await c.officeStore.accountSync?.objects.id(.settings, AppStore.settingsRef))
+        c.officeStore.environment.defaults.set("otro", forKey: keys[4])
+        await c.officeStore.syncNow()
+        c.server.tamper(id) { $0.head = Data("cualquier cosa".utf8) }
+        await c.houseStore.syncNow()
+        #expect(c.houseStore.account.rejectedItems == 1)
+    }
+
     /// Con qué quedó en solo lectura el último lanzamiento de Claude: el modo plan y los ajustes sin herramientas de edición.
     func isReadOnly(_ world: TestWorld) -> Bool {
         let args = world.processes.launches.last?.args ?? []

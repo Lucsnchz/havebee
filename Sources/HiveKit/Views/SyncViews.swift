@@ -98,7 +98,12 @@ struct FollowControls: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.danger)
                 }
-                Button("Reintentar") { store.retryFollow(session.id) }
+                HStack(spacing: 8) {
+                    Button("Reintentar") { store.retryFollow(session.id) }
+                    if store.followCanSkipPackage(session.id) {
+                        Button("Seguir igual") { store.followAnyway(session.id) }
+                    }
+                }
             }
         }
     }

@@ -19,6 +19,8 @@ public struct SessionLease: Codable, Equatable, Sendable {
 
     /// Un pedido sin respuesta en este tiempo ya no corta la sesión (la otra estuvo apagada).
     public static let requestLifetime: TimeInterval = 15 * 60
+    /// Cuánto puede adelantar el reloj de la que pide: con una hora más adelantada, el pedido no vencería nunca.
+    static let clockDrift: TimeInterval = 5 * 60
 
     public init(holder: String, request: String? = nil, requestedAt: Int64? = nil, transfer: String? = nil,
                 previous: String? = nil, forced: Bool? = nil, error: String? = nil) {
@@ -34,7 +36,8 @@ public struct SessionLease: Codable, Equatable, Sendable {
     /// La computadora que la está pidiendo, si el pedido sigue en pie.
     public func pendingRequest(now: Date) -> String? {
         guard let request, request != holder, transfer == nil, let requestedAt else { return nil }
-        return now.timeIntervalSince1970 * 1000 - Double(requestedAt) < Self.requestLifetime * 1000 ? request : nil
+        let age = now.timeIntervalSince1970 - Double(requestedAt) / 1000
+        return age > -Self.clockDrift && age < Self.requestLifetime ? request : nil
     }
 
     public func encoded() -> Data {
