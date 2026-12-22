@@ -46,7 +46,7 @@ struct SessionToolbar: ToolbarContent {
         if shown.contains(.status) {
             // Al lado del título.
             ToolbarItem {
-                StatusPill(status: runtime.status, unseen: runtime.unseen, kind: session.kind, background: runtime.backgroundAgents > 0)
+                StatusPill(status: plainStatus, unseen: runtime.unseen, kind: session.kind, background: runtime.backgroundAgents > 0)
             }
             .withoutCapsule()
         }
@@ -85,8 +85,14 @@ struct SessionToolbar: ToolbarContent {
     private var title: String { SessionTitle.shown(session, running: runtime.runningCommand) }
     /// Cuánto contexto ocupa, en Claude y Codex (nada mientras no informen).
     private var context: Double? { usage.sessions[session.id].flatMap { $0.agent == session.kind ? $0.contextPercent : nil } }
+    /// Sin el código de salida, que ya está en la barra de abajo («La sesión terminó con código 1»): acá le sacaba el lugar a
+    /// los botones.
+    private var plainStatus: SessionStatus {
+        if case .exited = runtime.status { return .exited(nil) }
+        return runtime.status
+    }
     private var status: String {
-        StatusIndicator(status: runtime.status, unseen: runtime.unseen, kind: session.kind, background: runtime.backgroundAgents > 0).style.text
+        StatusIndicator(status: plainStatus, unseen: runtime.unseen, kind: session.kind, background: runtime.backgroundAgents > 0).style.text
     }
     private var isRemoteBusy: Bool { store.remoteOperations[branch.id] != nil }
 
@@ -99,7 +105,7 @@ struct SessionToolbar: ToolbarContent {
         if context != nil { widths[.context] = 60 }
         // En la vista compacta ya están en las pestañas: el estado y el +.
         if isTree {
-            widths[.status] = BarMetrics.text(status) + 44
+            widths[.status] = BarMetrics.status
             widths[.newSession] = metrics.split("Nueva sesión")
         }
         guard !project.isScratch else { return widths }
@@ -158,6 +164,9 @@ struct BarMetrics {
     static let gap: CGFloat = 40
     /// Lo que se reserva para el título de la ventana.
     static let title: CGFloat = 150
+    /// Lo que se reserva para el estado, sea cual sea el que se ve: si no, los botones aparecían y se iban solos cuando el
+    /// agente cambiaba de estado. «En segundo plano…», que es apenas más largo, le saca un poco al título.
+    static let status = text(SessionStatus.attention.label(for: .claude)) + 44
 
     func button(_ title: String) -> CGFloat { Self.text(title) + (isTree ? 54 : 44) }
     func menu(_ title: String) -> CGFloat { Self.text(title) + (isTree ? 66 : 56) }

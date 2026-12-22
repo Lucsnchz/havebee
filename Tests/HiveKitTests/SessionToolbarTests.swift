@@ -160,6 +160,13 @@ private final class BarBench {
     /// y el aire entre los grupos miden menos de 60.
     var widestText: CGFloat { items.filter { $0.label.isEmpty }.compactMap(\.view?.frame.width).max() ?? 0 }
 
+    /// Dónde empieza cada botón con nombre.
+    var places: [String: CGFloat] {
+        Dictionary(uniqueKeysWithValues: items.filter { !$0.label.isEmpty }.compactMap { item in
+            item.view.map { (item.label.trimmingCharacters(in: .whitespaces), $0.convert($0.bounds, to: nil).minX.rounded()) }
+        })
+    }
+
     /// Los nombres de los botones, de izquierda a derecha. Los dos paneles van juntos en un grupo. Sin el que
     /// esconde la barra lateral, que es del sistema.
     var names: [String] {
@@ -204,6 +211,28 @@ struct SessionBarViewTests {
             before = names
         }
         if !beside { #expect(before.contains("Historial") == (layout == .compact)) }
+    }
+
+    @Test("En el árbol, los botones no cambian ni se corren cuando el agente cambia de estado")
+    func everyStatus() async throws {
+        let bar = try await BarBench(layout: .tree)
+        let runtime = try #require(bar.daily.store.runtimes[bar.daily.id(DailyWorld.working)])
+        // Con un subagente todavía trabajando dice «En segundo plano…», el más largo.
+        let statuses: [(SessionStatus, background: Int)] = [
+            (.idle, 0), (.working, 0), (.working, 1), (.waiting, 0), (.attention, 0), (.failed, 0), (.paused, 0), (.stopping(restarting: true), 0),
+            (.crashed(nil), 0), (.exited(255), 0),
+        ]
+        for width in [1520, 1400, 1280, 1240, 1176] as [CGFloat] {
+            var before: (names: [String], places: [String: CGFloat])?
+            for (status, background) in statuses {
+                runtime.status = status
+                runtime.backgroundAgents = background
+                try await bar.resize(width)
+                let now = (bar.names, bar.places)
+                #expect(bar.hidden.isEmpty && now == before ?? now, "\(width) \(status)")
+                before = now
+            }
+        }
     }
 
     @Test("Mientras publicás la rama, el aviso y su ✕ no pasan a «Acciones»")
