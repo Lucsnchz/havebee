@@ -190,6 +190,36 @@ struct SessionStartTests {
             == SessionStart(model: "sonnet", effort: "low", permissions: .readOnly, secondOpinionOf: SessionStart.unknownOriginal))
     }
 
+    @Test("Una que llega se retoma con los permisos de acá escritos, sin nada de lo que guardó su conversación",
+          arguments: [SessionKind.claude, .codex, .grok])
+    func arriving(kind: SessionKind) throws {
+        let user = ["-c", #"approvals_reviewer="user""#, "-c", "sandbox_workspace_write.writable_roots=[]"]
+        func args(_ mine: SessionStart?, _ theirs: SessionStart?) -> [String] {
+            SessionStart.arriving(mine, with: theirs, kind: kind)?.resumeOptions(for: kind) ?? []
+        }
+        let asks: [String] = switch kind {
+        case .codex: ["--sandbox", "read-only", "--ask-for-approval", "on-request"] + user
+        case .grok: ["--permission-mode", "default"]
+        default: ["--permission-mode", "manual"]
+        }
+        // Sin permisos elegidos acá, pregunta antes de cada cambio, diga lo que diga el paquete.
+        #expect(args(nil, nil) == asks && args(nil, SessionStart(model: "x", permissions: .auto)) == asks)
+        #expect(args(SessionStart(permissions: .edits), nil) == (kind == .codex
+            ? ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] + user : ["--permission-mode", "acceptEdits"]))
+        #expect(args(SessionStart(permissions: .auto), nil) == (kind == .codex ? ["--approve-for-me"] : ["--permission-mode", "auto"]))
+        let opinion = SessionStart(permissions: .auto, secondOpinionOf: UUID())
+        #expect(args(opinion, nil) == (kind == .codex ? asks : ["--permission-mode", "plan"]) && args(nil, opinion) == args(opinion, nil))
+
+        // Que el pedido vuelva como borrador no es haber trabajado; un turno acá, sí.
+        var session = Session(name: "Chat", kind: kind, start: .arriving(nil, with: nil, kind: kind))
+        session.keepPromptAsDraft()
+        #expect(try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(session)).start?.arrived == true)
+        session.workedHere()
+        #expect(session.start == nil)
+        // El paquete no elige que ya trabajó acá, y al que no se le eligen permisos no le cambia nada.
+        #expect(SessionStart.arriving(nil, with: nil, kind: .gemini) == nil && SessionStart.arriving(nil, with: nil, kind: .shell) == nil)
+    }
+
     @Test("Confirmado, el pedido se olvida; sin confirmar, queda como borrador una sola vez")
     func arrival() {
         var session = Session(name: "Chat", kind: .codex, start: SessionStart(prompt: "Hacelo", permissions: .readOnly))

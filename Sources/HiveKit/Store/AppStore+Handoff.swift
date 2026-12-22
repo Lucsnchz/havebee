@@ -510,7 +510,7 @@ extension AppStore {
         }
         // Si allá cambió de IA, el modelo de acá ya no sirve.
         let start = mine?.kind == item.session.kind ? mine?.start : mine?.start?.moving(to: item.session.kind)
-        session.start = .restricting(start, with: item.session.start)
+        session.start = .arriving(start, with: item.session.start, kind: item.session.kind)
         // El número de su pestaña es el de acá: el que trae vale entre las pestañas de la otra computadora.
         let tabOrder = projects.takeTabOrder(in: projectId)
         session.tabOrder = self.project(projectId)?.allSessions.first { $0.id == session.id }?.tabOrder ?? tabOrder

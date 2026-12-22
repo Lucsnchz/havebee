@@ -12,6 +12,9 @@ public struct SessionStart: Codable, Hashable, Sendable {
     public var promptSent: Bool?
     /// La sesión sobre la que se pide una segunda opinión: recibe un resumen de esa charla, que no se toca.
     public var secondOpinionOf: UUID?
+    /// Llegó de otra computadora y acá todavía no trabajó. Su conversación trae los permisos que tenía allá y el
+    /// agente los recupera al retomarla: hasta su primer turno acá, los de acá van escritos en cada lanzamiento.
+    public var arrived: Bool?
 
     /// Es una segunda opinión, pero no se sabe sobre cuál: sigue en solo lectura, sin el resumen de la otra charla.
     public static let unknownOriginal = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
@@ -37,6 +40,7 @@ public struct SessionStart: Codable, Hashable, Sendable {
         // Un permiso que esta versión no conoce: ante la duda, el que no toca nada.
         permissions = (try? c.decodeIfPresent(String.self, forKey: .permissions)).map { AgentPermissions(rawValue: $0) ?? .readOnly }
         promptSent = try? c.decodeIfPresent(Bool.self, forKey: .promptSent)
+        arrived = try? c.decodeIfPresent(Bool.self, forKey: .arrived)
         // Si viene rota sigue siendo una segunda opinión: si no, ganaría permisos.
         secondOpinionOf = c.contains(.secondOpinionOf) ? (try? c.decode(UUID.self, forKey: .secondOpinionOf)) ?? Self.unknownOriginal : nil
     }
@@ -81,6 +85,15 @@ public struct SessionStart: Codable, Hashable, Sendable {
         return start == SessionStart() ? nil : start
     }
 
+    /// Una sesión que se instala acá: con lo que dice `restricting` y sin los permisos que traiga su conversación.
+    public static func arriving(_ mine: SessionStart?, with theirs: SessionStart?, kind: SessionKind) -> SessionStart? {
+        let start = restricting(mine, with: theirs)
+        guard kind.takesPrompt else { return start }
+        var arrived = start ?? SessionStart()
+        arrived.arrived = true
+        return arrived
+    }
+
     /// Las opciones, como argumentos de `kind`. Van solo al empezar la conversación: al retomarla, cada
     /// agente vuelve con las suyas, también con lo que hayas cambiado adentro (ver `resumeOptions`).
     public func options(for kind: SessionKind) -> [String] {
@@ -109,12 +122,18 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// Lo que hay que repetir al retomar: Claude vuelve con su modelo, pero no con el esfuerzo. Con los permisos
     /// vuelve salvo que preguntara antes de cada cambio: ahí les gana el `defaultMode` de sus ajustes, si hay uno.
     /// Una segunda opinión vuelve siempre en solo lectura, con cualquiera: en otra computadora, lo que el agente
-    /// tenga guardado o configurado puede ser otra cosa.
+    /// tenga guardado o configurado puede ser otra cosa. Una que recién llegó va con los permisos de acá y, si no se
+    /// eligieron, con los que preguntan antes de cada cambio.
     public func resumeOptions(for kind: SessionKind) -> [String] {
         guard kind.takesPrompt else { return [] }
         let isClaude = kind == .claude
+        let effort = isClaude ? effort.map { ["--effort", $0] } ?? [] : []
+        if arrived == true {
+            let permissions = secondOpinionOf == nil ? permissions ?? .asking(for: kind) : .readOnly
+            return effort + permissions.arguments(replacingSavedFor: kind)
+        }
         let repeated = secondOpinionOf != nil ? AgentPermissions.readOnly : isClaude && permissions == .ask ? .ask : nil
-        return (isClaude ? effort.map { ["--effort", $0] } ?? [] : []) + (repeated?.arguments(for: kind) ?? [])
+        return effort + (repeated?.arguments(for: kind) ?? [])
     }
 
     /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion
@@ -171,6 +190,13 @@ extension Session {
         if start == SessionStart() { start = nil }
     }
 
+    /// Ya trabajó en esta computadora: su conversación quedó con los permisos de acá.
+    public mutating func workedHere() {
+        guard start?.arrived == true else { return }
+        start?.arrived = nil
+        if start == SessionStart() { start = nil }
+    }
+
     /// Se cortó sin confirmar que recibió el pedido: queda como borrador, a la vista, sin volver a mandarlo.
     public mutating func recoverUnconfirmedPrompt() {
         if start?.promptSent == true { keepPromptAsDraft() }
@@ -223,6 +249,9 @@ public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// El que pregunta antes de cada cambio en ese agente.
+    public static func asking(for kind: SessionKind) -> AgentPermissions { offered(by: kind).contains(.ask) ? .ask : .readOnly }
+
     public func label(for kind: SessionKind) -> String {
         switch self {
         case .ask: "Preguntar antes de cada cambio"
@@ -255,5 +284,14 @@ public enum AgentPermissions: String, Codable, CaseIterable, Sendable {
         case (_, .readOnly): ["--permission-mode", "plan"]
         case (_, .ask): []
         }
+    }
+
+    /// Para que no quede ninguno de los que guardó la conversación. Codex guarda por separado el sandbox, si
+    /// pregunta, quién contesta y en qué otras carpetas escribe: vuelve con cada uno que no se le diga.
+    func arguments(replacingSavedFor kind: SessionKind) -> [String] {
+        var args = arguments(for: kind)
+        guard kind == .codex, self != .auto else { return args } // «--approve-for-me» ya los fija todos
+        if !args.contains("--ask-for-approval") { args += ["--ask-for-approval", "on-request"] }
+        return args + ["-c", #"approvals_reviewer="user""#, "-c", "sandbox_workspace_write.writable_roots=[]"]
     }
 }

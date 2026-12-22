@@ -662,7 +662,8 @@ struct StoreFollowTests {
         let launch = try #require(c.house.processes.launches.last)
         #expect(launch.directory == c.houseRepo)
         #expect(Array(launch.args.prefix(2)) == ["--resume", w.agentId])
-        #expect(launch.args.last == InterruptedWork.prompt)
+        // Sigue sola, pero no con los permisos que tenía la conversación en la oficina.
+        #expect(launch.args.last == InterruptedWork.prompt && launch.args.contains("manual"))
 
         // La oficina la ve en casa y no la abre.
         await c.sync()
@@ -697,7 +698,7 @@ struct StoreFollowTests {
         await c.houseStore.syncNow()
         let there = try #require(c.houseStore.sessionContext(id)?.session)
         // El esfuerzo era de la oficina; de qué charla opina lo sabe por la cuenta.
-        #expect(there.elsewhere == nil && there.start == SessionStart(permissions: .readOnly, secondOpinionOf: original))
+        #expect(there.elsewhere == nil && there.start == SessionStart(permissions: .readOnly, secondOpinionOf: original).justArrived)
         c.houseStore.activate(id)
         #expect(c.house.processes.launches.last?.args.contains("--resume") == true && isReadOnly(c.house))
 
@@ -707,7 +708,7 @@ struct StoreFollowTests {
         await c.houseStore.syncNow()
         await c.officeStore.syncNow()
         let back = try #require(c.officeStore.sessionContext(id)?.session)
-        #expect(back.elsewhere == nil && back.start == start)
+        #expect(back.elsewhere == nil && back.start == start.justArrived)
         c.officeStore.activate(id)
         #expect(isReadOnly(c.office) && c.office.processes.launches.last?.args.contains("high") == true)
     }

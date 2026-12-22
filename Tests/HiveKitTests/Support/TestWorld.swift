@@ -197,6 +197,15 @@ private final class LockedLogos: @unchecked Sendable {
     }
 }
 
+extension SessionStart {
+    /// Con qué queda una sesión recién instalada, hasta que trabaja en esta computadora.
+    var justArrived: SessionStart {
+        var start = self
+        start.arrived = true
+        return start
+    }
+}
+
 /// Espera (cediendo el hilo principal) hasta que se cumpla una condición. El margen es amplio a
 /// propósito: todos los tests @MainActor comparten el hilo principal (al arrancar la corrida, decenas
 /// crean repos con git y dibujan vistas a la vez) y la máquina puede estar cargada. Devuelve apenas

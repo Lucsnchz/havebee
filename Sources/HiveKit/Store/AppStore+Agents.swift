@@ -179,12 +179,16 @@ extension AppStore {
         applyStatus(held.outcome, to: rt)
     }
 
-    /// El agente confirmó que recibió el pedido con el que arrancó.
+    /// El agente confirmó que recibió un pedido, el que tenía al arrancar u otro.
     private func promptArrived(_ rt: SessionRuntime, _ outcome: AgentEventOutcome) {
         let id = rt.sessionId
-        guard let session = sessionContext(id)?.session, session.start?.promptSent == true else { return }
-        projects.updateSession(id) { $0.promptArrived() }
+        guard let session = sessionContext(id)?.session, let start = session.start, start.promptSent == true || start.arrived == true else { return }
+        projects.updateSession(id) {
+            $0.promptArrived()
+            $0.workedHere()
+        }
         scheduleSave()
+        guard start.promptSent == true else { return }
         // Un Esc de antes no lo frenó: rechazó lo que preguntaba al arrancar.
         rt.manuallyInterrupted = false
         // Tardó y figuraba esperándote (ver `startStalled`): ya no. Desde «Trabajando», si lo primero que se sabe es
