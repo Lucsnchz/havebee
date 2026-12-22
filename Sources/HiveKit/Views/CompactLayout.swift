@@ -313,7 +313,7 @@ struct ProjectTabBar: View {
     /// La parte de la tira que se ve: no se mueve al desplazarla.
     private nonisolated static let visibleSpace = "tira"
     /// La tira entera, con las pestañas que quedaron afuera.
-    private nonisolated static let stripSpace = "pestañas"
+    fileprivate nonisolated static let stripSpace = "pestañas"
 
     var body: some View {
         let (tabs, showBranch) = ProjectTabs.make(project)
@@ -390,13 +390,13 @@ struct ProjectTabBar: View {
                     ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                         let dragged = strip.drag?.id == tab.id
                         SessionTab(project: project, branch: tab.branch, session: tab.session, index: index, count: tabs.count,
-                                   namespace: underline)
+                                   namespace: underline, strip: strip)
                             .modifier(DraggedTabStyle(dragged: dragged))
                             .animation(dragged ? nil : slide, value: strip.drag?.target)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
                                 strip.frames[tab.id] = $0
                             }
-                            // Antes que el botón: pasados los 5 puntos ya no es un clic.
+                            // Antes que el botón: pasados los 5 puntos decide el arrastre.
                             .highPriorityGesture(reorder(tab.id))
                             .layoutValue(key: SessionTabsLayout.TabId.self, value: tab.id)
                             .zIndex(dragged ? 1 : 0)
@@ -443,15 +443,25 @@ struct ProjectTabBar: View {
     }
 
     /// Arrastrar una pestaña a otro lugar. Empieza a los 5 puntos: menos que eso es un clic (elegir,
-    /// renombrar, cerrar). Soltarla fuera de la tira la deja donde muestra el hueco.
+    /// renombrar, cerrar), y más también si no llegó a cambiar de lugar. Soltarla fuera de la tira la deja
+    /// donde muestra el hueco.
     private func reorder(_ id: UUID) -> some Gesture {
         DragGesture(minimumDistance: 5, coordinateSpace: .named(Self.visibleSpace))
             .updating($isDragging) { _, dragging, _ in dragging = true }
-            .onChanged { strip.dragged(id, start: $0.startLocation.x, pointer: $0.location.x) }
-            .onEnded { _ in
+            .onChanged { strip.dragged(id, start: $0.startLocation, pointer: $0.location) }
+            .onEnded { value in
+                // Un salto: apretaste y soltaste más allá sin que llegara un movimiento en el medio.
+                if strip.drag == nil { strip.dragged(id, start: value.startLocation, pointer: value.location) }
                 let places = store.project(project.id).map { Self.places(ProjectTabs.make($0).tabs) } ?? []
-                withAnimation(slide) {
-                    if let drop = strip.drop(among: places) { store.moveTab(drop.id, to: drop.index) }
+                let drop = withAnimation(slide) {
+                    let drop = strip.drop(at: value.location, among: places)
+                    if case .move(let index)? = drop { store.moveTab(id, to: index) }
+                    return drop
+                }
+                switch drop {
+                case .click?: withAnimation(.snappy) { store.select(.session(id)) }
+                case .close?: store.requestArchive(id)
+                case .move?, nil: break
                 }
             }
     }
@@ -673,6 +683,7 @@ struct SessionTab: View {
     let index: Int
     let count: Int
     let namespace: Namespace.ID
+    let strip: TabStripModel
     @State private var hovering = false
 
     var body: some View {
@@ -750,6 +761,10 @@ struct SessionTab: View {
                         .background(Color.primary.opacity(0.1), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ProjectTabBar.stripSpace)) } action: {
+                    strip.crosses[session.id] = $0
+                }
+                .onDisappear { strip.crosses[session.id] = nil }
                 .help("Cerrar pestaña (\(HiveCommands.Shortcut.archive.description)): archiva la sesión; la podés restaurar desde la rama o con ⌘K")
             }
         }

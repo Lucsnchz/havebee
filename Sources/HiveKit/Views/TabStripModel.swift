@@ -5,6 +5,9 @@ import SwiftUI
 /// La pestaña que se está arrastrando.
 struct TabDrag: Equatable {
     let id: UUID
+    /// Dónde estaba al empezar, dentro de la tira entera, y su ✕ si la agarraste de ahí.
+    let home: CGRect
+    let cross: CGRect?
     /// Dónde la agarraste, desde su borde izquierdo.
     let grab: CGFloat
     /// Dónde estaba el puntero al empezar, desde el borde izquierdo de lo que se ve de la tira.
@@ -17,6 +20,8 @@ struct TabDrag: Equatable {
     var x: CGFloat = 0
     /// El lugar donde caería, contado sin ella.
     var target = 0
+    /// Ya pasó por otro lugar, aunque después haya vuelto al suyo.
+    var hasMoved = false
 
     /// Las pestañas como quedarían si la soltaras ahora.
     func order(_ tabs: [TabStrip.Tab]) -> [TabStrip.Tab] {
@@ -43,6 +48,8 @@ final class TabStripModel {
     @ObservationIgnored var frames: [UUID: CGRect] = [:] {
         didSet { look() }
     }
+    /// Dónde está la ✕ de la pestaña que tiene el puntero encima.
+    @ObservationIgnored var crosses: [UUID: CGRect] = [:]
     /// La tira entera, medida desde lo que se ve, y cuánto se ve.
     @ObservationIgnored private var strip = CGRect.zero
     @ObservationIgnored private var viewport: CGFloat = 0
@@ -137,32 +144,50 @@ final class TabStripModel {
 
     // MARK: Arrastrar
 
-    /// El puntero se movió con el botón apretado. `start` y `pointer`, desde el borde izquierdo de lo que se
-    /// ve de la tira.
-    func dragged(_ id: UUID, start: CGFloat, pointer: CGFloat) {
+    /// El puntero se movió con el botón apretado. `start` y `pointer`, desde el comienzo de lo que se ve de la
+    /// tira.
+    func dragged(_ id: UUID, start: CGPoint, pointer: CGPoint) {
         guard !isCancelled else { return }
         if drag == nil {
             guard let frame = frames[id], tabs.contains(where: { $0.id == id }) else { return }
             stopRevealing()
-            drag = TabDrag(id: id, grab: visible.lowerBound + start - frame.minX, start: start,
-                           widths: frames.mapValues(\.width), labels: labels, pointer: pointer)
+            let cross = crosses[id].flatMap { $0.contains(inStrip(start)) ? $0 : nil }
+            drag = TabDrag(id: id, home: frame, cross: cross, grab: inStrip(start).x - frame.minX, start: start.x,
+                           widths: frames.mapValues(\.width), labels: labels, pointer: pointer.x)
             escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard event.keyCode == 53 else { return event }
                 MainActor.assumeIsolated { self?.cancelDrag() }
                 return nil
             }
         }
-        drag?.pointer = pointer
+        drag?.pointer = pointer.x
         follow()
         scrollNearEdge()
     }
 
-    /// Soltaste: el lugar donde queda entre las pestañas que hay ahora (pudo abrirse o cerrarse alguna
-    /// mientras la arrastrabas), o nil si no hay nada que mover.
-    func drop(among tabs: [TabStrip.Tab]) -> (id: UUID, index: Int)? {
+    /// Lo que hay que hacer con la pestaña al soltarla.
+    enum Drop: Equatable {
+        case move(to: Int)
+        /// No cambió de lugar y la soltaste encima: era un clic con el mouse en movimiento, en la pestaña o en
+        /// la ✕.
+        case click, close
+    }
+
+    /// Soltaste en `pointer`. El lugar es entre las pestañas que hay ahora: pudo abrirse o cerrarse alguna
+    /// mientras la arrastrabas. Nil si no hay nada que hacer.
+    func drop(at pointer: CGPoint, among tabs: [TabStrip.Tab]) -> Drop? {
         tabsChanged(tabs)
         defer { endGesture() }
-        return drag.map { ($0.id, $0.target) }
+        guard let drag else { return nil }
+        guard tabs.firstIndex(where: { $0.id == drag.id }) == drag.target else { return .move(to: drag.target) }
+        // Igual que un botón: hay que soltar donde apretaste. Si te arrepentiste de moverla, la ✕ no archiva.
+        if let cross = drag.cross { return !drag.hasMoved && cross.contains(inStrip(pointer)) ? .close : nil }
+        return drag.home.contains(inStrip(pointer)) ? .click : nil
+    }
+
+    /// Un punto de lo que se ve, dentro de la tira entera.
+    private func inStrip(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: visible.lowerBound + point.x, y: point.y - strip.minY)
     }
 
     /// Escape, o el sistema cortó el gesto: todo queda como estaba.
@@ -195,6 +220,7 @@ final class TabStripModel {
         let end = min(TabStrip.place(others + [mine], widths: widths + [width], labels: next.labels).width, visible.upperBound)
         next.x = max(0, visible.lowerBound, min(visible.lowerBound + next.pointer - next.grab, end - width))
         next.target = TabStrip.target(x: next.x, of: mine, width: width, others: others, widths: widths, labels: next.labels)
+        if tabs.firstIndex(of: mine) != next.target { next.hasMoved = true }
         if next != drag { drag = next }
     }
 

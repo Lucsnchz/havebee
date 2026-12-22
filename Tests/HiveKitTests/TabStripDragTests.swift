@@ -416,6 +416,54 @@ struct TabStripDragTests {
         #expect(b.tabs.store.rename != nil && b.tabs.tabs == "A B C X Y")
     }
 
+    @Test("El clic elige aunque el mouse se mueva, mientras la pestaña quede en su lugar", arguments: [6, 8, 12, 20])
+    func movingClick(distance: CGFloat) async throws {
+        let b = try await TabBarBench(TabsWorld())
+        func at(_ point: NSPoint, _ dx: CGFloat, _ dy: CGFloat = 0) -> NSPoint { NSPoint(x: point.x + dx, y: point.y + dy) }
+        try await b.drag("X", to: at(b.point("X"), distance), steps: 4)
+        #expect(b.tabs.store.selection == .session(b.tabs.id("X")))
+        try await b.drag("B", to: at(b.point("B"), -distance), steps: 4)
+        #expect(b.tabs.store.selection == .session(b.tabs.id("B")))
+        // La última, hacia el final de la tira: no hay adónde ir.
+        try await b.drag("Y", to: at(b.point("Y"), distance), steps: 4)
+        #expect(b.tabs.store.selection == .session(b.tabs.id("Y")))
+        // Soltar afuera, igual que en cualquier botón, no elige.
+        try await b.drag("A", to: at(b.point("A"), distance, -60), steps: 4)
+        #expect(b.tabs.store.selection == .session(b.tabs.id("Y")) && b.tabs.tabs == "A B C X Y" && b.strip.drag == nil)
+        // De un salto, sin movimientos en el medio.
+        try b.mouse(.leftMouseDown, b.point("C"))
+        try b.mouse(.leftMouseUp, at(b.point("C"), distance))
+        #expect(b.tabs.store.selection == .session(b.tabs.id("C")))
+    }
+
+    @Test("La ✕ con el mouse en movimiento: archiva si soltás en ella, y no si te vas o si arrastraste la pestaña y volviste")
+    func movingCloseButton() async throws {
+        let b = try await TabBarBench(TabsWorld())
+        let end = try b.point("B", along: 1).x
+        func cross(_ dx: CGFloat = 0) -> NSPoint { NSPoint(x: end - 16 + dx, y: 20) }
+        // De la ✕ a la pestaña, sin cambiarla de lugar: no pasa nada.
+        try await b.hover(cross())
+        try await b.press(cross(), moveTo: cross(-30))
+        try b.mouse(.leftMouseUp, cross(-30))
+        try await b.settle()
+        #expect(b.tabs.tabs == "A B C X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
+        // Hasta otro lugar y de vuelta a la ✕: te arrepentiste.
+        try await b.hover(cross())
+        try await b.press(cross(), moveTo: b.point("A", along: 0.05))
+        #expect(b.strip.drag?.target == 0)
+        try b.mouse(.leftMouseDragged, cross())
+        #expect(b.strip.drag?.target == 1)
+        try b.mouse(.leftMouseUp, cross())
+        try await b.settle()
+        #expect(b.tabs.tabs == "A B C X Y" && b.tabs.store.selection == .project(b.tabs.projectId))
+        // Siete puntos sin salir de ella: es un clic.
+        try await b.hover(cross())
+        try await b.press(cross(-4), moveTo: cross(3), steps: 4)
+        try b.mouse(.leftMouseUp, cross(3))
+        try await b.settle()
+        #expect(b.tabs.tabs == "A C X Y" && b.tabs.store.undoAction?.message == "Archivaste «B»")
+    }
+
     @Test("La ✕ archiva; arrastrar desde la ✕ mueve la pestaña")
     func closeButton() async throws {
         let b = try await TabBarBench(TabsWorld())
