@@ -21,14 +21,29 @@ extension AppStore {
     }
 
     func createSession(branchId: UUID, kind: SessionKind) {
-        guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return }
-        let session = Session(name: ctx.branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now())
-        projects.updateBranch(branchId) { $0.sessions.append(session) }
-        runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
+        guard let ctx = branchContext(branchId), let session = addSession(to: ctx.branch, kind: kind) else { return }
         expanded.formUnion([ctx.project.id, branchId])
-        scheduleSave()
         select(.session(session.id))
         requestTerminalFocus(session.id)
+    }
+
+    /// Crea y lanza una sesión sin sacarte de donde estás: queda sin ver y avisa. (Las demás se lanzan al
+    /// aparecer en pantalla.)
+    func openInBackground(_ kind: SessionKind, in branch: Branch) {
+        guard let session = addSession(to: branch, kind: kind), let rt = runtimes[session.id] else { return }
+        launch(session.id)
+        rt.unseen = true
+        updateBadge()
+        postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
+    }
+
+    private func addSession(to branch: Branch, kind: SessionKind) -> Session? {
+        guard branch.setupCommand == nil, !removingBranches.contains(branch.id) else { return nil }
+        let session = Session(name: branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now())
+        projects.updateBranch(branch.id) { $0.sessions.append(session) }
+        runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
+        scheduleSave()
+        return session
     }
 
     /// Abre una sesión dormida de una rama inactiva: primero hace falta el checkout.

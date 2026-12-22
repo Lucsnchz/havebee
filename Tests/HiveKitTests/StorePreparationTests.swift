@@ -1,0 +1,147 @@
+import Foundation
+import HiveCore
+import Testing
+@testable import HiveKit
+
+/// Un proyecto con una sesión abierta y una rama nueva que se está preparando.
+@MainActor
+private final class PreparationWorld {
+    let world = TestWorld()
+    let repo = GitRepo(name: "tienda")
+    let store: AppStore
+    let project: Project
+    /// La sesión en la que venías escribiendo.
+    let writing: UUID
+    let branchId: UUID
+
+    init(firstSession: SessionKind? = .claude) async throws {
+        store = world.makeStore()
+        await store.addProject(at: repo.path)
+        project = try #require(store.repoProjects.first)
+        store.requestNewSession(branchId: project.branches[0].id, kind: .claude)
+        writing = try #require(store.project(project.id)?.allSessions.first?.id)
+        store.activate(writing)
+        store.consumeTerminalFocus(writing)
+        let failure = await store.createBranch(.init(projectId: project.id, name: "nueva", isNew: true, mode: .worktree,
+                                                     firstSession: firstSession, copyIgnored: false, setupCommand: "composer install"))
+        #expect(failure == nil)
+        branchId = try #require(store.project(project.id)?.branches.first { $0.name == "nueva" }?.id)
+        world.appActive = true
+    }
+
+    var branch: Branch { get throws { try #require(store.branchContext(branchId)?.branch) } }
+    var run: CommandRun { get throws { try #require(store.commandRuns.first) } }
+
+    func finish(code: Int32) throws {
+        let run = try run
+        store.commandExited(run.id, terminal: try #require(run.terminal), code: code)
+    }
+}
+
+@MainActor
+@Suite("Store: una rama termina de prepararse")
+struct StorePreparationTests {
+    @Test("Si seguís en esa rama, abre la primera sesión y le da el teclado, sin aviso del sistema")
+    func watching() async throws {
+        let w = try await PreparationWorld()
+        #expect(w.store.selection == .branch(w.branchId))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        #expect(w.store.selection == .session(session.id) && w.store.focusTerminalRequest == session.id)
+        #expect(w.store.undoAction?.message == "«nueva» está listo para usar")
+        #expect(w.world.notifier.posts.isEmpty && w.store.runtimes[session.id]?.unseen == false)
+    }
+
+    @Test("Si estás escribiendo en otra sesión, la lanza de fondo: no cambia la pantalla ni se lleva el teclado")
+    func elsewhere() async throws {
+        let w = try await PreparationWorld()
+        w.store.select(.session(w.writing))
+        let launches = w.world.processes.launches.count
+        try w.finish(code: 0)
+        #expect(w.store.selection == .session(w.writing) && w.store.focusTerminalRequest == nil)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        #expect(try w.branch.sessions.count == 1 && session.kind == .claude)
+        #expect(rt.isRunning && rt.status == .idle && rt.unseen)
+        #expect(w.world.processes.launches.count == launches + 1)
+        let path = try w.branch.worktreePath
+        #expect(w.world.processes.launches.last?.directory == path)
+        #expect(w.world.badge == "1")
+        #expect(w.store.activity(of: [session]) == Activity(pending: 1))
+        // Un solo aviso: el del sistema, sin la cápsula.
+        #expect(w.world.notifier.posts.count == 1 && w.store.undoAction == nil && w.store.alert == nil)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(post.sessionId == session.id && post.title == "tienda › nueva" && post.subtitle == "Claude 1 · Lista")
+        #expect(post.body == "Terminó la preparación de la rama: ya podés usarla." && post.kind == .info)
+        // Tocarlo te lleva, sin lanzarla otra vez.
+        w.store.openFromNotification(session.id)
+        #expect(w.store.selection == .session(session.id) && !rt.unseen && w.world.badge == nil)
+        #expect(w.world.processes.launches.count == launches + 1)
+    }
+
+    @Test("Con Havebee detrás de otra app también avisa, aunque hayas dejado esa rama abierta")
+    func appInBackground() async throws {
+        let w = try await PreparationWorld(firstSession: .shell)
+        w.world.appActive = false
+        try w.finish(code: 0)
+        #expect(w.store.selection == .branch(w.branchId))
+        #expect(w.world.notifier.posts.map(\.subtitle) == ["Terminal 1 · Abierta"])
+        #expect(try w.branch.sessions.count == 1)
+    }
+
+    @Test("Sin primera sesión, avisa de la rama y al tocarlo la abre")
+    func withoutSession() async throws {
+        let w = try await PreparationWorld(firstSession: nil)
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        #expect(w.store.selection == .session(w.writing) && w.store.undoAction == nil)
+        #expect(try w.branch.sessions.isEmpty)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1 && post.sessionId == w.branchId && post.subtitle == "Lista para usar")
+        w.store.openFromNotification(post.sessionId)
+        #expect(w.store.selection == .branch(w.branchId))
+    }
+
+    @Test("Si falla, avisa sin alerta en el medio; al tocarlo ves la salida, y reintentar bien lo reemplaza")
+    func failure() async throws {
+        let w = try await PreparationWorld()
+        w.store.select(.session(w.writing))
+        try w.finish(code: 1)
+        #expect(w.store.alert == nil && w.store.selection == .session(w.writing))
+        #expect(try w.branch.setupCommand != nil && w.branch.sessions.isEmpty)
+        let post = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1)
+        #expect(post.sessionId == w.branchId && post.subtitle == "La preparación no terminó" && post.kind == .info)
+        w.store.dockExpanded = false
+        w.store.openFromNotification(post.sessionId)
+        #expect(w.store.selection == .branch(w.branchId))
+        let runId = try w.run.id
+        #expect(w.store.dockExpanded && w.store.dockRunId == runId)
+
+        w.store.retryPreparation(w.branchId)
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        #expect(w.world.notifier.cleared.contains(w.branchId))
+        #expect(w.world.notifier.posts.count == 2)
+        #expect(try w.branch.sessions.count == 1)
+    }
+
+    @Test("Si falla con la rama a la vista, si la detenés vos o si salís de la app, no avisa")
+    func quietFailures() async throws {
+        let w = try await PreparationWorld()
+        try w.finish(code: 1)
+        #expect(w.world.notifier.posts.isEmpty && w.store.alert == nil)
+
+        w.store.retryPreparation(w.branchId)
+        w.store.select(.session(w.writing))
+        w.store.stopRun(try w.run.id)
+        try w.finish(code: 130)
+        #expect(w.world.notifier.posts.isEmpty && w.store.alert == nil)
+        #expect(try w.branch.setupCommand != nil)
+
+        w.store.retryPreparation(w.branchId)
+        w.store.shutdown()
+        try w.finish(code: 1)
+        #expect(w.world.notifier.posts.isEmpty)
+    }
+}

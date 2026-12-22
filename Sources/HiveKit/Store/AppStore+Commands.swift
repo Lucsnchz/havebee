@@ -121,6 +121,7 @@ extension AppStore {
         run.terminal = terminal
         run.events = events
         run.running = true
+        run.stopRequested = false
         run.exitCode = nil
         run.startedAt = environment.now()
     }
@@ -132,6 +133,7 @@ extension AppStore {
 
     public func stopRun(_ id: UUID) {
         guard let run = commandRuns.first(where: { $0.id == id }), run.running, let terminal = run.terminal else { return }
+        run.stopRequested = true
         // Como apretar Ctrl+C; si no termina en el plazo de gracia, lo cortamos (el `zsh -i` de un
         // comando compuesto ignora SIGTERM: hangUp manda SIGHUP y, si hace falta, SIGKILL).
         terminal.sendInput([3])
@@ -168,21 +170,43 @@ extension AppStore {
         guard let run = commandRuns.first(where: { $0.id == runId }), run.terminal === terminal else { return }
         run.running = false
         run.exitCode = code
-        if let branchId = preparationRuns.first(where: { $0.value == runId })?.key,
-           let ctx = branchContext(branchId), !removingBranches.contains(branchId) {
-            if code == 0 {
-                let firstSession = ctx.branch.setupFirstSession
-                projects.updateBranch(branchId) { $0.setupCommand = nil; $0.setupFirstSession = nil }
-                preparationRuns[branchId] = nil
-                scheduleSave()
-                showNotice("«\(ctx.branch.name)» está listo para usar")
-                if let firstSession { requestNewSession(branchId: branchId, kind: firstSession) }
-            } else {
-                alert = AppAlert(title: "La preparación de «\(ctx.branch.name)» no terminó",
-                                 message: "El worktree y la rama están guardados. Revisá la salida del comando y reintentá desde la rama; la primera sesión espera a que termine.",
-                                 actionTitle: "Ver salida", action: { [weak self] in self?.showRun(runId) })
+        guard !isShuttingDown, let branchId = preparationRuns.first(where: { $0.value == runId })?.key,
+              !removingBranches.contains(branchId) else { return }
+        preparationEnded(branchId, run: run)
+    }
+
+    /// Terminó de preparar un worktree. Si estás en esa rama, abre la primera sesión; si no, la lanza de
+    /// fondo y avisa: no te saca de donde estás ni se lleva lo que venías escribiendo.
+    private func preparationEnded(_ branchId: UUID, run: CommandRun) {
+        guard let ctx = branchContext(branchId) else { return }
+        guard run.exitCode == 0 else {
+            // En la rama ya se ve que quedó pendiente, con «Reintentar».
+            if !run.stopRequested, !(environment.isAppActive() && selection == .branch(branchId)) {
+                postNotification(about: ctx, subtitle: "La preparación no terminó",
+                                 body: "La rama y sus archivos están guardados. Mirá qué falló y volvé a intentar.")
             }
+            return
         }
+        projects.updateBranch(branchId) { $0.setupCommand = nil; $0.setupFirstSession = nil }
+        preparationRuns[branchId] = nil
+        scheduleSave()
+        // El aviso de un intento anterior que falló ya no vale.
+        environment.notifier.clear(branchId)
+        let firstSession = ctx.branch.setupFirstSession
+        if isViewing(ctx.branch) {
+            showNotice("«\(ctx.branch.name)» está listo para usar")
+            if let firstSession { requestNewSession(branchId: branchId, kind: firstSession) }
+        } else if let firstSession, let branch = branchContext(branchId)?.branch {
+            openInBackground(firstSession, in: branch)
+        } else {
+            postNotification(about: ctx, subtitle: "Lista para usar", body: "Terminó la preparación de la rama.")
+        }
+    }
+
+    /// Aviso del sistema sobre una rama; al tocarlo, la abre.
+    private func postNotification(about ctx: (project: Project, branch: Branch), subtitle: String, body: String) {
+        environment.notifier.post(sessionId: ctx.branch.id, title: "\(ctx.project.name) › \(ctx.branch.name)",
+                                  subtitle: subtitle, body: body, kind: .info)
     }
 
     func retryPreparation(_ branchId: UUID) {

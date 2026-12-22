@@ -38,9 +38,10 @@ struct StatusStyle: Equatable {
     let text: String
 
     /// El estado de una sesión. El ícono sale del estado; «sin ver» cambia el de «tu turno» (punto lleno
-    /// o aro hueco) y el de una que terminó. Una sesión que trabaja se ve trabajando aunque tenga algo sin ver:
-    /// eso lo cuenta el grupo (`of(ring:)`). `background`: el agente terminó su turno pero sus
-    /// subagentes o un workflow siguen trabajando (se ve trabajando, con su propio texto).
+    /// o aro hueco) y el de una que terminó o que se abrió de fondo. Una sesión que trabaja se ve
+    /// trabajando aunque tenga algo sin ver: eso lo cuenta el grupo (`of(ring:)`). `background`: el agente
+    /// terminó su turno pero sus subagentes o un workflow siguen trabajando (se ve trabajando, con su
+    /// propio texto).
     static func of(status: SessionStatus, unseen: Bool, kind: SessionKind, background: Bool = false) -> StatusStyle {
         let text = status == .working && background ? backgroundText : status.label(for: kind)
         switch status {
@@ -50,7 +51,8 @@ struct StatusStyle: Equatable {
                                      : StatusStyle(glyph: .seen, color: nil, text: text)
         case .working: return StatusStyle(glyph: .working, color: Theme.accent, text: text)
         case .paused: return StatusStyle(glyph: .paused, color: nil, text: text)
-        case .idle: return StatusStyle(glyph: .idle, color: nil, text: text)
+        case .idle: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
+                                  : StatusStyle(glyph: .idle, color: nil, text: text)
         case .stopping: return StatusStyle(glyph: .exited, color: nil, text: text)
         case .exited: return unseen ? StatusStyle(glyph: .pending, color: Theme.pending, text: text)
                                     : StatusStyle(glyph: .exited, color: nil, text: text)

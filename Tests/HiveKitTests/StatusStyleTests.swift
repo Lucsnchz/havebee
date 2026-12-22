@@ -102,6 +102,7 @@ struct StatusStyleTests {
         #expect(StatusStyle.of(status: .waiting, unseen: true, kind: .claude, background: true).text == "Tu turno")
         check(.paused, unseen: false, .paused, nil, "En pausa")
         check(.idle, unseen: false, .idle, nil, "Lista")
+        check(.idle, unseen: true, .pending, Theme.pending, "Lista")
         check(.idle, unseen: false, .idle, nil, "Abierta", kind: .shell)
         check(.exited(0), unseen: false, .exited, nil, "Terminada")
         check(.stopping(restarting: false), unseen: false, .exited, nil, "Deteniendo…")
@@ -124,7 +125,7 @@ struct StatusStyleTests {
             #expect(statusStyleSame(style.color, ring.color), "\(ring)")
         }
         // Una sesión sola destacada se dibuja igual que el grupo que destaca por ella.
-        for status in [SessionStatus.attention, .failed, .waiting, .working, .exited(0), .crashed(1)] {
+        for status in [SessionStatus.attention, .failed, .waiting, .working, .idle, .exited(0), .crashed(1)] {
             let unseen = status != .attention && status != .working
             let ring = Activity.Ring.of(status: status, unseen: unseen)
             #expect(StatusStyle.of(status: status, unseen: unseen, kind: .codex).glyph == StatusStyle.of(ring: ring).glyph)

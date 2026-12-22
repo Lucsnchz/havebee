@@ -110,6 +110,8 @@ public final class CommandRun: Identifiable {
     public internal(set) var running = false
     public internal(set) var exitCode: Int32?
     public internal(set) var startedAt = Date()
+    /// Lo detuviste vos: que no termine bien no es ninguna novedad.
+    @ObservationIgnored var stopRequested = false
     @ObservationIgnored var events: TerminalEvents?
 
     init(projectId: UUID, branchId: UUID, branchName: String, commandId: UUID, name: String, command: String, directory: String,

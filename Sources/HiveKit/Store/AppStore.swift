@@ -391,6 +391,14 @@ public final class AppStore {
             NSApp?.activate(ignoringOtherApps: true)
             return
         }
+        if let ctx = branchContext(id) {
+            NSApp?.activate(ignoringOtherApps: true)
+            expanded.insert(ctx.project.id)
+            select(.branch(id))
+            // Si la preparación falló, con lo que dijo a la vista.
+            if ctx.branch.setupCommand != nil, let runId = preparationRuns[id] { showRun(runId) }
+            return
+        }
         guard let ctx = sessionContext(id) else { return }
         NSApp?.activate(ignoringOtherApps: true)
         expanded.formUnion([ctx.project.id, ctx.branch.id])
@@ -411,6 +419,12 @@ public final class AppStore {
 
     func isFocused(_ id: UUID) -> Bool {
         environment.isAppActive() && selection == .session(id)
+    }
+
+    /// Si estás en esa rama o en una de sus sesiones, con la app adelante.
+    func isViewing(_ branch: Branch) -> Bool {
+        guard environment.isAppActive() else { return false }
+        return selection == .branch(branch.id) || branch.sessions.contains { selection == .session($0.id) }
     }
 
     // MARK: - Diálogos y deshacer

@@ -209,14 +209,14 @@ extension AppStore {
         }
     }
 
-    /// Aviso del sistema, con el estado en el subtítulo. Un pedido de permiso, una pausa o un agente que se
-    /// cerró solo se abren; lo demás (tu turno, un corte) se puede responder desde el aviso.
+    /// Aviso del sistema, con el estado en el subtítulo. Tu turno y un corte se pueden responder desde el
+    /// aviso; lo demás solo se abre (un agente recién lanzado puede estar preguntando si confiás en la carpeta).
     func postNotification(_ id: UUID, body: String, status: SessionStatus) {
         guard let ctx = sessionContext(id) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
-        case .paused, .crashed: .info
-        default: .turn
+        case .waiting, .failed: .turn
+        default: .info
         }
         environment.notifier.post(sessionId: id,
                                   title: ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)",
