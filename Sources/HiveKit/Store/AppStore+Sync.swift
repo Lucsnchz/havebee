@@ -904,7 +904,13 @@ extension AppStore {
     public func linkAwayProject(_ id: UUID, at path: String) async {
         guard let sync = accountSync, let document = sync.state.documents[Self.ref(id)] else { return }
         let git = self.git
-        let found = await Task.detached { MainRepoResolver.inspect(path, git: git) }.value
+        let found: MainRepoResolver.Found?
+        do {
+            found = try await Task.detached { try MainRepoResolver.inspect(path, git: git) }.value
+        } catch {
+            alertGitProblem(error, folder: path)
+            return
+        }
         let folder = found?.repo ?? path
         if let existing = projects.first(where: { samePath($0.path, folder) }) {
             // Ya estaba acá con otro id: se junta.

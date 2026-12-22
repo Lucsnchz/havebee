@@ -36,7 +36,7 @@ struct MainRepoResolverTests {
         let sub = worktree + "/docs"
         try FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
 
-        let found = try #require(MainRepoResolver.inspect(sub, git: repo.git))
+        let found = try #require(try MainRepoResolver.inspect(sub, git: repo.git))
         #expect(found.repo == repo.path)
         #expect(found.head == "main")
         #expect(found.initialBranch == "main")
@@ -44,9 +44,9 @@ struct MainRepoResolverTests {
         #expect(found.worktree?.branch == "arreglo")
         #expect(found.worktrees.map(\.branch) == ["main", "arreglo"])
 
-        let main = try #require(MainRepoResolver.inspect(repo.path, git: repo.git))
+        let main = try #require(try MainRepoResolver.inspect(repo.path, git: repo.git))
         #expect(main.repo == repo.path && main.worktree == nil)
-        #expect(MainRepoResolver.inspect(TempDir().path, git: repo.git) == nil)
+        #expect(try MainRepoResolver.inspect(TempDir().path, git: repo.git) == nil)
     }
 
     @Test("Con HEAD desacoplado usa origin/HEAD si existe")
@@ -54,7 +54,7 @@ struct MainRepoResolverTests {
         let repo = GitRepo(branch: "develop")
         _ = repo.addRemote()
         repo.sh("git remote set-head origin develop && git branch main && git checkout -q --detach")
-        let found = try #require(MainRepoResolver.inspect(repo.path, git: repo.git))
+        let found = try #require(try MainRepoResolver.inspect(repo.path, git: repo.git))
         #expect(found.head == nil)
         #expect(found.initialBranch == "develop")
         #expect(MainRepoResolver.originHead(repo.path, git: repo.git) == "origin/develop")

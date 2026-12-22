@@ -28,10 +28,16 @@ extension AppStore {
     public func addProject(at path: String) async {
         let git = self.git
         let logos = environment.logos
-        let lookup = await Task.detached { () -> (found: MainRepoResolver.Found, logos: [String])? in
-            guard let found = MainRepoResolver.inspect(path, git: git) else { return nil }
-            return (found, logos(found.repo))
-        }.value
+        let lookup: (found: MainRepoResolver.Found, logos: [String])?
+        do {
+            lookup = try await Task.detached { () -> (found: MainRepoResolver.Found, logos: [String])? in
+                guard let found = try MainRepoResolver.inspect(path, git: git) else { return nil }
+                return (found, logos(found.repo))
+            }.value
+        } catch {
+            alertGitProblem(error, folder: path)
+            return
+        }
         guard let lookup else {
             let folder = URL(fileURLWithPath: path).lastPathComponent
             alert = AppAlert(
@@ -68,6 +74,19 @@ extension AppStore {
             select(.project(project.id))
         }
         refreshGit()
+    }
+
+    /// git no pudo leer la carpeta que elegiste: no se sabe si es un repo, así que no se ofrece inicializarla.
+    func alertGitProblem(_ error: Error, folder path: String) {
+        let problem = error as? GitProblem ?? GitProblem(message: error.localizedDescription)
+        let intro = "No pude leer «\(URL(fileURLWithPath: path).lastPathComponent)».\n\n\(problem.message)"
+        guard let fix = problem.fix else {
+            alert = AppAlert(title: "git no responde", message: intro)
+            return
+        }
+        alert = AppAlert(title: "git no responde", message: "\(intro)\n\nCorré esto en una terminal y volvé a agregarla:\n\(fix)",
+                         actionTitle: "Copiar el comando", cancelTitle: "Cerrar",
+                         action: { ExternalApps.copyToPasteboard(fix) })
     }
 
     /// Elegiste la carpeta de un worktree: lo sumamos si faltaba (aunque lo hubieras quitado antes) y abrimos su rama.
@@ -317,6 +336,7 @@ extension AppStore {
         let scan = await GitScan.run(dirs: Array(dirs), heads: heads, worktrees: scope != .working, git: git)
         // git no pudo leer una carpeta que existe (tardó demasiado, por ejemplo): se reintenta en la próxima.
         for dir in dirs where scan.statuses[dir] == nil && !scan.missing.contains(dir) { staleGit.markStatus(dir) }
+        for (id, path) in heads where scan.heads[id]?.problem != nil { staleGit.markRepository(path) }
         // Fusionamos por clave: lo que se sumó durante la revisión (un proyecto, un worktree) no se pierde.
         var status = dirStatus
         for dir in dirs { status[dir] = scan.statuses[dir] }
@@ -351,9 +371,9 @@ extension AppStore {
         guard !pending.isEmpty else { return }
         let generation = gitGeneration
         let git = self.git
-        let heads = await Task.detached(priority: .userInitiated) { () -> [UUID: String] in
-            var heads: [UUID: String] = [:]
-            for (id, path) in pending { heads[id] = git.currentBranch(path) ?? "" }
+        let heads = await Task.detached(priority: .userInitiated) { () -> [UUID: GitHead] in
+            var heads: [UUID: GitHead] = [:]
+            for (id, path) in pending { heads[id] = git.head(path) }
             return heads
         }.value
         // Hive cambió git mientras tanto (o lo está cambiando): lo leído puede ser viejo; lo corrige la revisión completa.
@@ -362,8 +382,10 @@ extension AppStore {
     }
 
     /// Aplica la rama leída de cada carpeta principal: la da por confirmada y lanza las sesiones abiertas
-    /// que esperaban saberla.
-    private func applyHeads(_ heads: [UUID: String]) {
+    /// que esperaban saberla. Donde git no pudo contestar, queda la última conocida.
+    private func applyHeads(_ read: [UUID: GitHead]) {
+        noteGitProblems(read)
+        let heads = read.filter { $0.value.problem == nil }.mapValues { $0.branch ?? "" }
         // La sesión abierta dormida porque su rama no estaba activa: si ahora lo está, se lanza.
         let selected = selectedDormantSession()
         confirmedHeads.formUnion(heads.keys)
@@ -382,6 +404,25 @@ extension AppStore {
         let waiting = awaitingHead
         awaitingHead = []
         for id in waiting where selection == .session(id) { activate(id) }
+    }
+
+    /// Lo que muestra la franja «git no responde»: un solo problema, aunque falle en varios proyectos.
+    public var gitProblem: GitProblem? {
+        guard let problem = repoProjects.lazy.compactMap({ self.gitProblems[$0.id] }).first, problem != hiddenGitProblem else { return nil }
+        return problem
+    }
+
+    public func hideGitProblem() { hiddenGitProblem = gitProblem }
+
+    private func noteGitProblems(_ heads: [UUID: GitHead]) {
+        var problems = gitProblems
+        for (id, head) in heads {
+            if head.problem == nil { stuckHeads.remove(id) } else if problems[id] != nil { stuckHeads.insert(id) }
+            problems[id] = head.problem
+        }
+        problems = problems.filter { project($0.key) != nil }
+        if gitProblems != problems { gitProblems = problems }
+        if problems.isEmpty && hiddenGitProblem != nil { hiddenGitProblem = nil }
     }
 
     /// A qué rama se fue la carpeta principal ("" si a ninguna) mientras esta sesión corría ahí: ahora ve
@@ -473,7 +514,7 @@ enum GitRefreshScope: Int, Comparable {
 private struct GitScan: Sendable {
     var branches: [UUID: RepositoryBranches] = [:]
     var statuses: [String: GitStatus] = [:]
-    var heads: [UUID: String] = [:]
+    var heads: [UUID: GitHead] = [:]
     var worktrees: [UUID: [GitWorktree]] = [:]
     /// Carpetas que no existen.
     var missing: Set<String> = []
@@ -485,7 +526,7 @@ private struct GitScan: Sendable {
 
     private enum Outcome: Sendable {
         case status(String, GitStatus?, exists: Bool)
-        case head(UUID, String, RepositoryBranches?)
+        case head(UUID, GitHead, RepositoryBranches?)
     }
 
     /// Corre git en paralelo, como mucho `width` llamadas a la vez (cada una ocupa un hilo mientras espera).
@@ -499,7 +540,9 @@ private struct GitScan: Sendable {
                     guard FileManager.default.fileExists(atPath: dir) else { return .status(dir, nil, exists: false) }
                     return .status(dir, git.status(dir), exists: true)
                 case .head(let id, let path):
-                    return .head(id, git.currentBranch(path) ?? "", worktrees
+                    let head = git.head(path)
+                    // Si git no contesta, una lista vacía de ramas sería mentira.
+                    return .head(id, head, worktrees && head.problem == nil
                                  ? RepositoryBranches(local: git.localBranches(path), remote: git.remoteBranches(path), worktrees: git.worktrees(path)) : nil)
                 }
             }

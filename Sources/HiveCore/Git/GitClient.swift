@@ -26,6 +26,8 @@ public protocol GitClient: Sendable {
     // Requisitos nuevos: tienen una implementación por defecto (abajo) para que los clientes
     // falsos de los tests sigan compilando.
 
+    /// Lo mismo que `currentBranch`, pero distingue «no hay rama» de «git no pudo contestar».
+    func head(_ dir: String) -> GitHead
     /// `git fetch` de todos los remotos. `timeout` nil usa el de red por defecto.
     func fetch(_ dir: String, timeout: TimeInterval?) -> CommandResult
     func pull(ffOnly: Bool, in dir: String) -> CommandResult
@@ -53,6 +55,7 @@ public protocol GitClient: Sendable {
 
 extension GitClient {
     private var unavailable: CommandResult { CommandResult(status: -1, stderr: "Esta operación de git no está disponible.") }
+    public func head(_ dir: String) -> GitHead { currentBranch(dir).map(GitHead.branch) ?? .none }
     public func revision(_ ref: String, in dir: String) -> String? { nil }
     public func commitsNotMerged(branch: String, into base: String, in dir: String) -> Int? { nil }
     public func deleteBranch(_ name: String, expectedTip: String, force: Bool, in dir: String) -> CommandResult { unavailable }
@@ -138,11 +141,15 @@ public struct GitCLI: GitClient {
         return r.ok && !r.output.isEmpty ? r.output : nil
     }
 
-    public func currentBranch(_ dir: String) -> String? {
+    public func currentBranch(_ dir: String) -> String? { head(dir).branch }
+
+    public func head(_ dir: String) -> GitHead {
         let r = run(["symbolic-ref", "--quiet", "--short", "HEAD"], in: dir)
-        if r.ok && !r.output.isEmpty { return r.output }
+        if r.ok && !r.output.isEmpty { return .branch(r.output) }
+        guard FileManager.default.fileExists(atPath: dir) else { return .none }
+        if let problem = GitProblem(r) { return .failed(problem) }
         // Durante un rebase HEAD queda desacoplado: la rama está en rebase-merge/head-name.
-        return rebasingBranch(dir)
+        return rebasingBranch(dir).map(GitHead.branch) ?? .none
     }
 
     public func localBranches(_ dir: String) -> [String] {

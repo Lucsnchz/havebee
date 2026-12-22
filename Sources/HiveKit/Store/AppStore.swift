@@ -37,6 +37,10 @@ public final class AppStore {
     /// Las ramas en las que elegiste «Dejar así» cuando la carpeta principal se fue a otra (ver
     /// `movedHead`). Vale hasta que pase a otra rama o vuelva a la de la sesión.
     var keptHeads: [UUID: KeptHead] = [:]
+    /// Proyectos cuya rama git no pudo decir en la última lectura (ver `gitProblem`).
+    var gitProblems: [UUID: GitProblem] = [:]
+    /// El problema que cerraste en la franja: no vuelve a aparecer hasta que se arregle o cambie.
+    var hiddenGitProblem: GitProblem?
     /// Carpetas de worktrees que ya no existen (se borraron o movieron por fuera de Hive).
     public internal(set) var missingWorktrees: Set<String> = []
     /// Ramas cuyo worktree se está borrando: mientras tanto sus sesiones no se vuelven a lanzar (lo
@@ -148,6 +152,9 @@ public final class AppStore {
     /// Repos cuya rama actual ya leyó git en esta ejecución. La que viene del estado guardado puede
     /// estar vieja (si cambiaste de rama con Hive cerrado): hasta confirmarla no se lanza nada ahí.
     @ObservationIgnored var confirmedHeads: Set<UUID> = []
+    /// Proyectos donde git falló dos veces seguidas: lo que abrís ahí arranca con la última rama conocida
+    /// en lugar de esperar a git.
+    @ObservationIgnored var stuckHeads: Set<UUID> = []
     /// Sesiones que abriste antes de confirmar la rama de su carpeta: las lanza la revisión de git.
     @ObservationIgnored var awaitingHead: Set<UUID> = []
     /// Última revisión de git hecha con la app en segundo plano.
@@ -359,7 +366,7 @@ public final class AppStore {
         // otra computadora de la cuenta.
         guard rt.status == .dormant && isActive(ctx.branch, in: ctx.project), ctx.session.sentAway == nil,
               ctx.session.elsewhere == nil else { return }
-        guard headConfirmed(ctx.branch, in: ctx.project) else {
+        guard headConfirmed(ctx.branch, in: ctx.project) || stuckHeads.contains(ctx.project.id) else {
             // Recién abierta la app, la rama de la carpeta principal es la guardada: si cambió con
             // Hive cerrado, el agente arrancaría en otra rama. La lanza la revisión cuando la confirme.
             awaitingHead.insert(id)

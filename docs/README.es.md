@@ -81,7 +81,7 @@ la app instalada, y `--base-url` apunta las descargas a un servidor local.
 
 ## Cómo se usa
 
-- **Proyecto**: la carpeta de un repo git (⌘O o «Agregar proyecto», podés elegir varias). Al agregarlo se suma la rama actual; si elegís la carpeta de un worktree, se agrega el repo principal.
+- **Proyecto**: la carpeta de un repo git (⌘O o «Agregar proyecto», podés elegir varias). Al agregarlo se suma la rama actual; si elegís la carpeta de un worktree, se agrega el repo principal. Si git falla (por ejemplo, falta aceptar la licencia de Xcode), vale la última rama conocida y una franja «git no responde» muestra el error y, si se sabe, el comando que lo arregla.
 - **Rama**: una branch de git (⇧⌘N). Al crearla elegís dónde vive:
   - **Worktree**: carpeta propia, así varias sesiones trabajan en ramas distintas al mismo tiempo. Va **junto al proyecto** (`<repo>-<rama>`, sin `feature/` ni `fix/`; si Herd sirve la carpeta de arriba, queda en `https://<repo>-<rama>.test`) o en `<repo>.worktrees/<rama>`.
   - **Carpeta principal**: usa la carpeta del repo con `git switch`. Solo una rama activa a la vez; si abrís otra, Hive te pide confirmar y te avisa si hay cambios sin commitear o sesiones abiertas.

@@ -38,6 +38,11 @@ struct ContentView: View {
             IncomingHandoffBanner()
                 .padding(.top, 10)
         }
+        .overlay(alignment: .top) {
+            // Debajo de las pestañas y del aviso de llegada: puede quedar un rato y no los tapa.
+            GitProblemBanner()
+                .padding(.top, 52)
+        }
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {

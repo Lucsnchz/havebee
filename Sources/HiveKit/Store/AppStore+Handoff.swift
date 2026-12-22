@@ -406,10 +406,10 @@ extension AppStore {
         let git = environment.git
         gitOperations += 1
         gitGeneration += 1
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<(HandoffImporter.Imported, String?), Error> in
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(HandoffImporter.Imported, GitHead), Error> in
             Result {
                 let imported = try importer.importItem(item, from: url, placement: placement, progress: report)
-                return (imported, git.currentBranch(imported.projectPath))
+                return (imported, git.head(imported.projectPath))
             }
         }.value
         gitOperations -= 1
@@ -430,7 +430,7 @@ extension AppStore {
     /// sesión ya estaba acá (la habías mandado vos), la reemplaza por la que vuelve. Devuelve el proyecto.
     @discardableResult
     func adoptImported(_ item: HandoffItem, _ imported: HandoffImporter.Imported, repository: HandoffImporter.Repository,
-                       mainHead: String?) -> UUID? {
+                       mainHead: GitHead) -> UUID? {
         // Si ya estaba (la habías mandado, o vive en otra computadora de la cuenta), queda en su lugar.
         let old = sessionContext(item.id)
         if old != nil {
@@ -458,8 +458,9 @@ extension AppStore {
             }
         }
         guard let project = project(projectId) else { return nil }
-        if !project.isScratch {
-            mainHeads[projectId] = mainHead ?? ""
+        // Si git no pudo decir la rama, la lee la próxima revisión.
+        if !project.isScratch, mainHead.problem == nil {
+            mainHeads[projectId] = mainHead.branch ?? ""
             confirmedHeads.insert(projectId)
         }
         let branchId: UUID

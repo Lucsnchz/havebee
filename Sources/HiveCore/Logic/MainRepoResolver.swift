@@ -43,9 +43,13 @@ public enum MainRepoResolver {
         return ["main", "master"].first { localBranches.contains($0) }
     }
 
-    /// Lee git para una carpeta elegida. Bloquea: llamarlo fuera del hilo principal. nil si no es un repo.
-    public static func inspect(_ path: String, git: GitClient) -> Found? {
-        guard let top = git.topLevel(path) else { return nil }
+    /// Lee git para una carpeta elegida. Bloquea: llamarlo fuera del hilo principal. nil si no es un repo;
+    /// si git no pudo contestar, tira el `GitProblem`: no se sabe si lo es.
+    public static func inspect(_ path: String, git: GitClient) throws -> Found? {
+        guard let top = git.topLevel(path) else {
+            if let problem = git.head(path).problem { throw problem }
+            return nil
+        }
         var worktrees = git.worktrees(top)
         var (repo, worktree) = mainRepo(top: top, worktrees: worktrees)
         // Un repo «bare» no tiene carpeta de trabajo: en ese caso se agrega el worktree tal cual.
@@ -54,7 +58,9 @@ public enum MainRepoResolver {
             worktree = nil
             worktrees = worktrees.filter { samePath($0.path, top) }
         }
-        let head = git.currentBranch(repo)
+        let current = git.head(repo)
+        if let problem = current.problem { throw problem }
+        let head = current.branch
         let initial = head != nil ? head : initialBranch(head: nil, originHead: originHead(repo, git: git),
                                                          localBranches: git.localBranches(repo))
         return Found(repo: repo, head: head, initialBranch: initial, worktrees: worktrees, worktree: worktree)

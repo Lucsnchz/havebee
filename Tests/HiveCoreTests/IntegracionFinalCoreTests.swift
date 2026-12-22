@@ -35,11 +35,11 @@ struct IntegracionFinalCoreTests {
         repo.sh("git checkout -q --detach")
         let client = FinalRemoteGit(remoteDefault: "upstream/trunk")
         #expect(MainRepoResolver.originHead(repo.path, git: client) == "upstream/trunk")
-        let found = try #require(MainRepoResolver.inspect(repo.path, git: client))
+        let found = try #require(try MainRepoResolver.inspect(repo.path, git: client))
         #expect(found.head == nil)
         #expect(found.initialBranch == "trunk")
         // Sin remoto ni main/master no se inventa una rama «HEAD».
-        let none = try #require(MainRepoResolver.inspect(repo.path, git: FinalRemoteGit(remoteDefault: nil)))
+        let none = try #require(try MainRepoResolver.inspect(repo.path, git: FinalRemoteGit(remoteDefault: nil)))
         #expect(none.initialBranch == nil)
     }
 
