@@ -247,6 +247,27 @@ struct StoreSyncTests {
         #expect(try !ProjectTabs.hasManualOrder(#require(c.officeStore.project(id))) && tabs(c.officeStore, id) == tabs(c.houseStore, id))
     }
 
+    @Test("Volver al orden por rama en la oficina mientras casa, sin red, abre una sesión: las dos quedan por rama")
+    func resetWhileAdding() async throws {
+        let c = try await TwoComputers()
+        let (id, t) = try await threeTabs(c)
+        c.officeStore.moveTab(t[2], to: 0)
+        await c.sync()
+
+        c.officeStore.resetTabOrder(id)
+        c.houseStore.requestNewSession(branchId: try #require(c.houseStore.project(id)?.branches.first).id, kind: .shell)
+        let new = try #require(tabs(c.houseStore, id).last)
+        await c.sync()
+        await c.sync()
+        for store in [c.officeStore, c.houseStore] {
+            #expect(try tabs(store, id) == [t[2], t[0], t[1], new] && !ProjectTabs.hasManualOrder(#require(store.project(id))))
+        }
+        // Deshacerlo también llega.
+        c.officeStore.performUndo()
+        await c.sync()
+        #expect(try ProjectTabs.hasManualOrder(#require(c.houseStore.project(id))) && tabs(c.houseStore, id) == tabs(c.officeStore, id))
+    }
+
     @Test("Al actualizar una computadora que no conocía el orden, toma el de las otras en vez de borrarlo")
     func tabOrderAfterUpdate() async throws {
         let c = try await TwoComputers()

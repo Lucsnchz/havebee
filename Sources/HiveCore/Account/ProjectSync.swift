@@ -6,11 +6,12 @@ import Foundation
 ///
 /// Los campos:
 /// - del proyecto: `name`, `remotes`, `folder` (la carpeta relativa a la personal, para clonarlo), `color`,
-///   `icon`, `pinned`, `scratch`, `removed` y `merged` (el proyecto en el que se juntó);
+///   `icon`, `pinned`, `scratch`, `manualTabs` (ordenaste las pestañas a mano), `removed` y `merged` (el
+///   proyecto en el que se juntó);
 /// - `command/<id>/`: `name`, `command`, `order`, `removed`;
 /// - `branch/<id>/`: `name`, `mode`, `color`, `worktree`, `order`, `removed`;
 /// - `session/<id>/`: `branch`, `name`, `kind`, `created`, `conversation`, `message`, `active`, `archived`,
-///   `autoNamed`, `handoffFrom`, `home`, `order`, `tab` (el lugar de su pestaña, si las ordenaste a mano), `removed`.
+///   `autoNamed`, `handoffFrom`, `home`, `order`, `tab` (el lugar de su pestaña: vale solo con `manualTabs`), `removed`.
 public enum ProjectSync {
     /// Lo que depende de cada computadora o no cambia: se escribe solo si todavía no está. Si no, dos
     /// computadoras con la misma rama en carpetas distintas (o el remoto por ssh y por https) se
@@ -33,6 +34,7 @@ public enum ProjectSync {
             "removed": false,
         ]
         if let icon = iconValue(project.icon, projectPath: project.path) { values["icon"] = icon }
+        if ProjectTabs.hasManualOrder(project) { values["manualTabs"] = true }
         for (index, command) in project.commands.enumerated() {
             let prefix = "command/\(name(command.id))/"
             values[prefix + "name"] = .string(command.name)
@@ -66,27 +68,34 @@ public enum ProjectSync {
         return values
     }
 
-    /// Las pestañas que en el documento tienen un lugar y acá ya no: volviste al orden por rama. Va aparte de
-    /// `values` porque hay que mirar el documento: una computadora que nunca las ordenó no borra nada.
-    public static func clearedTabs(of project: Project, in document: [String: JSONValue]) -> [String: JSONValue] {
-        var cleared: [String: JSONValue] = [:]
-        for session in project.allSessions where session.tabOrder == nil {
-            let key = "session/\(name(session.id))/tab"
-            if number(document[key]) != nil { cleared[key] = .null }
-        }
-        return cleared
+    /// Si volviste al orden por rama: en el documento las pestañas están ordenadas a mano y acá ya no. Va aparte
+    /// de `values` porque hay que mirar el documento: una computadora que nunca las ordenó no cambia nada.
+    ///
+    /// Los números quedan escritos, pero sin `manualTabs` no valen. Borrarlos uno por uno no alcanza: una sesión
+    /// creada mientras tanto en otra computadora llega con el suyo, y quedaría primera y sola.
+    public static func tabsReset(of project: Project, in document: [String: JSONValue]) -> [String: JSONValue] {
+        guard hasManualTabs(document), !ProjectTabs.hasManualOrder(project),
+              project.allSessions.contains(where: { tab(of: $0, in: document) != nil }) else { return [:] }
+        return ["manualTabs": false]
     }
 
     /// El proyecto con los lugares de las pestañas que dicen los campos, y nada más.
     public static func applyTabs(_ values: [String: JSONValue], to project: Project) -> Project {
+        let manual = hasManualTabs(values)
         var project = project
         for b in project.branches.indices {
             for s in project.branches[b].sessions.indices {
-                guard let tab = number(values["session/\(name(project.branches[b].sessions[s].id))/tab"]) else { continue }
-                project.branches[b].sessions[s].tabOrder = tab
+                let session = project.branches[b].sessions[s]
+                project.branches[b].sessions[s].tabOrder = manual ? tab(of: session, in: values) ?? session.tabOrder : nil
             }
         }
         return project
+    }
+
+    private static func hasManualTabs(_ values: [String: JSONValue]) -> Bool { values["manualTabs"] == .bool(true) }
+
+    private static func tab(of session: Session, in values: [String: JSONValue]) -> Double? {
+        number(values["session/\(name(session.id))/tab"])
     }
 
     /// Las cosas (comandos, ramas y sesiones) que hay en unos campos, sin las borradas: `session/<id>/`.
@@ -167,7 +176,7 @@ public enum ProjectSync {
         }
         branches += project.branches.filter { values["branch/\(name($0.id))/name"] == nil }
         project.branches = branches
-        return project
+        return applyTabs(values, to: project)
     }
 
     // MARK: - Juntar dos instalaciones (D-S3)
@@ -235,20 +244,15 @@ public enum ProjectSync {
         }
         // Las pestañas: si las del que queda están ordenadas a mano, las que se suman van al final, en el orden
         // que tenían. Si no, van por rama, como las suyas.
-        let last = targetLive.compactMap { number(target[$0 + "tab"]) }.max()
+        guard hasManualTabs(target) else { return result }
+        let last = targetLive.compactMap { number(target[$0 + "tab"]) }.max() ?? -1
         func place(_ prefix: String) -> (Double, Double, Double, String) {
             let branch = "branch/\(source[prefix + "branch"]?.string ?? "")/"
-            return (number(source[prefix + "tab"]) ?? .infinity, number(source[branch + "order"]) ?? .infinity,
-                    number(source[prefix + "order"]) ?? .infinity, prefix)
+            return (hasManualTabs(source) ? number(source[prefix + "tab"]) ?? .infinity : .infinity,
+                    number(source[branch + "order"]) ?? .infinity, number(source[prefix + "order"]) ?? .infinity, prefix)
         }
         let loose = live.filter { $0.hasPrefix("session/") && number(target[$0 + "tab"]) == nil }.sorted { place($0) < place($1) }
-        for (index, prefix) in loose.enumerated() {
-            if let last {
-                result[prefix + "tab"] = .number(last + 1 + Double(index))
-            } else if number(source[prefix + "tab"]) != nil {
-                result[prefix + "tab"] = .null
-            }
-        }
+        for (index, prefix) in loose.enumerated() { result[prefix + "tab"] = .number(last + 1 + Double(index)) }
         return result
     }
 
@@ -321,7 +325,6 @@ public enum ProjectSync {
         if let value = values[prefix + "autoNamed"] { session.autoNamed = if case .bool(let named) = value { named } else { nil } }
         if let value = values[prefix + "handoffFrom"] { session.handoffFrom = value.string.flatMap(SessionKind.init(rawValue:)) }
         if let home = values[prefix + "home"]?.string { session.elsewhere = home == device ? nil : home }
-        if let value = values[prefix + "tab"] { session.tabOrder = number(value) }
         return session
     }
 

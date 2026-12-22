@@ -996,9 +996,9 @@ extension AppStore {
         ProjectSync.values(of: project, remotes: sync.remotes[project.path] ?? [], home: environment.home.path, device: sync.device)
     }
 
-    /// Lo que hay que anotar en su documento: lo de acá, y las pestañas que volvieron al orden por rama.
+    /// Lo que hay que anotar en su documento: lo de acá, y si las pestañas volvieron al orden por rama.
     func changes(of project: Project, for document: SyncDocument, _ sync: AccountSync) -> [String: JSONValue] {
-        localValues(project, sync).merging(ProjectSync.clearedTabs(of: project, in: document.values)) { $1 }
+        localValues(project, sync).merging(ProjectSync.tabsReset(of: project, in: document.values)) { $1 }
     }
 
     /// Lee de git los remotos de los proyectos que todavía no tienen.

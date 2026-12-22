@@ -17,9 +17,9 @@ Cómo quedó S2:
 - **Lo que cambiaste acá se anota antes de juntar** lo que llega, así un cambio de otra computadora nunca pisa uno de acá que todavía no se subió.
 - **Copias del estado:** una por hora como mucho, antes de aplicar cambios de otra computadora. Quedan las últimas 10 en la carpeta `backups`. Si se hiciera una por cada cambio que llega, las 10 cubrirían unos pocos minutos.
 - **Ajustes:** viajan solo los que elegiste a mano. La primera vez que una computadora se suma gana lo de la cuenta, así sus ajustes de fábrica no pisan los tuyos.
-- **El orden de las pestañas** (0.2, `docs/specs/mejoras-0.2.md`, P3) viaja en el campo `tab` de cada sesión.
-  - Una versión anterior guarda el campo sin usarlo. Al actualizarla, la primera pasada lo toma antes de anotar lo de acá: si no, parecería que ahí volviste al orden por rama.
-  - Si ordenás en dos computadoras a la vez, gana la última y las dos quedan iguales.
+- **El orden de las pestañas** (0.2, `docs/specs/mejoras-0.2.md`, P3) viaja en el campo `tab` de cada sesión, y vale mientras `manualTabs`, del proyecto, sea `true`.
+  - Una versión anterior guarda los campos sin usarlos. Al actualizarla, la primera pasada los toma antes de anotar lo de acá: si no, parecería que ahí volviste al orden por rama.
+  - Si ordenás en dos computadoras a la vez, gana la última y las dos quedan iguales. Si en una volvés al orden por rama, gana eso.
 - **«Qué se guarda»** (decidido el 23/11/2026): cada computadora elige por su lado. Si desmarcás «Historial» o «Conversaciones», se borra de la cuenta lo que esa computadora había guardado; en las computadoras no se toca nada.
 - **Al salir de la cuenta** (decidido el 23/11/2026): se quitan de esa computadora las sesiones que viven en otras y el historial que se bajó de ellas. Las sesiones de esa computadora quedan. Si volvés a entrar, se bajan de nuevo.
 

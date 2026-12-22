@@ -175,7 +175,7 @@ struct ProjectSyncTests {
         var project = sample()
         let shell = project.branches[0].sessions[0].id, claude = project.branches[1].sessions[0].id
         project.branches[0].sessions[0].archivedAt = nil
-        #expect(!values(project).keys.contains { $0.hasSuffix("/tab") }) // sin un orden a mano no se manda nada
+        #expect(!values(project).keys.contains { $0.hasSuffix("/tab") || $0 == "manualTabs" }) // sin un orden a mano no se manda nada
         project = ProjectTabs.moving(project, tab: claude, to: 0)
         var clock = SyncClock(device: office)
         var document = SyncDocument()
@@ -185,18 +185,132 @@ struct ProjectSyncTests {
                                                    home: "/Users/beto", device: house))
         #expect(ProjectTabs.make(there).tabs.map(\.id) == [claude, shell])
 
-        // Una versión anterior no conoce el campo: escribe lo suyo y el orden sigue en la cuenta.
-        let old = values(there, home: "/Users/beto", device: house).filter { !$0.key.hasSuffix("/tab") }
+        // Una versión anterior no conoce los campos: escribe lo suyo y el orden sigue en la cuenta.
+        let old = values(there, home: "/Users/beto", device: house).filter { !$0.key.hasSuffix("/tab") && $0.key != "manualTabs" }
         document.set(old.merging(["name": "Tienda"]) { $1 }, clock: &clock, now: t0.addingTimeInterval(1), once: ProjectSync.isSetOnce)
         #expect(ProjectSync.applyTabs(document.values, to: ProjectTabs.byBranch(there)) == there)
 
         // Volver al orden por rama se escribe, y llega.
         there = ProjectTabs.byBranch(there)
-        let cleared = ProjectSync.clearedTabs(of: there, in: document.values)
-        #expect(cleared.count == 2 && cleared.values.allSatisfy { $0 == .null })
-        document.set(cleared, clock: &clock, now: t0.addingTimeInterval(2))
+        let reset = ProjectSync.tabsReset(of: there, in: document.values)
+        #expect(reset == ["manualTabs": false])
+        document.set(reset, clock: &clock, now: t0.addingTimeInterval(2))
         let back = try #require(ProjectSync.apply(document.values, to: project, id: project.id, path: project.path, home: "/Users/ana", device: office))
-        #expect(!ProjectTabs.hasManualOrder(back) && ProjectSync.clearedTabs(of: back, in: document.values).isEmpty)
+        #expect(!ProjectTabs.hasManualOrder(back) && ProjectSync.tabsReset(of: back, in: document.values).isEmpty)
+
+        // Una computadora sin ninguna de esas sesiones (al salir de la cuenta se quitan las de las otras) no decide.
+        document.set(["manualTabs": true], clock: &clock, now: t0.addingTimeInterval(3))
+        var empty = back
+        for index in empty.branches.indices { empty.branches[index].sessions = [] }
+        #expect(ProjectSync.tabsReset(of: empty, in: document.values).isEmpty)
+    }
+
+    /// Una computadora con el proyecto, su reloj y su documento, para probar cambios sin red.
+    struct Mac {
+        var project: Project
+        var clock: SyncClock
+        var document = SyncDocument()
+        let device: String
+
+        var tabs: [String] { ProjectTabs.make(project).tabs.map(\.session.name) }
+
+        mutating func add(_ name: String, branch: Int) {
+            var projects = [project]
+            let order = projects.takeTabOrder(in: project.id)
+            projects[0].branches[branch].sessions.append(Session(name: name, kind: .claude, createdAt: .reference, tabOrder: order))
+            project = projects[0]
+        }
+
+        /// Anota lo suyo, como antes de cada pasada.
+        mutating func capture(now: Date) {
+            document.set(ProjectSync.values(of: project, remotes: [], home: "/Users/ana", device: device)
+                .merging(ProjectSync.tabsReset(of: project, in: document.values)) { $1 }, clock: &clock, now: now, once: ProjectSync.isSetOnce)
+        }
+
+        /// Se juntan: las dos anotan lo suyo y toman lo de la otra.
+        static func sync(_ a: inout Mac, _ b: inout Mac, now: Date) {
+            a.capture(now: now)
+            b.capture(now: now)
+            let merged = a.document.merged(with: b.document)
+            a.take(merged, now: now)
+            b.take(merged, now: now)
+        }
+
+        private mutating func take(_ merged: SyncDocument, now: Date) {
+            clock.observe(merged, now: now)
+            document = merged
+            project = ProjectSync.apply(merged.values, to: project, id: project.id, path: project.path, home: "/Users/ana", device: device)!
+        }
+    }
+
+    func twoMacs() -> (Mac, Mac) {
+        func session(_ name: String) -> Session { Session(name: name, kind: .claude, createdAt: t0) }
+        let project = Project(name: "tienda", path: "/Users/ana/Herd/tienda", branches: [
+            Branch(name: "main", mode: .main, sessions: ["A", "B", "C"].map(session)),
+            Branch(name: "checkout", mode: .worktree, worktreePath: "/Users/ana/Herd/tienda-checkout", sessions: ["X", "Y"].map(session)),
+        ])
+        return (Mac(project: project, clock: SyncClock(device: office), device: office),
+                Mac(project: project, clock: SyncClock(device: house), device: house))
+    }
+
+    @Test("Volver al orden por rama en una mientras la otra, sin red, crea una sesión: queda en su rama y no primera")
+    func resetsWhileAdding() {
+        var (a, b) = twoMacs()
+        a.project = ProjectTabs.moving(a.project, tab: a.project.branches[1].sessions[0].id, to: 0)
+        Mac.sync(&a, &b, now: t0)
+        #expect(a.tabs == ["X", "A", "B", "C", "Y"] && b.tabs == a.tabs)
+
+        a.project = ProjectTabs.byBranch(a.project)
+        b.add("Nueva", branch: 1)
+        #expect(b.tabs.last == "Nueva")
+        Mac.sync(&a, &b, now: t0.addingTimeInterval(10))
+        for mac in [a, b] { #expect(mac.tabs == ["A", "B", "C", "X", "Y", "Nueva"] && !ProjectTabs.hasManualOrder(mac.project)) }
+
+        // Y al ordenar de nuevo, los números viejos que quedaron en la cuenta no molestan.
+        b.project = ProjectTabs.moving(b.project, tab: b.project.branches[1].sessions[2].id, to: 1)
+        Mac.sync(&a, &b, now: t0.addingTimeInterval(20))
+        for mac in [a, b] { #expect(mac.tabs == ["A", "Nueva", "B", "C", "X", "Y"]) }
+    }
+
+    @Test("Dos computadoras con cambios al azar, casi siempre sin red: terminan iguales y una sesión nueva siempre queda última")
+    func randomTabs() {
+        /// Siempre los mismos números, para que una falla se repita.
+        struct Dice: RandomNumberGenerator {
+            var state: UInt64
+            mutating func next() -> UInt64 {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return state ^ (state >> 32)
+            }
+        }
+        for seed in 0..<60 {
+            var dice = Dice(state: UInt64(seed))
+            var (a, b) = twoMacs()
+            for step in 0..<40 {
+                let now = t0.addingTimeInterval(Double(step) * 10)
+                var mac = Bool.random(using: &dice) ? a : b
+                let isA = mac.device == a.device
+                let sessions = mac.project.allSessions
+                switch Int.random(in: 0..<12, using: &dice) {
+                case 0...4:
+                    guard let tab = ProjectTabs.make(mac.project).tabs.randomElement(using: &dice) else { continue }
+                    mac.project = ProjectTabs.moving(mac.project, tab: tab.id, to: Int.random(in: 0..<sessions.count, using: &dice))
+                case 5, 6:
+                    mac.add("N\(step)", branch: Int.random(in: 0...1, using: &dice))
+                    if ProjectTabs.hasManualOrder(mac.project) { #expect(mac.tabs.last == "N\(step)", "semilla \(seed)") }
+                case 7, 8:
+                    let id = sessions.randomElement(using: &dice)!.id
+                    var projects = [mac.project]
+                    projects.updateSession(id) { $0.archivedAt = $0.isArchived ? nil : t0 }
+                    mac.project = projects[0]
+                case 9: mac.project = ProjectTabs.byBranch(mac.project)
+                default:
+                    Mac.sync(&a, &b, now: now)
+                    #expect(a.tabs == b.tabs && ProjectTabs.hasManualOrder(a.project) == ProjectTabs.hasManualOrder(b.project), "semilla \(seed)")
+                    continue
+                }
+                if isA { a = mac } else { b = mac }
+            }
+        }
     }
 
     @Test("Lo que se borra en una se borra en la otra, y lo que esta no conoce no se marca como borrado")
