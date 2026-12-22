@@ -112,6 +112,21 @@ struct TerminalEndButtonTests {
         #expect(panel.terminal.reading.isAway == panel.terminal.isScrolledUp)
     }
 
+    @Test("«Limpiar» lo saca aunque no llegue más salida, como en un shell que ya terminó")
+    func clear() {
+        let panel = Panel()
+        defer { panel.window.close() }
+        panel.lines(1...200)
+        panel.terminal.scrollUp(lines: 30)
+        #expect(panel.terminal.reading.isAway)
+        panel.terminal.clearTerminal(nil)
+        #expect(!panel.terminal.isScrolledUp && !panel.terminal.reading.isAway)
+        // Si igual quedara a la vista estando al final, tocarlo lo saca.
+        panel.terminal.reading.update(isAway: true)
+        panel.terminal.scrollToEnd()
+        #expect(!panel.terminal.reading.isAway)
+    }
+
     @Test("Está abajo a la derecha, sin pisar la barra de desplazamiento; el clic lleva al final")
     func click() async throws {
         await SharedMouse.take()

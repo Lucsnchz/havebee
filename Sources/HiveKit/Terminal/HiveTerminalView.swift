@@ -337,7 +337,20 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
             return
         }
         feed(text: "\u{1B}[H\u{1B}[2J\u{1B}[3J")
+        // El programa puede no contestar nada, o ya haber terminado: SwiftTerm no avisa que no quedó scroll.
+        contentChanged()
         if !isCommandOutput { sendInput([0x0C]) }
+    }
+
+    /// A lo último, aunque ya esté ahí: SwiftTerm solo avisa si la vista se movió.
+    func scrollToEnd() {
+        scroll(toPosition: 1)
+        reading.update(isAway: isScrolledUp)
+    }
+
+    private func contentChanged(newLines: Bool = false) {
+        scrollBar?.contentChanged()
+        reading.update(isAway: isScrolledUp, newLines: newLines)
     }
 
     public override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -446,10 +459,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         onOutput?()
         // Mientras leés más arriba, un renglón nuevo cambia el lugar que ocupa lo que ves en el total.
         let place = reading.isAway ? [scrollPosition, scrollThumbsize] : nil
-        defer {
-            scrollBar?.contentChanged()
-            reading.update(isAway: isScrolledUp, newLines: place.map { $0 != [scrollPosition, scrollThumbsize] } ?? false)
-        }
+        defer { contentChanged(newLines: place.map { $0 != [scrollPosition, scrollThumbsize] } ?? false) }
         guard preservesScrollbackOnClear else {
             feed(byteArray: slice)
             return

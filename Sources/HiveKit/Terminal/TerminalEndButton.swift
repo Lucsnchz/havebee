@@ -28,7 +28,7 @@ struct TerminalEndButton: View {
         let reading = terminal.reading
         ZStack {
             if reading.isAway {
-                Button { terminal.scroll(toPosition: 1) } label: {
+                Button { terminal.scrollToEnd() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.down")
                             .foregroundStyle(reading.hasNewOutput ? Theme.accent : .secondary)
