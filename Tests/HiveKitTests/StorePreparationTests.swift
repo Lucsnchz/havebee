@@ -120,12 +120,55 @@ struct StorePreparationTests {
         let rt = try #require(w.store.runtimes[session.id])
         #expect(w.store.selection == .session(w.writing) && w.store.focusTerminalRequest == nil)
         #expect(rt.status == .working && !rt.unseen && w.world.badge == nil)
+        // Lanzarlo no es que haya empezado: lo dice el agente cuando recibe el pedido.
+        #expect(w.world.notifier.posts.isEmpty)
+        w.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "UserPromptSubmit",
+                                  payload: ["prompt": "Agregá el cupón"], launchId: rt.launchId)])
+        #expect(rt.status == .working && !rt.unseen && w.world.badge == nil)
         let post = try #require(w.world.notifier.posts.last)
         #expect(w.world.notifier.posts.count == 1 && post.subtitle == "Agregá el cupón · Trabajando…" && post.kind == .info)
         #expect(post.body == "Terminó la preparación de la rama: Claude Code ya empezó con tu pedido.")
         w.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "Stop",
                                   payload: ["last_assistant_message": "Listo"], launchId: rt.launchId)])
         #expect(rt.unseen && w.world.notifier.posts.count == 2)
+    }
+
+    @Test("Si el agente se queda preguntando algo al arrancar, lo dice; cuando empieza, ya no te espera")
+    func promptStalled() async throws {
+        let w = try await PreparationWorld(firstStart: SessionStart(prompt: "Agregá el cupón"))
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        let rt = try #require(w.store.runtimes[session.id])
+        for _ in 0..<8 { w.world.advance(1); w.store.tick() }
+        let text = "Todavía no empezó con tu pedido: fijate qué pregunta"
+        #expect(rt.status == .waiting && rt.unseen && w.world.badge == "1" && rt.notice == text)
+        let stalled = try #require(w.world.notifier.posts.last)
+        #expect(w.world.notifier.posts.count == 1 && stalled.body == text && stalled.subtitle == "Agregá el cupón · Tu turno")
+        // Contestar desde el aviso elegiría algo en esa pregunta: solo se abre.
+        #expect(stalled.kind == .info)
+
+        w.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "UserPromptSubmit",
+                                  payload: ["prompt": "Agregá el cupón"], launchId: rt.launchId)])
+        #expect(rt.status == .working && !rt.unseen && w.world.badge == nil && rt.notice == nil)
+        #expect(w.store.activity(of: [try #require(try w.branch.sessions.first)]) == Activity(working: 1))
+        #expect(w.world.notifier.cleared.contains(session.id))
+        #expect(w.world.notifier.posts.count == 2)
+        #expect(w.world.notifier.posts.last?.body == "Terminó la preparación de la rama: Claude Code ya empezó con tu pedido.")
+    }
+
+    @Test("Si la abriste antes de que empiece, no te cuenta lo que ya viste")
+    func openedBeforeStarting() async throws {
+        let w = try await PreparationWorld(firstStart: SessionStart(prompt: "Agregá el cupón"))
+        w.store.select(.session(w.writing))
+        try w.finish(code: 0)
+        let session = try #require(try w.branch.sessions.first)
+        w.store.select(.session(session.id))
+        w.store.activate(session.id)
+        w.store.select(.session(w.writing))
+        w.store.handle([HiveEvent(sessionId: session.id, source: "claude", name: "UserPromptSubmit",
+                                  payload: ["prompt": "Agregá el cupón"], launchId: w.store.runtimes[session.id]?.launchId)])
+        #expect(w.world.notifier.posts.isEmpty)
     }
 
     @Test("Si el agente no está instalado, no dice que ya la podés usar: queda cerrada, con cómo instalarlo")

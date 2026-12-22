@@ -113,7 +113,7 @@ extension AppStore {
                     autoName(ctx.session, prompt: prompt)
                 }
             }
-            if outcome.reply != nil || outcome.history.contains(where: { $0.role == .user }) { promptArrived(event.sessionId) }
+            if outcome.reply != nil || outcome.history.contains(where: { $0.role == .user }) { promptArrived(rt, outcome) }
             if event.source == "claude" { keepPermissions(event) }
             keepTranscript(event, outcome: outcome, session: ctx.session)
             if outcome.agentSessionId != nil || outcome.reply != nil || outcome.touchesActivity {
@@ -165,7 +165,7 @@ extension AppStore {
         if signal.state != .blocked { rt.answeredAt = nil }
         // El turno sigue vivo: la tecla con la que quisiste cortarlo no lo frenó.
         if signal.state == .working || signal.state == .blocked { rt.manuallyInterrupted = false }
-        if !signal.isStartup, signal.state != .idle { promptArrived(id) }
+        if !signal.isStartup, signal.state != .idle { promptArrived(rt, outcome) }
         // Lo que pregunta al arrancar no toca lo pendiente: si estaba retomando una tarea, sigue a medias.
         applyStatus(outcome, to: rt, recordWork: !signal.isStartup)
         if rt.heldTurn?.heard(signal.state, at: environment.now()) == true { finishHeldTurn(rt) }
@@ -179,10 +179,33 @@ extension AppStore {
     }
 
     /// El agente confirmó que recibió el pedido con el que arrancó.
-    private func promptArrived(_ id: UUID) {
-        guard sessionContext(id)?.session.start?.promptSent == true else { return }
+    private func promptArrived(_ rt: SessionRuntime, _ outcome: AgentEventOutcome) {
+        let id = rt.sessionId
+        guard let session = sessionContext(id)?.session, session.start?.promptSent == true else { return }
         projects.updateSession(id) { $0.promptArrived() }
         scheduleSave()
+        // Tardó y figuraba esperándote (ver `startStalled`): ya no. Desde «Trabajando», si lo primero que se sabe es
+        // que terminó, también avisa.
+        if rt.status == .waiting, !rt.manuallyInterrupted {
+            setStatus(rt, .working, recordWork: false)
+            markSeen(rt)
+        }
+        if rt.announcesStart, outcome.status == .working, !isOnScreen(id) {
+            postNotification(id, body: "Terminó la preparación de la rama: \(session.kind.label) ya empezó con tu pedido.", status: .working)
+        }
+        rt.announcesStart = false
+    }
+
+    /// Salió con un pedido, quedó en silencio y no confirmó que lo recibió: puede estar preguntando algo al
+    /// arrancar. Desde ese aviso no se responde, porque el Enter elegiría la opción marcada.
+    private func startStalled(_ rt: SessionRuntime) {
+        let text = "Todavía no empezó con tu pedido: fijate qué pregunta"
+        setStatus(rt, .waiting, quiet: true)
+        rt.statusNotice = text
+        guard !isOnScreen(rt.sessionId) else { return }
+        rt.unseen = true
+        updateBadge()
+        postNotification(rt.sessionId, body: text, status: .idle, label: rt.status.label(for: rt.kind))
     }
 
     /// Cambiaste los permisos adentro de la sesión (⇧Tab en Claude): al retomarla valen esos y no los que elegiste
@@ -321,7 +344,13 @@ extension AppStore {
             // repite la señal: sacarlo de «Trabajando» lo dejaría así todo el turno.
             guard rt.turnSignal != .working else { continue }
             let verdict = SilenceRule.evaluate(now: now, workingSince: rt.workingSince, lastOutput: rt.lastOutput, hooksSeen: rt.hooksSeen)
-            if verdict.stopWorking { setStatus(rt, .waiting, notify: verdict.notify ? "Espera tu respuesta." : nil) }
+            guard verdict.stopWorking else { continue }
+            // Uno que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido.
+            if sessionContext(rt.sessionId)?.session.start?.promptSent == true, rt.hasSpoken || !verdict.notify {
+                startStalled(rt)
+            } else {
+                setStatus(rt, .waiting, notify: verdict.notify ? "Espera tu respuesta." : nil)
+            }
         }
     }
 

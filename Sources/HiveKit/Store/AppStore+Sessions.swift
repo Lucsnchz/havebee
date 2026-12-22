@@ -80,13 +80,15 @@ extension AppStore {
         launch(session.id) { [weak self] result in
             // Mientras arrancaba la pudiste abrir: ya la estás viendo.
             guard let self, let rt = runtimes[session.id], !isOnScreen(session.id) else { return }
-            // Con un pedido ya está trabajando: queda sin ver cuando termine.
-            let isWorking = result == .started && rt.status == .working
-            rt.unseen = !isWorking
+            // Salió con un pedido: que empezó se avisa cuando el agente lo recibe (ver `promptArrived`), y queda
+            // sin ver cuando termina.
+            if result == .started, rt.status == .working {
+                rt.announcesStart = true
+                return
+            }
+            rt.unseen = true
             updateBadge()
             switch result {
-            case .started where isWorking:
-                postNotification(session.id, body: "Terminó la preparación de la rama: \(kind.label) ya empezó con tu pedido.", status: .working)
             case .started:
                 postNotification(session.id, body: "Terminó la preparación de la rama: ya podés usarla.", status: .idle)
             case .missingAgent:

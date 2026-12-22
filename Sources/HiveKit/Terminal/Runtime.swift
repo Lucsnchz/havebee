@@ -74,6 +74,8 @@ public final class SessionRuntime {
     @ObservationIgnored var heldTurn: HeldTurnEnd?
     /// Cuándo le contestaste a Codex frenado, hasta que diga que siguió (ver `tickAnswered`).
     @ObservationIgnored var answeredAt: Date?
+    /// Se lanzó de fondo con un pedido y no la abriste: avisar cuando el agente lo reciba.
+    @ObservationIgnored var announcesStart = false
     /// Si le pediste que se cierre desde la terminal (/exit, Ctrl+C): ese cierre no es una caída.
     @ObservationIgnored var closeRequest = AgentCloseRequest()
 

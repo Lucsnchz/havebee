@@ -102,6 +102,41 @@ struct StoreSessionStartTests {
         #expect(try f.session.start == nil && f.runtime.status == .waiting)
     }
 
+    @Test("Si nadie lo confirmó y quedó en silencio, avisa que no empezó; si lo primero que se sabe es que terminó, también avisa",
+          arguments: [SessionKind.claude, .codex, .grok])
+    func stalled(kind: SessionKind) throws {
+        let f = try StartFixture(kind)
+        f.store.select(nil)
+        let rt = try f.runtime
+        for _ in 0..<8 { f.world.advance(1); f.store.tick() }
+        #expect(rt.status == .waiting && rt.unseen && rt.notice == "Todavía no empezó con tu pedido: fijate qué pregunta")
+        #expect(f.world.notifier.posts.count == 1)
+        // Sigue sin confirmar: si se corta, vuelve como borrador.
+        #expect(try f.session.start?.promptSent == true)
+        switch kind {
+        case .claude: try f.event("claude", "Stop", ["last_assistant_message": "Listo"])
+        case .grok: try f.event("grok", "Stop", ["last_assistant_message": "Listo"])
+        // Una versión que no manda la señal.
+        default: try f.event("codex", "notify", ["type": "agent-turn-complete", "thread-id": "t-1", "input-messages": [.string(StartFixture.prompt)],
+                                                 "last-assistant-message": "Listo"])
+        }
+        #expect(rt.status == .waiting && rt.unseen && rt.notice == nil)
+        let post = try #require(f.world.notifier.posts.last)
+        #expect(f.world.notifier.posts.count == 2 && post.body == "Listo" && post.kind == .turn)
+    }
+
+    @Test("Uno que no avisa nada y estuvo un rato imprimiendo pudo haber hecho el pedido: el aviso no dice que no empezó")
+    func silentAgent() throws {
+        let f = try StartFixture()
+        f.store.select(nil)
+        let rt = try f.runtime
+        f.world.advance(10)
+        rt.lastOutput = f.world.now
+        for _ in 0..<8 { f.world.advance(1); f.store.tick() }
+        #expect(rt.status == .waiting && rt.notice == nil)
+        #expect(f.world.notifier.posts.map(\.body) == ["Espera tu respuesta."])
+    }
+
     @Test("Si se cierra antes de confirmarlo, el pedido queda como borrador y no se manda de nuevo")
     func unconfirmed() throws {
         for kind in [SessionKind.claude, .codex, .grok] {

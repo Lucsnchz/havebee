@@ -409,6 +409,7 @@ public final class AppStore {
     public func activate(_ id: UUID) {
         guard let ctx = sessionContext(id), let rt = runtimes[id] else { return }
         markSeen(rt)
+        rt.announcesStart = false
         withdrawPermissions(rt, .seen)
         // La que está en tu otro dispositivo no se abre acá (ver «Retomar acá igual»), ni la que vive en
         // otra computadora de la cuenta.
