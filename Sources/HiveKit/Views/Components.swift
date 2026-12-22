@@ -120,11 +120,13 @@ struct TerminalContainer: NSViewRepresentable {
 
 final class TerminalHostView: NSView {
     private weak var current: NSView?
+    let scrollBar = TerminalScrollBar(frame: .zero)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         updateBackground()
+        addSubview(scrollBar)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -148,11 +150,12 @@ final class TerminalHostView: NSView {
         guard view !== current || (view != nil && view?.superview !== self) else { return }
         if current?.superview === self { current?.removeFromSuperview() }
         current = view
+        scrollBar.terminal = view as? HiveTerminalView
         guard let view else { return }
         view.removeFromSuperview()
         view.autoresizingMask = []
         view.frame = terminalFrame
-        addSubview(view)
+        addSubview(view, positioned: .below, relativeTo: scrollBar)
         needsLayout = true
         // Se mira acá, mientras se procesa el evento que cambió de sesión.
         let clicked = Self.isRecentClick(NSApplication.shared.currentEvent)
@@ -187,6 +190,12 @@ final class TerminalHostView: NSView {
     override func layout() {
         super.layout()
         current?.frame = terminalFrame
+        scrollBar.frame = NSRect(x: bounds.maxX - TerminalScrollBar.width, y: 0, width: TerminalScrollBar.width, height: bounds.height)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        scrollBar.watchEdge(of: self)
     }
 
     private var terminalFrame: NSRect {

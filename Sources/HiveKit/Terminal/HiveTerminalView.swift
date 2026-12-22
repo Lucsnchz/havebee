@@ -68,6 +68,9 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     /// Lo que Codex preguntó al arrancar y todavía no contestaste.
     private var startupQuestion: AgentSignal?
 
+    /// Cómo se llama en SwiftTerm la vista que dibuja su barra de desplazamiento.
+    static let builtInScrollIndicator = NSUserInterfaceItemIdentifier("SwiftTermOverlayScrollerIndicator")
+
     /// `scrollback`: cuántas líneas se guardan para volver con el scroll (SwiftTerm trae 500).
     init(frame: NSRect, scrollback: Int) {
         super.init(frame: frame, font: nil, options: TerminalOptions(scrollback: scrollback))
@@ -76,6 +79,8 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         // La campana destella; si la terminal no se ve, además pide atención (sin sonido).
         bellStyle = .soundAndVisual
         registerForDraggedTypes(TerminalDrop.types)
+        // La barra de desplazamiento es la de Hive (ver `TerminalScrollBar`): con las dos se verían dobles.
+        subviews.first { $0.identifier == Self.builtInScrollIndicator }?.removeFromSuperview()
         TerminalKeyMonitor.install()
         TerminalWheelMonitor.install()
     }
@@ -377,6 +382,7 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     func receive(_ slice: ArraySlice<UInt8>) {
         if capturesStartupOutput { startupOutput.append(slice) }
         onOutput?()
+        defer { scrollBar?.contentChanged() }
         guard preservesScrollbackOnClear else {
             feed(byteArray: slice)
             return
@@ -479,7 +485,10 @@ public final class HiveTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         writeToProcess(data)
     }
 
-    public func scrolled(source: TerminalView, position: Double) {}
+    /// La barra de desplazamiento de quien la muestra.
+    private var scrollBar: TerminalScrollBar? { (superview as? TerminalHostView)?.scrollBar }
+
+    public func scrolled(source: TerminalView, position: Double) { scrollBar?.scrolled() }
     public func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 
     /// OSC 52: los programas pueden copiar al portapapeles. Leerlo no: queda el nil por defecto
