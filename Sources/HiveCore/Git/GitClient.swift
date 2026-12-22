@@ -21,6 +21,12 @@ public protocol GitClient: Sendable {
     func checkout(_ branch: String, in dir: String) -> CommandResult
     func revision(_ ref: String, in dir: String) -> String?
     func commitsNotMerged(branch: String, into base: String, in dir: String) -> Int?
+    /// Cuáles de esas ramas locales ya están enteras en `base`, con su punta. Nil si git no pudo contestar.
+    func branchesMerged(_ branches: [String], into base: String, in dir: String) -> [String: String]?
+    /// Si una rama que ya está entera en `base` tuvo commits propios. Si no se puede saber, no.
+    func hasOwnCommits(_ branch: String, tip: String, mergedInto base: String, in dir: String) -> Bool
+    /// Cuándo se supo por última vez cómo está `remoteRef` en el remoto (con un fetch, un pull o un push).
+    func lastFetch(_ dir: String, of remoteRef: String) -> Date?
     func deleteBranch(_ name: String, expectedTip: String, force: Bool, in dir: String) -> CommandResult
 
     // Requisitos nuevos: tienen una implementación por defecto (abajo) para que los clientes
@@ -58,6 +64,9 @@ extension GitClient {
     public func head(_ dir: String) -> GitHead { currentBranch(dir).map(GitHead.branch) ?? .none }
     public func revision(_ ref: String, in dir: String) -> String? { nil }
     public func commitsNotMerged(branch: String, into base: String, in dir: String) -> Int? { nil }
+    public func branchesMerged(_ branches: [String], into base: String, in dir: String) -> [String: String]? { nil }
+    public func hasOwnCommits(_ branch: String, tip: String, mergedInto base: String, in dir: String) -> Bool { false }
+    public func lastFetch(_ dir: String, of remoteRef: String) -> Date? { nil }
     public func deleteBranch(_ name: String, expectedTip: String, force: Bool, in dir: String) -> CommandResult { unavailable }
 
     public func fetch(_ dir: String, timeout: TimeInterval?) -> CommandResult { unavailable }
@@ -231,6 +240,47 @@ public struct GitCLI: GitClient {
         guard let tip = revision("refs/heads/" + branch, in: dir), let baseTip = revision(base, in: dir) else { return nil }
         let result = run(["rev-list", "--count", baseTip + ".." + tip, "--"], in: dir)
         return result.ok ? Int(result.output) : nil
+    }
+
+    public func branchesMerged(_ branches: [String], into base: String, in dir: String) -> [String: String]? {
+        // Una sola llamada para todas: git recorre la historia una vez, no una por rama.
+        let r = run(["for-each-ref", "--merged=" + base, "--format=%(objectname) %(refname)"] + branches.map { "refs/heads/" + $0 }, in: dir)
+        guard r.ok else { return nil }
+        let prefix = "refs/heads/"
+        return Dictionary(lines(r).compactMap { line in
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, parts[1].hasPrefix(prefix) else { return nil }
+            return (String(parts[1].dropFirst(prefix.count)), parts[0])
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    public func hasOwnCommits(_ branch: String, tip: String, mergedInto base: String, in dir: String) -> Bool {
+        let log = run(["reflog", "show", "-n", "200", "--format=%H %gs", "refs/heads/" + branch, "--"], in: dir)
+        let moves = lines(log).map { line in
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            return BranchMove(commit: parts[0], note: parts.count == 2 ? parts[1] : "")
+        }
+        switch BranchWork.of(branch, moves: moves, isIncluded: { run(["merge-base", "--is-ancestor", $0, tip], in: dir).ok }) {
+        case .own: return true
+        case .none: return false
+        case .unknown:
+            // Si entró con un merge, no es uno de los commits por los que pasó la principal: lo que trae es suyo.
+            let line = run(["rev-list", "--first-parent", base, "--not", tip + "^@"], in: dir)
+            return line.ok && !lines(line).contains(tip)
+        }
+    }
+
+    public func lastFetch(_ dir: String, of remoteRef: String) -> Date? {
+        guard let common = GitLayout.gitDirectories(of: dir).last.map({ URL(fileURLWithPath: $0) }) else { return nil }
+        // Cada worktree anota los suyos en su propio FETCH_HEAD. Vacío es un fetch que no llegó a conectarse.
+        let worktrees = common.appendingPathComponent("worktrees")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: worktrees.path)) ?? []
+        let files = ([common] + names.map(worktrees.appendingPathComponent)).map { $0.appendingPathComponent("FETCH_HEAD") }
+            + [common.appendingPathComponent("logs/" + remoteRef)]
+        return files.compactMap { file in
+            guard let info = try? FileManager.default.attributesOfItem(atPath: file.path), info[.size] as? Int ?? 0 > 0 else { return nil }
+            return info[.modificationDate] as? Date
+        }.max()
     }
 
     public func deleteBranch(_ name: String, expectedTip: String, force: Bool, in dir: String) -> CommandResult {

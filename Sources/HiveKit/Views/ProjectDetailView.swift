@@ -8,6 +8,7 @@ private let branchCardHeight: CGFloat = 76
 struct ProjectDetailView: View {
     @Environment(AppStore.self) private var store
     let projectId: UUID
+    @Environment(\.hiveNow) private var fixedNow
 
     var body: some View {
         if let project = store.project(projectId) {
@@ -34,6 +35,12 @@ struct ProjectDetailView: View {
                                 BranchCard(project: project, branch: branch)
                             }
                             NewBranchCard { store.newBranchTarget = NewBranchTarget(id: project.id) }
+                        }
+                        if let note = staleNote(project) {
+                            Text(note)
+                                .font(HiveFont.meta)
+                                .foregroundStyle(Theme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
@@ -79,7 +86,10 @@ struct ProjectDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle(project.name)
-            .task { store.refreshGitChanges() }
+            .task(id: project.id) {
+                store.refreshGitChanges()
+                await store.refreshMergedBranches(project.id)
+            }
             .navigationSubtitle(head.isEmpty ? "HEAD desacoplado" : "en \(head)")
             .toolbar {
                 ToolbarItemGroup {
@@ -99,6 +109,16 @@ struct ProjectDetailView: View {
                 }
             }
         }
+    }
+
+    /// De cuándo es lo que se comparó, si es viejo y alguna rama puede haberse mergeado después.
+    private func staleNote(_ project: Project) -> String? {
+        let now = fixedNow ?? Date()
+        guard let merged = store.mergedBranches[project.id], let date = merged.lastFetch, merged.isStale(now: now),
+              project.branches.contains(where: {
+                  $0.mode == .worktree && merged.marks[$0.name] == nil && !MainBranch.isProtected($0.name, main: merged.main)
+              }) else { return nil }
+        return "Última vez que trajiste cambios: \(RelativeTime.string(date, relativeTo: now)). Lo que se mergeó en \(merged.main) después todavía no figura acá."
     }
 
     private func branchList(_ refs: [String], project: Project, remote: Bool) -> some View {
@@ -179,47 +199,72 @@ struct BranchCard: View {
         let active = store.isActive(branch, in: project)
         let status = store.gitStatus(for: branch, in: project)
         let tint = (branch.color ?? project.tint).color
-        Button {
-            store.select(.branch(branch.id))
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.triangle.branch")
-                        .foregroundStyle(tint)
-                        .opacity(active ? 1 : 0.45)
-                    Text(branch.name)
-                        .font(HiveFont.heading)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(active ? .primary : .secondary)
-                    Spacer(minLength: 6)
-                    Text(modeLabel(active: active))
-                        .font(HiveFont.meta.weight(.medium))
-                        .foregroundStyle(store.isMissing(branch) ? Theme.danger : Theme.secondaryText)
-                }
-                HStack(spacing: 8) {
-                    if let status {
-                        if status.isClean {
-                            Text("Sin cambios").font(HiveFont.meta).foregroundStyle(Theme.secondaryText)
-                        } else {
-                            GitCounters(status: status)
-                        }
-                    } else {
-                        Text(active ? "—" : "Sin checkout").font(HiveFont.meta).foregroundStyle(Theme.secondaryText)
+        let mark = store.mergedBranches[project.id].flatMap { merged in merged.marks[branch.name].map { MergedMark($0, main: merged.main) } }
+        VStack(spacing: 0) {
+            Button {
+                store.select(.branch(branch.id))
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .foregroundStyle(tint)
+                            .opacity(active ? 1 : 0.45)
+                        Text(branch.name)
+                            .font(HiveFont.heading)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(active ? .primary : .secondary)
+                        Spacer(minLength: 6)
+                        Text(modeLabel(active: active))
+                            .font(HiveFont.meta.weight(.medium))
+                            .foregroundStyle(store.isMissing(branch) ? Theme.danger : Theme.secondaryText)
                     }
-                    Spacer(minLength: 6)
-                    SessionFaces(branch: branch)
+                    HStack(spacing: 8) {
+                        if let status {
+                            if status.isClean {
+                                Text("Sin cambios").font(HiveFont.meta).foregroundStyle(Theme.secondaryText)
+                            } else {
+                                GitCounters(status: status)
+                            }
+                        } else {
+                            Text(active ? "—" : "Sin checkout").font(HiveFont.meta).foregroundStyle(Theme.secondaryText)
+                        }
+                        Spacer(minLength: 6)
+                        SessionFaces(branch: branch)
+                    }
+                    .frame(height: 22)
                 }
-                .frame(height: 22)
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: branchCardHeight, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: branchCardHeight, alignment: .topLeading)
-            .hiveCard(interactive: true)
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityText(active: active, status: status, mark: mark))
+            .accessibilityHint("Abre la rama")
+            if let mark {
+                Divider().padding(.horizontal, 14)
+                HStack(spacing: 8) {
+                    Label(mark.text, systemImage: mark.symbol)
+                        .font(HiveFont.meta)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(mark.help)
+                        .accessibilityHidden(true)
+                    if branch.mode == .worktree {
+                        Button("Terminar rama…") { store.requestRemoval(.branch(branch.id)) }
+                            .controlSize(.small)
+                            .fixedSize()
+                            .help("Cerrar el worktree y, si querés, borrar la rama local. Primero te muestra qué se pierde.")
+                            .accessibilityLabel("Terminar rama \(branch.name)…")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
         }
-        .buttonStyle(.plain)
+        .hiveCard(interactive: true)
         .contextMenu { BranchMenu(project: project, branch: branch) }
-        .accessibilityLabel(accessibilityText(active: active, status: status))
-        .accessibilityHint("Abre la rama")
     }
 
     /// Lo mismo que dice el encabezado de la rama: «Worktree», «Carpeta principal», «Inactiva» o «Sin carpeta».
@@ -228,14 +273,39 @@ struct BranchCard: View {
         BranchSituation.of(mode: branch.mode, active: active, missing: store.isMissing(branch), mainBusy: false).label
     }
 
-    private func accessibilityText(active: Bool, status: GitStatus?) -> String {
+    private func accessibilityText(active: Bool, status: GitStatus?, mark: MergedMark?) -> String {
         var parts = ["Rama \(branch.name)", modeLabel(active: active)]
+        if let mark { parts.append(mark.text) }
         if let status { parts.append(status.isClean ? "sin cambios" : GitCounters.description(status)) }
         let sessions = branch.activeSessions.count
         if sessions > 0 { parts.append(sessions == 1 ? "1 sesión" : "\(sessions) sesiones") }
         let ring = store.activity(of: branch.activeSessions).ring
         if let text = ring.accessibilityText { parts.append(text) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Lo que dice la tarjeta de una rama que ya está en la principal, o que puede estarlo.
+struct MergedMark {
+    let text: String
+    let symbol: String
+    let help: String
+
+    init(_ mark: MergedBranches.Mark, main: String) {
+        switch mark {
+        case .merged:
+            text = "Ya está en \(main)"
+            symbol = "checkmark.circle"
+            help = "Todos sus commits están en \(main). Si no la usás más, podés terminarla."
+        case .mergedLocally:
+            text = "Ya está en tu \(main), sin publicar"
+            symbol = "checkmark.circle"
+            help = "Todos sus commits están en tu copia de \(main), que tiene cosas que el remoto todavía no."
+        case .unverified:
+            text = "No pude comprobar si está en \(main)"
+            symbol = "questionmark.circle"
+            help = "Su rama remota ya no existe, pero sus commits no figuran en \(main). Pasa cuando el MR los junta en uno (squash), o si se cerró sin mergear."
+        }
     }
 }
 

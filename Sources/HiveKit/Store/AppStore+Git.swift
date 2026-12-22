@@ -363,6 +363,7 @@ extension AppStore {
         for (id, branches) in scan.branches where repositoryBranches[id] != branches { repositoryBranches[id] = branches }
         var found = false
         for (id, worktrees) in scan.worktrees where syncWorktrees(id, worktrees) { found = true }
+        if case .project(let id)? = selection, scan.branches[id] != nil { Task { await refreshMergedBranches(id) } }
         // Hay ramas nuevas: traemos su estado de git en esta misma pasada.
         if found { await refreshGitNow() }
     }

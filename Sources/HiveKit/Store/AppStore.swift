@@ -56,6 +56,10 @@ public final class AppStore {
     public internal(set) var commandRuns: [CommandRun] = []
     var preparationRuns: [UUID: UUID] = [:]
     var repositoryBranches: [UUID: RepositoryBranches] = [:]
+    /// Las ramas de cada proyecto que ya están en la principal, según lo último que se leyó.
+    var mergedBranches: [UUID: MergedBranches] = [:]
+    /// Los proyectos donde se está leyendo eso, y si hay que volver a leer al terminar.
+    @ObservationIgnored var mergedReads: [UUID: Bool] = [:]
     /// Publicar o traer en curso, por rama (ver `runRemoteOperation`).
     public internal(set) var remoteOperations: [UUID: RemoteOperation] = [:]
     /// Sube cuando cambia el día: lo de ayer deja de contar como «usado hoy» y el orden de los

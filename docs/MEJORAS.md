@@ -379,8 +379,7 @@ Esfuerzo: **S** chico, **M** mediano, **L** grande.
 
 | Idea | Por qué no entró | Esfuerzo |
 |---|---|---|
-| Fetch automático, comparación con main (adelante/atrás, «Mergeada») y estado del MR y del pipeline | Esta ronda dejó Traer, Publicar y «Crear MR» a mano. El fetch periódico toca el timer del store y las tarjetas. | M |
-| Terminar rama: detectar las mergeadas y limpiar el worktree, Herd (unsecure/unlink), la rama local y las sesiones | Depende de la comparación con main y del script de cierre, que llegó en esta ronda. | M |
+| Fetch automático, comparación con main (adelante/atrás) y estado del MR y del pipeline | El Resumen ya marca las ramas que están en main, con lo último que trajiste. Falta traer solo (puede pedir claves) y preguntarle a GitLab, que es la única forma de saber si un squash se mergeó. | M |
 | Preparar, quitar, descartar y commitear desde el panel de Cambios | En el día a día los commits los hacen los agentes. | M |
 | Prompts guardados con variables y envío a varias sesiones | Necesita una API para mandar texto a una sesión y UI en la sesión y en las tarjetas. | M |
 | Usar los hooks de Codex (SessionStart, PermissionRequest, Interrupt) en lugar del notify | Es grande, y hay que probar el flujo de confianza de hooks sin prompts pagos. | L |
