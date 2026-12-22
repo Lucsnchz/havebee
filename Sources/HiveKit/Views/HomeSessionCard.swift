@@ -54,7 +54,7 @@ struct HomeSessionCard: View {
                     HStack(spacing: 6) {
                         if changedState || Self.marks(style.glyph) { StatusGlyphView(glyph: style.glyph, size: 10) }
                         Text(name)
-                            .font(HiveFont.heading)
+                            .font(HiveFont.name)
                             .lineLimit(1)
                         Spacer(minLength: 6)
                         time(rt).font(HiveFont.meta).fixedSize()

@@ -19,9 +19,9 @@ struct VisualTextsTests {
         #expect(half.isStaged && half.isUnstaged)
         #expect(half.stagedRowID != half.unstagedRowID)
         // La lista del diff usa los mismos nombres que el panel.
-        #expect(DiffSheet.sectionTitle(staged: true, hasStaged: true) == "PREPARADOS")
-        #expect(DiffSheet.sectionTitle(staged: false, hasStaged: true) == "SIN PREPARAR")
-        #expect(DiffSheet.sectionTitle(staged: false, hasStaged: false) == "CAMBIOS")
+        #expect(DiffSheet.sectionTitle(staged: true, hasStaged: true) == "Preparados")
+        #expect(DiffSheet.sectionTitle(staged: false, hasStaged: true) == "Sin preparar")
+        #expect(DiffSheet.sectionTitle(staged: false, hasStaged: false) == "Cambios")
         #expect(SessionStatusBar.changesLabel(0) == "Sin cambios")
         #expect(SessionStatusBar.changesLabel(1) == "1 cambio")
         #expect(SessionStatusBar.changesLabel(3) == "3 cambios")

@@ -219,7 +219,7 @@ struct BranchCard: View {
                             .foregroundStyle(tint)
                             .opacity(active ? 1 : 0.45)
                         Text(branch.name)
-                            .font(HiveFont.heading)
+                            .font(HiveFont.name)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(active ? .primary : .secondary)

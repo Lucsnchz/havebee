@@ -95,8 +95,7 @@ struct DiffSheet: View {
                     ForEach(Array(target.files.enumerated()), id: \.offset) { index, file in
                         if index == 0 || target.files[index - 1].staged != file.staged {
                             Text(Self.sectionTitle(staged: file.staged, hasStaged: hasStaged))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .font(HiveFont.heading)
                                 .padding(.horizontal, 12)
                                 .padding(.top, index == 0 ? 10 : 14)
                                 .padding(.bottom, 4)
@@ -143,10 +142,10 @@ struct DiffSheet: View {
         }
     }
 
-    /// Título de cada grupo de la lista, con los mismos nombres que el panel de cambios: «PREPARADOS» y
-    /// «SIN PREPARAR», o «CAMBIOS» si no hay nada preparado.
+    /// Título de cada grupo de la lista, con los mismos nombres que el panel de cambios: «Preparados» y
+    /// «Sin preparar», o «Cambios» si no hay nada preparado.
     static func sectionTitle(staged: Bool, hasStaged: Bool) -> String {
-        (staged ? "Preparados" : ChangesList.unstagedTitle(hasStaged: hasStaged)).uppercased()
+        staged ? "Preparados" : ChangesList.unstagedTitle(hasStaged: hasStaged)
     }
 
     private func header(_ file: DiffTarget.File) -> some View {

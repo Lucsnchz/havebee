@@ -53,7 +53,7 @@ struct SessionCard: View {
         HStack(spacing: 8) {
             AgentLogo(kind: session.kind, size: 18)
             Text(SessionTitle.shown(session, running: store.runtimes[session.id]?.runningCommand))
-                .font(HiveFont.heading)
+                .font(HiveFont.name)
                 .lineLimit(1)
                 .fixedSize(horizontal: fullName, vertical: false)
             Spacer(minLength: 6)

@@ -24,14 +24,14 @@ struct CustomizeProjectSheet: View {
                         .shadow(color: color.color.opacity(0.35), radius: 8, y: 3)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Personalizar proyecto").font(.headline)
+                    Text("Personalizar proyecto").font(HiveFont.title)
                     TextField("Nombre", text: $name)
                         .textFieldStyle(.roundedBorder)
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Color").font(.subheadline.weight(.semibold))
+                Text("Color").font(HiveFont.heading)
                 HStack(spacing: 8) {
                     ForEach(TintColor.allCases) { option in
                         Button {
@@ -56,7 +56,7 @@ struct CustomizeProjectSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Ícono").font(.subheadline.weight(.semibold))
+                Text("Ícono").font(HiveFont.heading)
                 Picker("Ícono", selection: $form.kind) {
                     ForEach(AppearanceForm.Kind.allCases) { Text($0.label).tag($0) }
                 }

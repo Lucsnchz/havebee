@@ -315,7 +315,7 @@ private struct HomeGroupTitle: View {
             .frame(width: 18)
             .accessibilityHidden(true)
             Text(group.title)
-                .font(.headline)
+                .font(HiveFont.heading)
             Text("\(group.items.count)")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.secondary)

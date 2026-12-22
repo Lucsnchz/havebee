@@ -428,7 +428,7 @@ private struct AgentUsageRow: View {
                 AgentLogo(kind: kind, size: 20)
                     .accessibilityHidden(true)
                 Text(kind.label)
-                    .font(HiveFont.heading)
+                    .font(HiveFont.name)
                 Spacer()
                 Text(installed.map { $0 ? "Instalado" : "No instalado" } ?? "Comprobando…")
                     .font(HiveFont.meta)

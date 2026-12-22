@@ -126,16 +126,62 @@ enum HiveContrast {
 
 // MARK: - Tipografía
 
-/// La escala tipográfica de Hive: siete tamaños y nada más.
+/// La escala de letra de Hive. Todo texto sale de acá y ninguno baja de 11 puntos: en un monitor sin Retina, más chica
+/// se ve borrosa. Los estilos del sistema no sirven para eso (`.caption` mide 10).
 enum HiveFont {
-    static let title = Font.system(size: 20, weight: .bold)
-    static let heading = Font.system(size: 13, weight: .semibold)
-    static let body = Font.system(size: 13)
-    static let secondary = Font.system(size: 12)
-    static let meta = Font.system(size: 11)
-    /// Títulos de sección (en mayúsculas, con `.tracking(0.6)`).
-    static let section = Font.system(size: 11, weight: .semibold)
-    static let mono = Font.system(size: 12, design: .monospaced)
+    /// Los puntos, para lo que mide o dibuja AppKit.
+    enum Size {
+        static let title: CGFloat = 20
+        static let body: CGFloat = 13
+        static let secondary: CGFloat = 12
+        static let smallest: CGFloat = 11
+    }
+
+    /// El saludo del Inicio y de la bienvenida.
+    static let welcome = Font.system(size: 26, weight: .bold)
+    /// El nombre de la pantalla o de la hoja.
+    static let title = Font.system(size: Size.title, weight: .bold)
+    /// La frase debajo del saludo y lo que escribís en el buscador.
+    static let lead = Font.system(size: 15)
+    /// El título de una sección, de un panel o de un aviso.
+    static let heading = Font.system(size: Size.body, weight: .semibold)
+    /// El nombre de una tarjeta o de una fila: más fino que el título de la sección en la que está.
+    static let name = Font.system(size: Size.body, weight: .medium)
+    static let body = Font.system(size: Size.body)
+    static let secondary = Font.system(size: Size.secondary)
+    static let meta = Font.system(size: Size.smallest)
+    /// Código, y rutas que están solas en su renglón.
+    static let mono = Font.system(size: Size.secondary, design: .monospaced)
+    /// La ruta o el comando debajo de un nombre.
+    static let monoMeta = Font.system(size: Size.smallest, design: .monospaced)
+    /// Un código para leer o copiar a mano: el de vincular una computadora y el de recuperación.
+    static let code = Font.system(size: Size.title, weight: .semibold, design: .monospaced)
+    /// El número de un globito.
+    static let badge = Font.system(size: Size.smallest, weight: .heavy, design: .rounded).monospacedDigit()
+
+    /// Las letras adentro de un ícono de `size` puntos: las iniciales de un proyecto o el tipo de un archivo. Crecen con
+    /// él; en uno chico se angostan, porque a 11 puntos dos letras comunes no entran.
+    static func glyph(_ text: String, in size: CGFloat) -> Font {
+        guard size * 0.42 < Size.smallest else { return .system(size: size * 0.42, weight: .heavy, design: .rounded) }
+        let condensed = NSFont.systemFont(ofSize: Size.smallest, weight: .bold, width: .condensed)
+        let fits = (text as NSString).size(withAttributes: [.font: condensed]).width <= size - 2
+        return .system(size: Size.smallest, weight: .bold).width(fits ? .condensed : .compressed)
+    }
+}
+
+/// Los tamaños de los íconos que van solos. Uno al lado de un texto lleva la letra de ese texto.
+enum HiveIcon {
+    /// Flechitas, ✕ y tildes.
+    static let mark = Font.system(size: 9, weight: .bold)
+    /// Un botón sin texto, o el comienzo de un renglón.
+    static let button = Font.system(size: 15)
+    /// El de un encabezado, de un aviso o de una grilla para elegir.
+    static let header = Font.system(size: 20)
+    /// El dibujo de una pantalla vacía o de presentación.
+    static let hero = Font.system(size: 28)
+
+    /// El que va dentro de un dibujo que cambia de tamaño (el ícono de un proyecto, un estado).
+    static func scaled(_ size: CGFloat) -> Font { .system(size: size) }
 }
 
 // MARK: - Tarjetas
@@ -315,7 +361,7 @@ private struct HiveProminentLabel: View {
     var body: some View {
         let small = controlSize == .small || controlSize == .mini
         configuration.label
-            .font(.system(size: small ? 11 : 13, weight: .semibold))
+            .font(small ? HiveFont.meta.weight(.semibold) : HiveFont.heading)
             .foregroundStyle(isEnabled ? Theme.onAccentFill : Color(nsColor: .disabledControlTextColor))
             .padding(.horizontal, small ? 8 : 12)
             .padding(.vertical, small ? 3 : 5)
@@ -331,7 +377,7 @@ extension ButtonStyle where Self == HiveProminentButtonStyle {
 
 // MARK: - Secciones
 
-/// Título de sección: mayúsculas chicas, separadas, en gris.
+/// Título de sección: 13 seminegrita, a color pleno y sin mayúsculas sostenidas.
 struct SectionTitle: View {
     let title: String
 
@@ -340,10 +386,8 @@ struct SectionTitle: View {
     }
 
     var body: some View {
-        Text(title.uppercased())
-            .font(HiveFont.section)
-            .tracking(0.6)
-            .foregroundStyle(.secondary)
+        Text(title)
+            .font(HiveFont.heading)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -393,22 +437,22 @@ struct DisclosureHeader: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(HiveIcon.mark)
+                    .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(expanded ? 90 : 0))
                     .frame(width: 12)
-                Text(title.uppercased())
-                    .font(HiveFont.section)
-                    .tracking(0.6)
+                Text(title)
+                    .font(HiveFont.heading)
                 if fillsWidth { Spacer(minLength: 4) }
                 if let count {
                     Text("\(count)")
-                        .font(HiveFont.section.monospacedDigit())
+                        .font(HiveFont.meta.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(.quaternary, in: Capsule())
                 }
             }
-            .foregroundStyle(.secondary)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -428,7 +472,7 @@ struct Callout: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 20))
+                .font(HiveIcon.header)
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -468,7 +512,7 @@ struct CopyablePath: View {
                 ExternalApps.copyToPasteboard(path)
             } label: {
                 Image(systemName: "doc.on.doc")
-                    .font(.system(size: 11))
+                    .font(HiveFont.meta)
             }
             .buttonStyle(.borderless)
             .help("Copiar ruta")
