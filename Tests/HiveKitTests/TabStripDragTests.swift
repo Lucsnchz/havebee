@@ -58,8 +58,7 @@ final class TabBarBench {
         _ = NSApplication.shared
         self.tabs = tabs
         let size = CGSize(width: width, height: 40)
-        host = NSHostingView(rootView: Bar(projectId: tabs.projectId, strip: strip).environment(tabs.store)
-            .frame(width: size.width, height: size.height))
+        host = NSHostingView(rootView: Bar(projectId: tabs.projectId, strip: strip).environment(tabs.store))
         window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -80,6 +79,13 @@ final class TabBarBench {
     var offset: CGFloat { scroll?.contentView.bounds.minX ?? 0 }
 
     func pause(_ milliseconds: Int = 60) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    /// Lo que se ve de la tira, medido desde su comienzo.
+    var visible: ClosedRange<CGFloat> {
+        guard let anchor = strip.anchor, let clip = scroll?.contentView else { return 0...0 }
+        let rect = anchor.convert(clip.bounds, from: clip)
+        return rect.minX...rect.maxX
+    }
 
     /// Espera a que las pestañas terminen de acomodarse.
     func settle() async throws {
@@ -172,6 +178,83 @@ final class TabBarBench {
         try await press(point(name), moveTo: to, steps: steps, hold: hold)
         try mouse(.leftMouseUp, to)
         try await settle()
+    }
+}
+
+@MainActor
+@Suite("Pestañas: cuando no entran todas", .serialized)
+struct TabStripOverflowTests {
+    static let names = (1...12).map { "Arreglar el checkout de la tienda número \($0)" }
+
+    @Test("Si no entran, aparece la lista de todas y el borde avisa de qué lado hay más")
+    func edges() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Self.names)]), width: 900)
+        #expect(b.strip.overflows && b.strip.hasMore == (left: false, right: true))
+        #expect(!b.strip.hidden.contains(b.tabs.id(Self.names[0])) && b.strip.hidden.contains(b.tabs.id(Self.names[11])))
+        _ = b.scroll(-10, at: NSPoint(x: 500, y: 20))
+        #expect(await waitUntil { b.strip.hasMore == (left: true, right: true) && b.strip.hidden.contains(b.tabs.id(Self.names[0])) })
+        for _ in 1...20 { _ = b.scroll(-50, at: NSPoint(x: 500, y: 20)) }
+        #expect(await waitUntil { b.strip.hasMore == (left: true, right: false) && !b.strip.hidden.contains(b.tabs.id(Self.names[11])) })
+
+        // Con lugar para todas no hay nada de eso: los títulos usan todo el ancho.
+        for name in Self.names.dropFirst(2) { b.tabs.store.archive(b.tabs.id(name)) }
+        #expect(await waitUntil { !b.strip.overflows && b.strip.hasMore == (left: false, right: false) && b.strip.hidden.isEmpty })
+    }
+
+    @Test("Al cambiar el ancho de la ventana, el botón aparece o se va una sola vez")
+    func steady() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Array(Self.names.prefix(4)))]), width: 1300)
+        var changes: [Bool] = [b.strip.overflows]
+        for width in stride(from: CGFloat(1300), through: 900, by: -15) {
+            b.window.setContentSize(NSSize(width: width, height: 40))
+            for _ in 1...4 {
+                try await b.pause(15)
+                if b.strip.overflows != changes.last { changes.append(b.strip.overflows) }
+            }
+        }
+        #expect(changes == [false, true])
+    }
+
+    @Test("La pestaña que elegís con el teclado queda entera a la vista, sin quedar bajo el difuminado")
+    func reveals() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Self.names)]), width: 900)
+        for index in [6, 11, 3, 0] {
+            let id = b.tabs.id(Self.names[index])
+            b.tabs.store.select(.session(id))
+            #expect(await waitUntil {
+                let frame = b.strip.frames[id]!
+                return frame.minX >= b.visible.lowerBound + (index == 0 ? 0 : TabStrip.fade)
+                    && frame.maxX <= b.visible.upperBound - (index == 11 ? 0 : TabStrip.fade)
+            }, "\(index + 1): \(b.strip.frames[id]!) en \(b.visible)")
+        }
+    }
+
+    @Test("Al abrir un proyecto con la última elegida, se ve")
+    func revealsAtOpening() async throws {
+        let world = try TabsWorld([("main", Self.names)])
+        let id = world.id(Self.names[11])
+        world.store.select(.session(id))
+        let b = try await TabBarBench(world, width: 900)
+        #expect(await waitUntil { !b.strip.hidden.contains(id) && b.strip.frames[id]!.maxX <= b.visible.upperBound })
+    }
+
+    @Test("El botón avisa si te espera una que no se ve; en la lista está el estado de cada una")
+    func waiting() async throws {
+        let b = try await TabBarBench(TabsWorld([("main", Array(Self.names.prefix(5))), ("checkout", Array(Self.names.suffix(5)))]), width: 900)
+        let store = b.tabs.store, last = b.tabs.id(Self.names[11])
+        store.activate(last)
+        try await b.settle()
+        try await b.picture("pestanas-muchas")
+        store.handle([HiveEvent(sessionId: last, source: "claude", name: "Notification",
+                                payload: ["notification_type": "permission_prompt", "message": "Permiso para correr migraciones"])])
+        #expect(b.strip.hidden.contains(last))
+        #expect(store.activity(of: b.tabs.project.activeSessions.filter { b.strip.hidden.contains($0.id) }).attention == 1)
+        try await b.picture("pestanas-muchas-aviso")
+        let session = try #require(store.sessionContext(last)?.session)
+        #expect(AllTabsMenu.title(session, store.runtimes[last]) == "\(session.name) · Necesita permiso")
+        store.select(.session(last))
+        #expect(await waitUntil { !b.strip.hidden.contains(last) })
+        try await b.picture("pestanas-muchas-final")
     }
 }
 

@@ -70,6 +70,26 @@ struct TabStripTests {
         #expect(TabStrip.edgeStep(pointer: 0, visible: 0) == 0)
     }
 
+    @Test("Elegir una pestaña corre la tira lo justo para que se vea entera, sin quedar bajo el difuminado")
+    func reveal() {
+        func delta(_ x: CGFloat, _ width: CGFloat) -> CGFloat {
+            TabStrip.reveal(CGRect(x: x, y: 0, width: width, height: 30), visible: 1000...1600)
+        }
+        #expect(delta(1100, 200) == 0 && delta(1028, 200) == 0)
+        #expect(delta(1010, 200) == -18 && delta(300, 200) == -728) // a la izquierda
+        #expect(delta(1500, 200) == 128 && delta(2000, 200) == 628) // a la derecha
+        #expect(delta(1500, 900) == 472) // más ancha que la tira: desde el comienzo
+    }
+
+    @Test("Escondida: la que no deja ver su estado, que va al final")
+    func hidden() {
+        let ids = (0..<4).map { _ in UUID() }
+        let frames = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, CGRect(x: CGFloat($0) * 200, y: 0, width: 196, height: 30)) })
+        #expect(TabStrip.hidden(frames, visible: -6...394) == [ids[2], ids[3]])
+        #expect(TabStrip.hidden(frames, visible: 150...594) == [ids[3]]) // de la primera se ve el estado
+        #expect(TabStrip.hidden(frames, visible: 180...594) == [ids[0], ids[3]])
+    }
+
     @Test("La rueda: un paso lento mueve igual, uno muy rápido no se pasa y una rueda suave va tal cual")
     func wheel() {
         #expect(TabStrip.wheelDelta(-0.1, precise: false, visible: 600) == 40)

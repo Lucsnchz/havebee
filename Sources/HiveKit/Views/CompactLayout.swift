@@ -337,50 +337,12 @@ struct ProjectTabBar: View {
             Divider().frame(height: 18)
             OverviewTab(project: project, namespace: underline)
             Divider().frame(height: 18)
-            ScrollViewReader { proxy in
-                GeometryReader { geometry in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        SessionTabsLayout(availableWidth: max(0, geometry.size.width - 12), order: order, drag: strip.drag) {
-                            if showBranch {
-                                ForEach(TabStrip.runs(order)) { run in
-                                    if let branch = project.branches.first(where: { $0.id == run.id.branch }) {
-                                        BranchLabel(project: project, branch: branch)
-                                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
-                                                strip.labels[branch.id] = $0
-                                            }
-                                            .animation(slide, value: strip.drag?.target)
-                                            .transition(.opacity)
-                                            .layoutValue(key: SessionTabsLayout.LabelRun.self, value: run)
-                                    }
-                                }
-                            }
-                            ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                                let dragged = strip.drag?.id == tab.id
-                                SessionTab(project: project, branch: tab.branch, session: tab.session,
-                                           shortcut: HiveCommands.Shortcut.tab(index), namespace: underline)
-                                    .modifier(DraggedTabStyle(dragged: dragged))
-                                    .animation(dragged ? nil : slide, value: strip.drag?.target)
-                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
-                                        strip.frames[tab.id] = $0
-                                    }
-                                    // Antes que el botón: pasados los 5 puntos ya no es un clic.
-                                    .highPriorityGesture(reorder(tab.id))
-                                    .layoutValue(key: SessionTabsLayout.TabId.self, value: tab.id)
-                                    .zIndex(dragged ? 1 : 0)
-                                    .id(tab.id)
-                            }
-                        }
-                        .coordinateSpace(name: Self.stripSpace)
-                        .background(TabStripAnchor(strip: strip))
-                        .padding(.horizontal, 6)
-                        .frame(minHeight: geometry.size.height)
-                    }
-                    .coordinateSpace(name: Self.visibleSpace)
-                }
-                .onChange(of: store.selection, initial: true) { _, selection in
-                    // La pestaña elegida con el teclado (⌘1…⌘9, ⇧⌘]) siempre queda a la vista.
-                    if case .session(let id)? = selection, tabs.contains(where: { $0.id == id }) {
-                        withAnimation(.snappy) { proxy.scrollTo(id) }
+            GeometryReader { geometry in
+                HStack(spacing: 0) {
+                    tabStrip(tabs, order: order, showBranch: showBranch, full: geometry.size.width)
+                    // Solo si no entran: los títulos se quedan con todo el lugar.
+                    if strip.overflows {
+                        AllTabsMenu(project: project, strip: strip)
                     }
                 }
             }
@@ -398,7 +360,74 @@ struct ProjectTabBar: View {
         .onDisappear { strip.endGesture() }
     }
 
+    /// Las pestañas, con el borde difuminado del lado donde hay más. `full`: todo el lugar que hay para ellas.
+    private func tabStrip(_ tabs: [ProjectTabs.Tab], order: [TabStrip.Tab], showBranch: Bool, full: CGFloat) -> some View {
+        GeometryReader { geometry in
+            ScrollView(.horizontal, showsIndicators: false) {
+                SessionTabsLayout(availableWidth: max(0, geometry.size.width - Self.margin * 2), order: order, drag: strip.drag) {
+                    if showBranch {
+                        ForEach(TabStrip.runs(order)) { run in
+                            if let branch = project.branches.first(where: { $0.id == run.id.branch }) {
+                                BranchLabel(project: project, branch: branch)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                        strip.labels[branch.id] = $0
+                                    }
+                                    .animation(slide, value: strip.drag?.target)
+                                    .transition(.opacity)
+                                    .layoutValue(key: SessionTabsLayout.LabelRun.self, value: run)
+                            }
+                        }
+                    }
+                    ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                        let dragged = strip.drag?.id == tab.id
+                        SessionTab(project: project, branch: tab.branch, session: tab.session,
+                                   shortcut: HiveCommands.Shortcut.tab(index), namespace: underline)
+                            .modifier(DraggedTabStyle(dragged: dragged))
+                            .animation(dragged ? nil : slide, value: strip.drag?.target)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stripSpace)) } action: {
+                                strip.frames[tab.id] = $0
+                            }
+                            // Antes que el botón: pasados los 5 puntos ya no es un clic.
+                            .highPriorityGesture(reorder(tab.id))
+                            .layoutValue(key: SessionTabsLayout.TabId.self, value: tab.id)
+                            .zIndex(dragged ? 1 : 0)
+                    }
+                }
+                .coordinateSpace(name: Self.stripSpace)
+                .background(TabStripAnchor(strip: strip))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.visibleSpace)) } action: {
+                    strip.measured(strip: $0, viewport: geometry.size.width, full: full - Self.margin * 2)
+                }
+                .padding(.horizontal, Self.margin)
+                .frame(minHeight: geometry.size.height)
+            }
+            .coordinateSpace(name: Self.visibleSpace)
+            .onChange(of: geometry.size.width) { _, width in
+                strip.measured(viewport: width, full: full - Self.margin * 2)
+            }
+        }
+        .overlay(alignment: .leading) { fade(strip.hasMore.left, to: .trailing) }
+        .overlay(alignment: .trailing) { fade(strip.hasMore.right, to: .leading) }
+        // La pestaña elegida con el teclado (⌘1…⌘9, ⇧⌘]) siempre queda a la vista.
+        .onChange(of: store.selection, initial: true) { before, selection in
+            guard case .session(let id)? = selection, tabs.contains(where: { $0.id == id }) else { return }
+            strip.reveal(id, animated: before != selection && !reduceMotion)
+        }
+    }
+
+    private func fade(_ shown: Bool, to edge: UnitPoint) -> some View {
+        let color = Color(nsColor: .windowBackgroundColor)
+        return LinearGradient(colors: [color, color.opacity(0)], startPoint: edge == .trailing ? .leading : .trailing, endPoint: edge)
+            .frame(width: TabStrip.fade)
+            .opacity(shown ? 1 : 0)
+            .animation(slide, value: shown)
+            .allowsHitTesting(false)
+    }
+
     private var slide: Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
+
+    /// Antes de la primera pestaña y después de la última.
+    private static let margin: CGFloat = 6
 
     private static func places(_ tabs: [ProjectTabs.Tab]) -> [TabStrip.Tab] {
         tabs.map { TabStrip.Tab(id: $0.id, branch: $0.branch.id) }
@@ -416,6 +445,63 @@ struct ProjectTabBar: View {
                     if let drop = strip.drop(among: places) { store.moveTab(drop.id, to: drop.index) }
                 }
             }
+    }
+}
+
+/// Todas las pestañas en una lista. Está solo cuando no entran, y avisa si una que no se ve te espera.
+struct AllTabsMenu: View {
+    @Environment(AppStore.self) private var store
+    let project: Project
+    let strip: TabStripModel
+
+    var body: some View {
+        let (tabs, showBranch) = ProjectTabs.make(project)
+        let hidden = store.activity(of: tabs.filter { strip.hidden.contains($0.id) }.map(\.session))
+        let waiting = ActivityBadge.accessibilityPhrase(hidden)
+        Menu {
+            if showBranch {
+                ForEach(TabStrip.runs(tabs.map { TabStrip.Tab(id: $0.id, branch: $0.branch.id) })) { run in
+                    let first = tabs.firstIndex { $0.id == run.first } ?? 0
+                    let mine = tabs[first...].prefix { $0.branch.id == run.id.branch }
+                    Section(mine.first?.branch.name ?? "") { items(Array(mine)) }
+                }
+            } else {
+                items(tabs)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                ActivityBadge(activity: hidden)
+                Text("Todas")
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: true, vertical: false)
+        .help((waiting.map { "De las que no se ven, \($0). " } ?? "") + "Las \(tabs.count) sesiones de \(project.name)")
+        .accessibilityLabel("Todas las sesiones de \(project.name)" + (waiting.map { ". De las que no se ven, \($0)" } ?? ""))
+    }
+
+    private func items(_ tabs: [ProjectTabs.Tab]) -> some View {
+        ForEach(tabs) { tab in
+            Toggle(isOn: Binding(get: { store.selection == .session(tab.id) }, set: { _ in store.select(.session(tab.id)) })) {
+                Label { Text(Self.title(tab.session, store.runtimes[tab.id])) } icon: { Image(nsImage: AgentLogo.menuImage(tab.session.kind)) }
+            }
+        }
+    }
+
+    /// «Arreglar el checkout · Necesita permiso».
+    static func title(_ session: Session, _ runtime: SessionRuntime?) -> String {
+        let name = session.name.count > 60 ? session.name.prefix(59) + "…" : session.name
+        guard let runtime, runtime.status != .dormant else { return name }
+        return "\(name) · \(runtime.status.label(for: session.kind))"
     }
 }
 

@@ -33,8 +33,19 @@ struct TabDrag: Equatable {
 @Observable @MainActor
 final class TabStripModel {
     private(set) var drag: TabDrag?
+    /// De qué lados hay más pestañas de las que se ven.
+    private(set) var hasMore: (left: Bool, right: Bool) = (false, false)
+    /// Las que no se ven (`TabStrip.hidden`).
+    private(set) var hidden: Set<UUID> = []
+    /// No entran todas, ni siquiera con todo el lugar para ellas: hace falta la lista.
+    private(set) var overflows = false
     /// Dónde está cada pestaña, dentro de la tira entera.
-    @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    @ObservationIgnored var frames: [UUID: CGRect] = [:] {
+        didSet { look() }
+    }
+    /// La tira entera, medida desde lo que se ve, y cuánto se ve.
+    @ObservationIgnored private var strip = CGRect.zero
+    @ObservationIgnored private var viewport: CGFloat = 0
     /// Cuánto mide la etiqueta de cada rama. Vacío si no se muestran.
     @ObservationIgnored var labels: [UUID: CGFloat] = [:]
     /// Una vista del mismo tamaño que la tira, para llegar al desplazamiento de AppKit: el de SwiftUI no
@@ -45,6 +56,7 @@ final class TabStripModel {
     @ObservationIgnored private var isCancelled = false
     @ObservationIgnored private var escapeMonitor: Any?
     @ObservationIgnored private var edgeScroll: Task<Void, Never>?
+    @ObservationIgnored private var revealing: Task<Void, Never>?
 
     /// Cambiaron las pestañas. Si se fue la que arrastrabas, no queda nada que mover.
     func tabsChanged(_ tabs: [TabStrip.Tab]) {
@@ -56,6 +68,53 @@ final class TabStripModel {
         follow()
     }
 
+    // MARK: Lo que se ve
+
+    /// Se desplazó o cambió de tamaño. `strip`: la tira entera, desde lo que se ve (nil: no cambió). `viewport`: el ancho de
+    /// lo que se ve. `full`: el ancho que habría sin el botón de la lista (con margen, como `strip`).
+    func measured(strip: CGRect? = nil, viewport: CGFloat, full: CGFloat) {
+        let strip = strip ?? self.strip
+        self.strip = strip
+        self.viewport = viewport
+        // Contra el ancho sin el botón: si no, al aparecer y achicar la tira se prendería y apagaría solo.
+        let overflows = strip.width > full + 0.5
+        if self.overflows != overflows { self.overflows = overflows }
+        look()
+    }
+
+    /// Anota solo lo que cambió: esto corre en cada paso del desplazamiento.
+    private func look() {
+        guard viewport > 0 else { return }
+        let more = (left: strip.minX < -1, right: strip.maxX > viewport + 1)
+        if hasMore != more { hasMore = more }
+        let hidden = TabStrip.hidden(frames, visible: -strip.minX...(viewport - strip.minX))
+        if self.hidden != hidden { self.hidden = hidden }
+    }
+
+    /// Corre la tira para que se vea una pestaña entera. La sigue medio segundo: a una recién creada le puede
+    /// faltar acomodarse, y el botón de la lista puede aparecer después.
+    func reveal(_ id: UUID, animated: Bool) {
+        revealing?.cancel()
+        revealing = Task { [weak self] in
+            let start = ContinuousClock.now
+            var last = start
+            while !Task.isCancelled, last - start < .milliseconds(500), let self {
+                let now = ContinuousClock.now
+                if let frame = self.frames[id] {
+                    let delta = TabStrip.reveal(frame, visible: self.visible)
+                    // En cada paso, una parte de lo que falta: frena al llegar.
+                    let part = animated && abs(delta) > 1 ? 1 - exp(-((now - last) / .milliseconds(45))) : 1
+                    self.scroll(by: delta * part)
+                }
+                last = now
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    /// Moviste la tira vos: se deja de buscar la pestaña elegida.
+    func stopRevealing() { revealing?.cancel() }
+
     // MARK: Arrastrar
 
     /// El puntero se movió con el botón apretado. `start` y `pointer`, desde el borde izquierdo de lo que se
@@ -64,6 +123,7 @@ final class TabStripModel {
         guard !isCancelled else { return }
         if drag == nil {
             guard let frame = frames[id], tabs.contains(where: { $0.id == id }) else { return }
+            stopRevealing()
             drag = TabDrag(id: id, grab: visible.lowerBound + start - frame.minX, start: start,
                            widths: frames.mapValues(\.width), labels: labels, pointer: pointer)
             escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -203,6 +263,7 @@ struct TabStripAnchor: NSViewRepresentable {
                   event.scrollingDeltaX == 0, event.scrollingDeltaY != 0,
                   let scroll = enclosingScrollView, scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
             else { return false }
+            strip?.stopRevealing()
             return strip?.scroll(by: TabStrip.wheelDelta(event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                                                          visible: scroll.bounds.width)) ?? false
         }

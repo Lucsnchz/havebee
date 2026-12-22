@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Las cuentas de la tira de pestañas de la vista compacta: cuánto mide cada una, dónde empieza y en qué
@@ -104,6 +105,27 @@ public enum TabStrip {
             return abs(place(tabs, widths: all, labels: labels).tabs[index] - x)
         }
         return distances.indices.min { distances[$0] < distances[$1] } ?? 0
+    }
+
+    /// El borde difuminado del lado donde hay más pestañas.
+    public static let fade: CGFloat = 24
+
+    /// Las pestañas que no se ven, o que quedaron cortadas antes de su estado (va al final de cada una).
+    /// `visible`: lo que se ve de la tira.
+    public static func hidden(_ frames: [UUID: CGRect], visible: ClosedRange<CGFloat>) -> Set<UUID> {
+        Set(frames.filter { _, frame in
+            let status = frame.maxX - 16
+            return status < visible.lowerBound + fade / 2 || status > visible.upperBound - fade / 2
+        }.keys)
+    }
+
+    /// Cuánto hay que correr la tira para que una pestaña (`frame`) quede entera a la vista, fuera del
+    /// difuminado. Cero si ya se ve. De una más ancha que la tira se ve el comienzo.
+    public static func reveal(_ frame: CGRect, visible: ClosedRange<CGFloat>) -> CGFloat {
+        let margin = fade + spacing
+        let before = frame.minX - margin - visible.lowerBound
+        let after = frame.maxX + margin - visible.upperBound
+        return before < 0 ? before : max(0, min(before, after))
     }
 
     /// Cuánto avanza la tira en cada paso mientras arrastrás cerca de uno de sus bordes: más rápido cuanto
