@@ -250,9 +250,10 @@ struct AppUpdatesTests {
     }
 
     @Test("El teclado vuelve a la app que estabas usando, una sola vez y solo recién reiniciada")
-    func quietRelaunch() {
-        let preferences = SnapshotDefaults()
-        let now = Date(), other = NSRunningApplication.current
+    func quietRelaunch() throws {
+        let preferences = SnapshotDefaults(), now = Date()
+        // No la de las pruebas: macOS puede no haberla registrado todavía, y entonces no tiene número de proceso.
+        let other = try #require(NSWorkspace.shared.runningApplications.first { $0.processIdentifier > 0 })
         QuietRelaunch.remember(other, now: now, defaults: preferences.defaults)
         #expect(QuietRelaunch.takeApp(now: now.addingTimeInterval(20), defaults: preferences.defaults)?.processIdentifier == other.processIdentifier)
         #expect(QuietRelaunch.takeApp(now: now.addingTimeInterval(21), defaults: preferences.defaults) == nil)
