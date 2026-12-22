@@ -418,12 +418,12 @@ struct ProjectTabBar: View {
             Divider().frame(height: 18)
             GeometryReader { geometry in
                 HStack(spacing: 0) {
-                    tabStrip(tabs, order: order, showBranch: showBranch, full: geometry.size.width - NewSessionButton.width(named: false))
+                    tabStrip(tabs, order: order, showBranch: showBranch, full: geometry.size.width - NewSessionButton.width(whole: false))
                     // Solo si no entran: los títulos se quedan con todo el lugar.
                     if strip.overflows {
                         AllTabsMenu(project: project, strip: strip)
                     }
-                    NewSessionButton(project: project, named: strip.hasSpare)
+                    NewSessionButton(project: project, whole: strip.hasSpare)
                 }
             }
         }
@@ -933,15 +933,16 @@ private struct TitleFade: View {
     }
 }
 
-/// "+" de la barra de pestañas: nueva sesión en la rama actual u otra. Lleva su nombre si no le saca lugar a ningún título.
+/// "+" de la barra de pestañas: nueva sesión en la rama actual u otra. Lleva el nombre entero si no le saca lugar a ningún
+/// título, y si no, «Nueva»: con el signo solo no se sabía qué hacía.
 struct NewSessionButton: View {
     @Environment(AppStore.self) private var store
     let project: Project
-    let named: Bool
+    let whole: Bool
 
-    static let name = "Nueva sesión"
-    /// Fijo, para saber si el nombre entra sin tener que mostrarlo.
-    nonisolated static func width(named: Bool) -> CGFloat { named ? 118 : 30 }
+    nonisolated static func name(whole: Bool) -> String { whole ? "Nueva sesión" : "Nueva" }
+    /// Fijo, para saber si el nombre entero entra sin tener que mostrarlo.
+    nonisolated static func width(whole: Bool) -> CGFloat { whole ? 118 : 74 }
 
     var body: some View {
         let current = store.defaultBranch(for: project)
@@ -964,18 +965,14 @@ struct NewSessionButton: View {
                 Button("Nueva rama…") { store.newBranchTarget = NewBranchTarget(id: project.id) }
             }
         } label: {
-            if named {
-                Label(Self.name, systemImage: "plus").labelStyle(.bar)
-            } else {
-                Image(systemName: "plus")
-            }
+            Label(Self.name(whole: whole), systemImage: "plus").labelStyle(.bar)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .frame(width: Self.width(named: named))
+        .frame(width: Self.width(whole: whole))
         .help("Nueva sesión (\(HiveCommands.Shortcut.newSession.description) crea una del mismo agente en esta rama)")
-        .accessibilityLabel(Self.name)
+        .accessibilityLabel(Self.name(whole: true))
     }
 }
 

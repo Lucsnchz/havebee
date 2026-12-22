@@ -44,7 +44,7 @@ final class TabStripModel {
     private(set) var hidden: Set<UUID> = []
     /// No entran todas, ni siquiera con todo el lugar para ellas: hace falta la lista.
     private(set) var overflows = false
-    /// Con todos los títulos enteros todavía sobra lugar para el nombre del **+**.
+    /// Con todos los títulos enteros todavía sobra lugar para el nombre entero del **+**.
     private(set) var hasSpare = false
     /// Dónde está cada pestaña, dentro de la tira entera.
     @ObservationIgnored var frames: [UUID: CGRect] = [:] {
@@ -83,7 +83,7 @@ final class TabStripModel {
 
     /// Se desplazó o cambió de tamaño. `strip`: la tira entera, desde lo que se ve (nil: no cambió).
     /// `viewport`: el ancho de lo que se ve. `full`: el que habría para las pestañas sin el botón de la lista ni el nombre
-    /// del **+**.
+    /// entero del **+**.
     func measured(strip: CGRect? = nil, viewport: CGFloat, full: CGFloat) {
         let strip = strip ?? self.strip
         self.strip = strip
@@ -93,7 +93,7 @@ final class TabStripModel {
         let overflows = drag == nil ? strip.width > full + 0.5 : self.overflows
         if self.overflows != overflows { self.overflows = overflows }
         // Con el nombre puesto las pestañas llegan justo hasta acá si no entran: la cuenta da lo mismo con él y sin él.
-        let name = NewSessionButton.width(named: true) - NewSessionButton.width(named: false)
+        let name = NewSessionButton.width(whole: true) - NewSessionButton.width(whole: false)
         let hasSpare = drag == nil ? strip.width < full - name - 1 : self.hasSpare
         if self.hasSpare != hasSpare { self.hasSpare = hasSpare }
         look()

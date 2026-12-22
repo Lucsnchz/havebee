@@ -180,10 +180,19 @@ struct TabStripOverflowTests {
         #expect(changes == [false, true])
     }
 
-    @Test("El + lleva su nombre mientras sobra lugar, y lo suelta una sola vez, antes de sacarle lugar a un título")
+    @Test("El + dice «Nueva sesión» mientras sobra lugar, y lo acorta a «Nueva» una sola vez, antes de sacarle lugar a un título")
     func namedPlus() async throws {
         let b = try await TabBarBench(TabsWorld([("main", Array(Self.names.prefix(4)))]), width: 1800)
         #expect(await waitUntil { b.strip.hasSpare })
+        /// El nombre que muestra, si entra entero.
+        func name() throws -> String {
+            func plus(in view: NSView) -> NSButton? {
+                (view as? NSButton).flatMap { $0.title.hasPrefix("Nueva") ? $0 : nil } ?? view.subviews.lazy.compactMap(plus).first
+            }
+            let button = try #require(plus(in: b.host))
+            #expect(button.fittingSize.width <= NewSessionButton.width(whole: b.strip.hasSpare))
+            return button.title
+        }
         let widths = b.strip.frames.mapValues(\.width)
         var changes = [true]
         for width in Array(stride(from: CGFloat(1800), through: 1100, by: -15)) + Array(stride(from: CGFloat(1100), through: 1800, by: 15)) {
@@ -195,6 +204,7 @@ struct TabStripOverflowTests {
                     #expect(b.strip.frames.mapValues(\.width) == widths, "\(width)")
                 }
             }
+            #expect(try name() == (b.strip.hasSpare ? "Nueva sesión" : "Nueva"), "\(width)")
         }
         #expect(changes == [true, false, true])
     }
@@ -386,8 +396,8 @@ struct TabStripDragTests {
         // Títulos cortos: no se achican, así la tira mide lo mismo antes y después de soltar.
         let b = try await TabBarBench(TabsWorld([("main", ["Uno", "Dos", "Tres"]), ("checkout", ["Cuatro", "Cinco"])]), width: 1300)
         let needed = b.strip.anchor!.frame.width
-        // Al achicarla, el + suelta su nombre y deja ese lugar.
-        let room = b.visible.upperBound - b.visible.lowerBound + NewSessionButton.width(named: true) - NewSessionButton.width(named: false)
+        // Al achicarla, el + acorta su nombre y deja ese lugar.
+        let room = b.visible.upperBound - b.visible.lowerBound + NewSessionButton.width(whole: true) - NewSessionButton.width(whole: false)
         #expect(b.strip.hasSpare)
         b.window.setContentSize(NSSize(width: 1300 - (room - needed) + 20, height: 40))
         try await b.settle()
