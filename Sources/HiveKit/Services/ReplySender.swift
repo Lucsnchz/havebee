@@ -16,6 +16,9 @@ enum ReplySender {
         /// Está en pausa por el límite de uso: puede tener abierto el menú de Claude, y el Enter elegiría
         /// algo ahí. Se abrió y el texto quedó en el portapapeles.
         case heldForLimit
+        /// Dejaste algo sin mandar en la terminal: la respuesta se le pegaría y saldría todo junto. Se abrió y
+        /// el texto quedó en el portapapeles.
+        case heldForDraft
         /// La sesión ya no existe.
         case missing
     }
@@ -95,6 +98,12 @@ enum ReplySender {
             return .heldForLimit
         case nil:
             guard let rt = store.runtimes[sessionId], let terminal = rt.terminal else { return .missing }
+            if rt.draft.hasAnyLetter {
+                handOver(text, sessionId: sessionId, store: store, pasteboard: pasteboard, activateApp: activateApp,
+                         alert: AppAlert(title: "La sesión tiene algo a medio escribir en la terminal",
+                                         message: "No escribí tu respuesta para no mandarla pegada a eso. Quedó en el portapapeles."))
+                return .heldForDraft
+            }
             let bracketed = terminal.terminalStateSnapshot().bracketedPasteMode
             terminal.sendInput(payload(text, bracketed: bracketed)[...])
             DispatchQueue.main.asyncAfter(deadline: .now() + submitDelay) { [weak terminal, weak rt] in

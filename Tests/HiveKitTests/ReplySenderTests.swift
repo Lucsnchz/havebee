@@ -150,6 +150,29 @@ struct ReplySenderTests {
         #expect(f.store.alert?.title == "Claude está en pausa por el límite de uso")
     }
 
+    @Test("Con algo a medio escribir en la terminal no lo manda pegado: la abre y deja la respuesta en el portapapeles")
+    func holdsWithUnsentText() async throws {
+        let f = try ReplyFixture()
+        let (terminal, sent) = try f.launch()
+        f.store.select(nil)
+        terminal.sendInput(Array("no borres ".utf8)[...])
+        var activated = false
+        func reply() -> ReplySender.Outcome {
+            ReplySender.send("sí", sessionId: f.session.id, store: f.store, pasteboard: f.pasteboard, submitDelay: 0, activateApp: { activated = true })
+        }
+        #expect(reply() == .heldForDraft)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(sent() == Array("no borres ".utf8) && f.store.runtimes[f.session.id]?.status == .idle)
+        #expect(activated && f.pasteboard.string(forType: .string) == "sí")
+        #expect(f.store.selection == .session(f.session.id))
+        #expect(f.store.alert?.title == "La sesión tiene algo a medio escribir en la terminal")
+        // Lo borrás y va como siempre.
+        terminal.sendInput([0x15])
+        #expect(reply() == .typed)
+        #expect(await waitUntil { sent().last == 13 })
+        #expect(sent() == Array("no borres ".utf8) + [0x15] + Array("sí".utf8) + [13])
+    }
+
     @Test("Una sesión que ya no existe no hace nada")
     func missingSession() throws {
         let f = try ReplyFixture()
