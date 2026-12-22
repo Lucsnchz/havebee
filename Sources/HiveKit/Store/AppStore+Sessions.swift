@@ -21,7 +21,7 @@ extension AppStore {
     }
 
     func createSession(branchId: UUID, kind: SessionKind) {
-        guard let ctx = branchContext(branchId), let session = addSession(to: ctx.branch, kind: kind) else { return }
+        guard let ctx = branchContext(branchId), let session = addSession(to: branchId, kind: kind) else { return }
         expanded.formUnion([ctx.project.id, branchId])
         select(.session(session.id))
         requestTerminalFocus(session.id)
@@ -33,7 +33,7 @@ extension AppStore {
     /// Crea y lanza la primera sesión de una rama recién preparada sin sacarte de donde estás: queda sin
     /// ver y avisa si arrancó o por qué no. (Las demás se lanzan al aparecer en pantalla.)
     func openInBackground(_ kind: SessionKind, in branch: Branch) {
-        guard let session = addSession(to: branch, kind: kind) else { return }
+        guard let session = addSession(to: branch.id, kind: kind) else { return }
         launch(session.id) { [weak self] result in
             // Mientras arrancaba la pudiste abrir: ya la estás viendo.
             guard let self, let rt = runtimes[session.id], !isFocused(session.id) else { return }
@@ -52,10 +52,11 @@ extension AppStore {
         }
     }
 
-    private func addSession(to branch: Branch, kind: SessionKind) -> Session? {
-        guard branch.setupCommand == nil, !removingBranches.contains(branch.id) else { return nil }
-        let session = Session(name: branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now())
-        projects.updateBranch(branch.id) { $0.sessions.append(session) }
+    private func addSession(to branchId: UUID, kind: SessionKind) -> Session? {
+        guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return nil }
+        let session = Session(name: ctx.branch.nextSessionName(for: kind), kind: kind, createdAt: environment.now(),
+                              tabOrder: ProjectTabs.nextOrder(in: ctx.project))
+        projects.updateBranch(branchId) { $0.sessions.append(session) }
         runtimes[session.id] = SessionRuntime(sessionId: session.id, kind: kind)
         scheduleSave()
         return session

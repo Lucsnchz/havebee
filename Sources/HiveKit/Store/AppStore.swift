@@ -567,6 +567,16 @@ public final class AppStore {
         scheduleSave()
     }
 
+    /// Mueve una pestaña a cualquier lugar, también entre las de otra rama. `index` es su lugar nuevo,
+    /// contado sin ella.
+    public func moveTab(_ id: UUID, to index: Int) {
+        guard let project = sessionContext(id)?.project else { return }
+        let moved = ProjectTabs.moving(project, tab: id, to: index)
+        guard moved != project else { return }
+        projects.updateProject(project.id) { $0 = moved }
+        scheduleSave()
+    }
+
     /// Posición entre sus hermanos visibles. Un proyecto, entre los de su grupo (fijados, activos o apagados).
     public func position(of item: SidebarItem) -> (index: Int, count: Int)? {
         if case .project(let id) = item {

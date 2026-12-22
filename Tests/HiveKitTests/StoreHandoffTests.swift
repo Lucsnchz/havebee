@@ -127,8 +127,11 @@ struct StoreHandoffTests {
     @Test("De vuelta, la oficina reemplaza su sesión por la que vuelve y la abre")
     func roundTrip() async throws {
         let d = try await TwoDevices()
+        d.officeStore.projects.updateSession(d.id) { $0.tabOrder = 2.5 }
         await d.send(from: d.officeStore, [d.id])
         try await d.receive(on: d.houseStore)
+        // El lugar de la pestaña es de cada computadora: allá va por rama, y de vuelta sigue donde estaba.
+        #expect(d.houseStore.sessionContext(d.id)?.session.tabOrder == nil)
         let houseRepo = d.house.home.appendingPathComponent("Herd/tienda").path
         try "pago\nlisto\n".write(toFile: houseRepo + "/pago.txt", atomically: true, encoding: .utf8)
         await d.send(from: d.houseStore, [d.id])
@@ -137,7 +140,7 @@ struct StoreHandoffTests {
         try await d.receive(on: d.officeStore)
         #expect(d.officeStore.handoffProgress?.failures.isEmpty == true)
         let session = try #require(d.officeStore.sessionContext(d.id)?.session)
-        #expect(session.sentAway == nil)
+        #expect(session.sentAway == nil && session.tabOrder == 2.5)
         #expect(d.officeStore.repoProjects.count == 1)
         #expect(try String(contentsOfFile: d.repo + "/pago.txt", encoding: .utf8) == "pago\nlisto\n")
         #expect(shell("git stash list", in: d.repo).output.isEmpty)

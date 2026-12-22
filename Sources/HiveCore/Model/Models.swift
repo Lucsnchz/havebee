@@ -83,12 +83,15 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     public var sentAway: SentAway?
     /// Con la cuenta: el id de la computadora donde vive, si no es esta. Acá se ve, pero no se lanza.
     public var elsewhere: String?
+    /// El lugar de su pestaña, si ordenaste las del proyecto a mano: un número entre los de sus vecinas,
+    /// así mover una cambia solo el suyo (ver `ProjectTabs`).
+    public var tabOrder: Double?
 
     public init(id: UUID = UUID(), name: String, kind: SessionKind, createdAt: Date = Date(),
                 agentSessionId: String? = nil, lastLaunchedAt: Date? = nil, lastMessage: String? = nil,
                 lastActivityAt: Date? = nil, archivedAt: Date? = nil, autoNamed: Bool? = nil,
                 handoffFrom: SessionKind? = nil, pendingWork: PendingAgentWork? = nil, recoveredDraft: String? = nil,
-                sentAway: SentAway? = nil, elsewhere: String? = nil) {
+                sentAway: SentAway? = nil, elsewhere: String? = nil, tabOrder: Double? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -104,6 +107,7 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
         self.recoveredDraft = recoveredDraft
         self.sentAway = sentAway
         self.elsewhere = elsewhere
+        self.tabOrder = tabOrder
     }
 
     public var isArchived: Bool { archivedAt != nil }

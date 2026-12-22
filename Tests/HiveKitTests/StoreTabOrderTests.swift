@@ -1,0 +1,43 @@
+import Foundation
+import HiveCore
+import Testing
+@testable import HiveKit
+
+@MainActor
+@Suite("Store: el orden de las pestañas")
+struct StoreTabOrderTests {
+    @Test("Mover una pestaña se guarda, y ⌘1…⌘9 y ⇧⌘] siguen el orden nuevo")
+    func move() throws {
+        let w = try TabsWorld()
+        w.store.moveTab(w.id("X"), to: 0)
+        #expect(w.tabs == "X A B C Y")
+        HiveNavigator.goToTab(w.store, index: 0)
+        #expect(w.store.selection == .session(w.id("X")))
+        HiveNavigator.goToAdjacentSession(w.store, delta: 1)
+        #expect(w.store.selection == .session(w.id("A")))
+        let reopened = w.world.makeStore()
+        #expect(ProjectTabs.make(try #require(reopened.project(w.projectId))).tabs.map(\.session.name) == ["X", "A", "B", "C", "Y"])
+    }
+
+    @Test("Una sesión nueva queda última aunque su rama no lo sea; si nunca ordenaste, va en su rama")
+    func newSession() throws {
+        let w = try TabsWorld()
+        w.store.requestNewSession(branchId: w.branch("main").id, kind: .shell)
+        #expect(w.tabs == "A B C Terminal 1 X Y")
+        w.store.moveTab(w.id("Y"), to: 0)
+        w.store.requestNewSession(branchId: w.branch("main").id, kind: .shell)
+        #expect(w.tabs == "Y A B C Terminal 1 X Terminal 2")
+    }
+
+    @Test("Al archivar la pestaña abierta se pasa a la de al lado, aunque sea de otra rama, y al restaurarla vuelve a su lugar")
+    func archive() throws {
+        let w = try TabsWorld()
+        w.store.moveTab(w.id("X"), to: 1) // A X B C Y
+        let a = w.id("A")
+        w.store.select(.session(a))
+        w.store.archive(a)
+        #expect(w.store.selection == .session(w.id("X")))
+        w.store.unarchive(a)
+        #expect(w.tabs == "A X B C Y")
+    }
+}

@@ -157,10 +157,10 @@ extension Branch {
 extension Project {
     /// La pestaña de al lado de una sesión: la siguiente, o la anterior si era la última.
     public func neighborSession(of id: UUID) -> UUID? {
-        let active = activeSessions
-        guard let index = active.firstIndex(where: { $0.id == id }) else { return nil }
-        if index + 1 < active.count { return active[index + 1].id }
-        if index > 0 { return active[index - 1].id }
+        let tabs = ProjectTabs.make(self).tabs
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return nil }
+        if index + 1 < tabs.count { return tabs[index + 1].id }
+        if index > 0 { return tabs[index - 1].id }
         return nil
     }
 
@@ -197,11 +197,70 @@ public enum ProjectTabs {
         }
     }
 
-    /// Las pestañas en orden y si hace falta mostrar la rama (cuando hay sesiones de más de una).
+    /// Las pestañas en orden y si hace falta mostrar la rama (cuando hay sesiones de más de una). Es el
+    /// único lugar que decide el orden: rama por rama, o el que armaste a mano (`Session.tabOrder`).
     public static func make(_ project: Project) -> (tabs: [Tab], showBranch: Bool) {
-        let tabs = project.branches.flatMap { branch in branch.activeSessions.map { Tab(branch: branch, session: $0) } }
+        let tabs = inOrder(project.branches.flatMap { branch in branch.activeSessions.map { Tab(branch: branch, session: $0) } },
+                           by: \.session.tabOrder)
         let branches = Set(tabs.map(\.branch.id))
         return (tabs, branches.count > 1)
+    }
+
+    /// El número para una sesión nueva: el último más 1, así su pestaña queda al final. Nil si las
+    /// pestañas siguen el orden de las ramas.
+    public static func nextOrder(in project: Project) -> Double? {
+        project.allSessions.compactMap(\.tabOrder).max().map { $0 + 1 }
+    }
+
+    /// El proyecto con la pestaña `id` en el lugar `index` (contado sin ella). Cambia solo su número;
+    /// se numeran las demás únicamente la primera vez, o si entre sus vecinas ya no hay lugar.
+    public static func moving(_ project: Project, tab id: UUID, to index: Int) -> Project {
+        var tabs = make(project).tabs.map(\.session)
+        guard let from = tabs.firstIndex(where: { $0.id == id }) else { return project }
+        let index = min(max(index, 0), tabs.count - 1)
+        guard index != from else { return project }
+        // Las que no tienen número (todas, la primera vez) toman los que siguen al último.
+        var next = nextOrder(in: project) ?? 0
+        for i in tabs.indices where tabs[i].tabOrder == nil {
+            tabs[i].tabOrder = next
+            next += 1
+        }
+        var moved = tabs.remove(at: from)
+        let before = index > 0 ? tabs[index - 1].tabOrder : nil
+        let after = index < tabs.count ? tabs[index].tabOrder : nil
+        moved.tabOrder = between(before, after)
+        tabs.insert(moved, at: index)
+        if moved.tabOrder == nil {
+            for i in tabs.indices { tabs[i].tabOrder = Double(i) }
+        }
+        let orders = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0.tabOrder) })
+        var result = project
+        for b in result.branches.indices {
+            for s in result.branches[b].sessions.indices {
+                if let order = orders[result.branches[b].sessions[s].id] { result.branches[b].sessions[s].tabOrder = order }
+            }
+        }
+        return result
+    }
+
+    /// Un número entre los de las vecinas, o nil si no hay lugar (los dos iguales, o demasiado juntos).
+    private static func between(_ before: Double?, _ after: Double?) -> Double? {
+        let order: Double = switch (before, after) {
+        case let (before?, after?): before + (after - before) / 2
+        case let (before?, nil): before + 1
+        case let (nil, after?): after - 1
+        case (nil, nil): 0
+        }
+        return (before.map { $0 < order } ?? true) && (after.map { order < $0 } ?? true) ? order : nil
+    }
+
+    /// Ordena por número de pestaña. Las que no tienen van al final, y las que empatan quedan como estaban.
+    static func inOrder<T>(_ items: [T], by order: (T) -> Double?) -> [T] {
+        guard items.contains(where: { order($0) != nil }) else { return items }
+        return items.enumerated().sorted {
+            let a = order($0.element) ?? .infinity, b = order($1.element) ?? .infinity
+            return a == b ? $0.offset < $1.offset : a < b
+        }.map(\.element)
     }
 }
 
