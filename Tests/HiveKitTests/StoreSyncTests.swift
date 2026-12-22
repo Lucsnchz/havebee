@@ -420,6 +420,24 @@ struct StoreSyncTests {
         #expect(c.house.defaults.integer(forKey: TerminalPreferences.fontSizeKey) == 16)
     }
 
+    @Test("Al actualizar una computadora que no conocía un ajuste, toma el que ya había llegado; si acá elegiste otro, queda el tuyo",
+          arguments: [nil, true])
+    func settingsAfterUpdate(chosenHere: Bool?) async throws {
+        let c = try await TwoComputers()
+        c.office.defaults.set(false, forKey: AppSettings.longCommandsKey)
+        await c.sync()
+        // La versión anterior guardó el campo en su documento, pero no lo aplicó ni dejó la marca.
+        c.house.defaults.removeObject(forKey: AppSettings.longCommandsKey)
+        c.houseStore.accountSync?.state.settingsRead = nil
+        if let chosenHere { c.house.defaults.set(chosenHere, forKey: AppSettings.longCommandsKey) }
+        await c.sync()
+        for world in [c.office, c.house] {
+            #expect(world.defaults.object(forKey: AppSettings.longCommandsKey) as? Bool == chosenHere ?? false)
+        }
+        // Una sola vez: después vale lo que haya acá.
+        #expect(c.houseStore.accountSync?.state.settingsRead == Set(AppStore.syncedSettings))
+    }
+
     // MARK: - Capturas
 
     func check(_ view: some View, size: CGSize, name: String) async {

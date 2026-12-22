@@ -174,6 +174,7 @@ extension AppStore {
         do {
             if sync.state.tabsRead != true { readTabOrders(sync) }
             readSecondOpinions(sync)
+            readNewSettings(sync)
             if sync.state.reapply == true { reapplyDocuments(sync) }
             await loadRemotes(sync)
             for attempt in 1...3 {
@@ -698,6 +699,18 @@ extension AppStore {
             guard local != value else { continue }
             if value == .null { environment.defaults.removeObject(forKey: key) } else { environment.defaults.set(value.anyValue, forKey: key) }
         }
+    }
+
+    /// Los ajustes que llegaron antes de que esta versión los conociera. `mergeSettings` no alcanza: corre solo cuando
+    /// el documento cambia. Lo que ya elegiste acá queda.
+    func readNewSettings(_ sync: AccountSync) {
+        let synced = Set(Self.syncedSettings)
+        guard sync.state.settingsRead != synced else { return }
+        for key in synced.subtracting(sync.state.settingsRead ?? []) where environment.defaults.object(forKey: key) == nil {
+            guard let value = sync.state.settings?.values[key], value != .null else { continue }
+            environment.defaults.set(value.anyValue, forKey: key)
+        }
+        sync.state.settingsRead = synced
     }
 
     func captureSettings(_ sync: AccountSync, now: Date) {

@@ -23,6 +23,9 @@ public struct ProjectSyncState: Codable, Equatable, Sendable {
     /// Los ajustes que viajan. Nil: todavía no se juntaron (la primera vez gana lo de la cuenta).
     public var settings: SyncDocument?
     public var settingsPending: Bool?
+    /// Los ajustes que esta computadora ya sabe aplicar. Una versión anterior guarda en su documento los que no
+    /// conoce sin usarlos: al actualizarla, los que falten acá se toman de ahí.
+    public var settingsRead: Set<String>?
     /// Quién tiene cada sesión, como lo dijo la cuenta la última vez (`SessionLease`).
     public var leases: [String: SessionLease]?
     /// Cómo quedó la carpeta de cada sesión que se fue de acá: si vuelve y sigue igual, se reemplaza sin stash.
