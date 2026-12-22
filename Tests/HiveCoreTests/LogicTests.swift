@@ -138,6 +138,17 @@ struct SwitcherIndexTests {
         #expect(all.first { $0.title == "Codex pedidos" }?.subtitle == "ecommerce › SEGURIDAD")
     }
 
+    @Test("Una Terminal se llama como en su pestaña, y también se encuentra por su nombre")
+    func running() throws {
+        let terminal = try #require(projects[2].branches[0].sessions.first)
+        let codex = try #require(projects[0].branches[1].sessions.first)
+        let running = [terminal.id: "npm run dev", codex.id: "npm run dev"]
+        func found(_ query: String) -> [String] { SwitcherIndex.search(query, in: projects, running: running).map(\.title) }
+        #expect(found("npm run") == ["npm run dev"])
+        #expect(found("terminal 1").first == "npm run dev")
+        #expect(found("").prefix(3) == ["Codex pedidos", "Claude 1", "npm run dev"], "un nombre propio gana")
+    }
+
     @Test("Respeta el límite de resultados")
     func limit() {
         #expect(SwitcherIndex.search("e", in: projects, limit: 2).count == 2)

@@ -57,12 +57,18 @@ struct QuickSwitcher: View {
 
     // MARK: Resultados
 
+    /// Los proyectos en el orden que se ve en el riel y en el árbol (fijados, activos, apagados), y las
+    /// sesiones con el nombre que muestra su pestaña.
+    static func find(_ query: String, in store: AppStore, compactLayout: Bool = false) -> [SwitcherItem] {
+        SwitcherIndex.search(query, in: HiveNavigator.orderedProjects(store), running: store.runtimes.compactMapValues(\.runningCommand),
+                             includeArchived: true, includeActions: true, compactLayout: compactLayout,
+                             missingAgents: AgentAvailability.shared(for: store).missing)
+    }
+
     private var search: some View {
         let historyText = SwitcherIndex.historyQuery(query)
         let found = historyText.map { SwitcherIndex.historyItems(historyHits, query: $0, in: store.projects) }
-            // Los proyectos en el orden que se ve en el riel y en el árbol (fijados, activos, apagados).
-            ?? SwitcherIndex.search(query, in: HiveNavigator.orderedProjects(store), includeArchived: true, includeActions: true,
-                                    compactLayout: layout == .compact, missingAgents: AgentAvailability.shared(for: store).missing)
+            ?? Self.find(query, in: store, compactLayout: layout == .compact)
         let groups = grouped(found)
         let results = groups.flatMap(\.items)
         let showHeaders = groups.count > 1

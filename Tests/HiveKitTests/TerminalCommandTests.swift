@@ -135,7 +135,18 @@ struct TerminalCommandTests {
         #expect(await waitUntil { !terminal.isProcessRunning })
     }
 
-    @Test("Se ve en las pestañas, en el árbol y en las tarjetas")
+    @Test("⌘K la encuentra por lo que corre")
+    func switcher() throws {
+        let t = try Terminals([Session(name: "Terminal 1", kind: .shell), Session(name: "Terminal 2", kind: .shell)])
+        #expect(QuickSwitcher.find("npm run", in: t.store).isEmpty)
+        try t.run("npm run dev", in: 1)
+        t.store.tick()
+        t.store.tick()
+        #expect(QuickSwitcher.find("npm run", in: t.store).map(\.target) == [.session(t.ids[1])])
+        #expect(QuickSwitcher.find("npm run", in: t.store).map(\.title) == ["npm run dev"])
+    }
+
+    @Test("Se ve en las pestañas, en el árbol, en las tarjetas y en ⌘K")
     func views() async throws {
         let sessions = [Session(name: "Validar stock", kind: .claude), Session(name: "Terminal 1", kind: .shell),
                         Session(name: "Terminal 2", kind: .shell), Session(name: "Cola", kind: .shell, autoNamed: false)]
@@ -149,7 +160,8 @@ struct TerminalCommandTests {
         let defaults = SnapshotDefaults()
         t.store.select(.branch(t.store.repoProjects[0].branches[0].id))
         for (view, size, name) in [(AnyView(CompactLayout()), CGSize(width: 1920, height: 500), "comando-pestanas-1920"),
-                                   (AnyView(SidebarView()), CGSize(width: 300, height: 400), "comando-arbol")] {
+                                   (AnyView(SidebarView()), CGSize(width: 300, height: 400), "comando-arbol"),
+                                   (AnyView(QuickSwitcher(query: "npm run")), CGSize(width: 600, height: 520), "comando-buscador")] {
             let reps = await Snapshot.render(view.environment(t.store), size: size, name: name, defaults: defaults.defaults, settle: 0.6)
             #expect(reps.count == 2)
         }

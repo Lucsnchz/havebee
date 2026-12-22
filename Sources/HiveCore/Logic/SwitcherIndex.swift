@@ -121,7 +121,8 @@ public enum SwitcherIndex {
         }
     }
 
-    public static func items(_ projects: [Project], includeArchived: Bool = false) -> [SwitcherItem] {
+    /// `running`: lo que corre en cada Terminal, que es el nombre que muestra su pestaña.
+    public static func items(_ projects: [Project], running: [UUID: String] = [:], includeArchived: Bool = false) -> [SwitcherItem] {
         var items: [SwitcherItem] = []
         for project in projects {
             items.append(SwitcherItem(id: "p-\(project.id)", target: .project(project.id), title: project.name,
@@ -134,9 +135,11 @@ public enum SwitcherIndex {
                                               recency: .distantPast))
                 }
                 for session in branch.activeSessions {
-                    items.append(SwitcherItem(id: "s-\(session.id)", target: .session(session.id), title: session.name,
+                    let title = SessionTitle.shown(session, running: running[session.id])
+                    let names = title == session.name ? title : "\(title) \(session.name)"
+                    items.append(SwitcherItem(id: "s-\(session.id)", target: .session(session.id), title: title,
                                               subtitle: place,
-                                              haystack: "\(session.name) \(session.kind.label) \(branch.name) \(project.name)",
+                                              haystack: "\(names) \(session.kind.label) \(branch.name) \(project.name)",
                                               recency: session.recency))
                 }
                 if includeArchived {
@@ -204,7 +207,7 @@ public enum SwitcherIndex {
     /// con lo que escribiste; con el prefijo «>» muestra solo acciones. Con «?» no devuelve nada:
     /// la búsqueda en el historial lee archivos y la hace la vista fuera del hilo principal
     /// (`HistoryStore.search` y después `historyItems`).
-    public static func search(_ query: String, in projects: [Project], limit: Int = 40,
+    public static func search(_ query: String, in projects: [Project], running: [UUID: String] = [:], limit: Int = 40,
                               includeArchived: Bool = false, includeActions: Bool = false,
                               compactLayout: Bool = false, missingAgents: Set<SessionKind> = []) -> [SwitcherItem] {
         if historyQuery(query) != nil { return [] }
@@ -213,7 +216,7 @@ public enum SwitcherIndex {
             return rank(parsed.text, actions(projects: projects, compactLayout: compactLayout, missingAgents: missingAgents),
                         limit: limit, minimumScore: 0, fuzzyInTitleOnly: true)
         }
-        let all = items(projects, includeArchived: includeArchived)
+        let all = items(projects, running: running, includeArchived: includeArchived)
         let q = parsed.text
         guard !q.isEmpty else {
             // Sin búsqueda: las sesiones usadas más recientemente y después los proyectos.
