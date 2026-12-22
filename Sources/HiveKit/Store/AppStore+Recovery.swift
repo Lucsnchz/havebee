@@ -78,6 +78,7 @@ extension AppStore {
 
     func interruptedState(_ session: Session, branch: Branch, project: Project) -> InterruptedState {
         if let reason = resumeBlock(branch, project: project) { return .blocked(reason) }
+        if runtimes[session.id]?.lostConversation == true { return .blocked("no encuentro su conversación: al abrirla empieza una nueva") }
         return resuming.contains(session.id) || runtimes[session.id]?.isLaunching == true ? .resuming : .ready
     }
 
@@ -94,7 +95,8 @@ extension AppStore {
         return gitProblems[project.id] != nil && !headConfirmed(branch, in: project) ? "git no responde en este proyecto" : nil
     }
 
-    /// «Retomar las 3»: las abre de fondo, sin sacarte del Inicio. Las que no se pueden, quedan como están.
+    /// «Retomar las 3»: las abre de fondo, sin sacarte del Inicio. Las que no se pueden, quedan como están; de
+    /// las que resultan no tener cómo seguir, lo dice al final.
     func resumeInterrupted(_ ids: [UUID]) {
         let ready = ids.filter { id in
             guard let ctx = sessionContext(id), ctx.session.wasInterrupted(status: runtimes[id]?.status) else { return false }
@@ -111,13 +113,15 @@ extension AppStore {
     func continueResuming() {
         guard resumeTask == nil, !resuming.isEmpty else { return }
         resumeTask = Task { [weak self] in
-            while await self?.resumeNext() == true {}
+            var report = ResumeReport()
+            while await self?.resumeNext(&report) == true {}
             self?.resumeTask = nil
+            if let text = report.text { self?.showNotice(text) }
         }
     }
 
     /// Falso si no queda ninguna para abrir ahora.
-    private func resumeNext() async -> Bool {
+    private func resumeNext(_ report: inout ResumeReport) async -> Bool {
         let next = resuming.first { id in
             guard let ctx = sessionContext(id) else { return true }
             return headConfirmed(ctx.branch, in: ctx.project) || resumeBlock(ctx.branch, project: ctx.project) != nil
@@ -129,10 +133,19 @@ extension AppStore {
             if let binary = ctx.session.kind.binary, environment.processes.resolve(binary, path: currentPATH) == nil {
                 alert = AgentAvailability.installAlert(for: ctx.session.kind)
             } else {
-                await launch(id) { [weak self] result in
-                    guard result == .missingFolder, let self else { return }
-                    _ = folderExists(ctx.project.directory(for: ctx.branch), project: ctx.project, branch: ctx.branch, warnKey: id)
-                }?.value
+                var result: LaunchResult?
+                await launch(id, onlyToResume: true) { result = $0 }?.value
+                switch result {
+                case .started: report.resumed += 1
+                case .missingFolder: _ = folderExists(ctx.project.directory(for: ctx.branch), project: ctx.project, branch: ctx.branch, warnKey: id)
+                case .missingConversation:
+                    runtimes[id]?.lostConversation = true
+                    report.withoutConversation.append(ctx.session.name)
+                case .nothingPending:
+                    clearPendingWork(id)
+                    report.alreadyDone.append(ctx.session.name)
+                case .missingAgent, nil: break
+                }
             }
         }
         resuming.removeAll { $0 == id }

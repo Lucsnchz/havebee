@@ -30,6 +30,8 @@ public final class SessionRuntime {
     /// Se está armando su lanzamiento (búsquedas en disco fuera del hilo principal).
     public internal(set) var isLaunching = false
     public internal(set) var isSwitchingAgent = false
+    /// La quisiste retomar de fondo y no está su conversación: abrirla empieza una nueva.
+    var lostConversation = false
     /// Error reconocido al arrancar Codex; el borrador recuperado se guarda en la sesión.
     var startupFailure: CodexStartupFailure?
     @ObservationIgnored var launchId = UUID()

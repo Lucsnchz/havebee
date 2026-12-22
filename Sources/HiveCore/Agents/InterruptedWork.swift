@@ -40,6 +40,29 @@ extension Session {
     }
 }
 
+/// Cómo salieron las que pediste retomar juntas.
+public struct ResumeReport: Equatable, Sendable {
+    public var resumed = 0
+    /// Sin su conversación: abrirlas de fondo empezaría una nueva y la tarea se perdería sin que lo notes.
+    public var withoutConversation: [String] = []
+    /// Su tarea ya había terminado o la habías frenado, aunque ese aviso no llegó a guardarse.
+    public var alreadyDone: [String] = []
+
+    public init() {}
+
+    /// Lo que no se retomó y por qué; nil si salió todo bien.
+    public var text: String? {
+        var parts: [String] = []
+        if !withoutConversation.isEmpty { parts.append("No encontré la conversación de \(NameList.text(withoutConversation)).") }
+        if !alreadyDone.isEmpty {
+            parts.append("\(NameList.text(alreadyDone)) ya no \(alreadyDone.count == 1 ? "tenía" : "tenían") nada pendiente.")
+        }
+        guard !parts.isEmpty else { return nil }
+        if resumed > 0 { parts.insert(resumed == 1 ? "Retomé una tarea." : "Retomé \(resumed) tareas.", at: 0) }
+        return parts.joined(separator: " ")
+    }
+}
+
 public enum InterruptedWork {
     public static let marker = "Hive retoma la tarea que quedó interrumpida"
     public static let prompt = """

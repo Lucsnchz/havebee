@@ -4,6 +4,18 @@ import Testing
 
 @Suite("Trabajo interrumpido: evidencia y lanzamiento")
 struct InterruptedWorkTests {
+    @Test("Al retomar varias, solo se cuenta lo que no salió")
+    func report() {
+        var report = ResumeReport()
+        report.resumed = 3
+        #expect(report.text == nil)
+        report.withoutConversation = ["Dos"]
+        #expect(report.text == "Retomé 3 tareas. No encontré la conversación de «Dos».")
+        report.resumed = 0
+        report.alreadyDone = ["Tres", "Cuatro"]
+        #expect(report.text == "No encontré la conversación de «Dos». «Tres» y «Cuatro» ya no tenían nada pendiente.")
+    }
+
     let since = Date(timeIntervalSince1970: 1_792_152_000.25)
 
     func line(_ object: JSONValue, at date: Date) throws -> String {

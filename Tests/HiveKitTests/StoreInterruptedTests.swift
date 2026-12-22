@@ -53,6 +53,41 @@ struct StoreInterruptedTests {
         #expect(interrupted(w) == [])
     }
 
+    @Test("Si falta la conversación de una, no la abre en blanco: queda en el grupo con el motivo y se dice al final", arguments: [false, true])
+    func missingConversation(background: Bool) async throws {
+        let w = try HomeWorld([Entry(project: "a", session: "Uno", pending: true), Entry(project: "b", session: "Dos", pending: true)],
+                              launchesInBackground: background)
+        try FileManager.default.removeItem(at: w.world.dir.url.appendingPathComponent("claude/projects/example/c-1.jsonl"))
+        w.store.resumeInterrupted([w.id("Uno"), w.id("Dos")])
+        #expect(await waitUntil { w.store.resuming.isEmpty && w.store.resumeTask == nil })
+        #expect(w.world.processes.launches.count == 1)
+        #expect(w.runtime("Uno").status == .working && w.runtime("Dos").status == .dormant)
+        #expect(w.store.undoAction?.message == "Retomé una tarea. No encontré la conversación de «Dos».")
+        #expect(w.store.alert == nil)
+        #expect(interrupted(w) == ["Dos"])
+        #expect(try state(w, "Dos") == .blocked("no encuentro su conversación: al abrirla empieza una nueva"))
+        #expect(w.store.sessionContext(w.id("Dos"))?.session.pendingWork != nil)
+        // Al abrirla vos, empieza de nuevo a la vista.
+        w.store.activate(w.id("Dos"))
+        #expect(await waitUntil { w.runtime("Dos").status == .idle })
+        #expect(interrupted(w) == [] && !w.runtime("Dos").lostConversation)
+    }
+
+    @Test("La que ya había terminado cuando se cerró Havebee no se abre ni sigue figurando a medias")
+    func alreadyFinished() async throws {
+        let w = try HomeWorld([Entry(project: "a", session: "Uno", pending: true), Entry(project: "b", session: "Dos", pending: true)])
+        w.world.dir.write("claude/projects/example/c-1.jsonl", """
+        {"type":"assistant","timestamp":"\(ISO8601DateFormatter().string(from: Snapshot.now))","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Listo"}]}}
+
+        """)
+        w.store.resumeInterrupted([w.id("Uno"), w.id("Dos")])
+        #expect(await waitUntil { w.store.resuming.isEmpty && w.store.resumeTask == nil })
+        #expect(w.world.processes.launches.count == 1)
+        #expect(w.store.undoAction?.message == "Retomé una tarea. «Dos» ya no tenía nada pendiente.")
+        #expect(interrupted(w) == [] && w.runtime("Dos").status == .dormant)
+        #expect(w.groups.last?.items.contains { $0.session.name == "Dos" } == true)
+    }
+
     @Test("La que está en una rama sin checkout no se retoma, y dice por qué")
     func inactiveBranch() async throws {
         let w = try HomeWorld([

@@ -28,7 +28,11 @@ extension AppStore {
     }
 
     /// Cómo terminó un lanzamiento.
-    enum LaunchResult { case started, missingAgent, missingFolder }
+    enum LaunchResult {
+        case started, missingAgent, missingFolder
+        /// Era solo para retomar su tarea y no se puede: no está la conversación, o ya no queda nada pendiente.
+        case missingConversation, nothingPending
+    }
 
     /// Crea y lanza la primera sesión de una rama recién preparada sin sacarte de donde estás: queda sin
     /// ver y avisa si arrancó o por qué no. (Las demás se lanzan al aparecer en pantalla.)
@@ -48,6 +52,7 @@ extension AppStore {
             case .missingFolder:
                 postNotification(session.id, body: "Terminó la preparación, pero no encuentro la carpeta de la rama: se borró o se movió por fuera de Havebee.",
                                  status: rt.status, label: "No se abrió")
+            case .missingConversation, .nothingPending: break // es nueva
             }
         }
     }
@@ -72,8 +77,9 @@ extension AppStore {
     /// (historial, MCP, conversaciones anteriores) corren fuera del hilo principal; la terminal se
     /// crea al volver, si la sesión sigue ahí y nadie la lanzó mientras tanto.
     /// `completion`: para lanzarla de fondo; ahí cómo terminó lo cuenta quien la pidió, sin alertas ni avisos.
+    /// `onlyToResume`: si no puede seguir la tarea que quedó a medias, no la abre.
     @discardableResult
-    func launch(_ id: UUID, completion: ((LaunchResult) -> Void)? = nil) -> Task<Void, Never>? {
+    func launch(_ id: UUID, onlyToResume: Bool = false, completion: ((LaunchResult) -> Void)? = nil) -> Task<Void, Never>? {
         guard !isShuttingDown, let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id], !rt.isRunning, !rt.isLaunching, !rt.isSwitchingAgent,
               !removingBranches.contains(ctx.branch.id), ctx.branch.setupCommand == nil,
               ctx.session.sentAway == nil, ctx.session.elsewhere == nil, !sendingAway.contains(id) else { return nil }
@@ -84,9 +90,7 @@ extension AppStore {
         }
         let builder = launchContextBuilder(for: ctx.session, project: ctx.project, branch: ctx.branch, directory: dir)
         guard environment.launchesInBackground else {
-            if let result = startSession(id, plan: LaunchPlanner.plan(builder.build()), directory: dir, announces: completion == nil) {
-                completion?(result)
-            }
+            startSession(id, with: builder.build(), directory: dir, onlyToResume: onlyToResume, completion: completion)
             return nil
         }
         rt.isLaunching = true
@@ -98,10 +102,18 @@ extension AppStore {
             // Mientras tanto se pudo borrar, archivar o lanzar por otro lado.
             guard let self, self.runtimes[id] === rt, !rt.isRunning,
                   let current = self.sessionContext(id), !current.session.isArchived else { return }
-            if let result = self.startSession(id, plan: LaunchPlanner.plan(context), directory: dir, announces: completion == nil) {
-                completion?(result)
-            }
+            self.startSession(id, with: context, directory: dir, onlyToResume: onlyToResume, completion: completion)
         }
+    }
+
+    private func startSession(_ id: UUID, with context: LaunchContext, directory dir: String, onlyToResume: Bool,
+                              completion: ((LaunchResult) -> Void)?) {
+        let plan = LaunchPlanner.plan(context)
+        guard !onlyToResume || plan.continuesInterruptedWork else {
+            completion?(context.findsConversation ? .nothingPending : .missingConversation)
+            return
+        }
+        if let result = startSession(id, plan: plan, directory: dir, announces: completion == nil) { completion?(result) }
     }
 
     /// Junta lo que hace falta para armar el contexto de lanzamiento (sin tocar el disco todavía).
@@ -135,6 +147,7 @@ extension AppStore {
         rt.answeredAt = nil
         rt.closeRequest = AgentCloseRequest()
         rt.startupFailure = nil
+        rt.lostConversation = false
         rt.draft = PromptDraft()
         var plan = plan
         plan.environment["HIVE_LAUNCH_ID"] = rt.launchId.uuidString

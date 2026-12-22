@@ -52,6 +52,16 @@ public struct LaunchContext: Sendable {
     /// El builder confirmó un pendiente y encontró la conversación nativa que lo contiene.
     public var resumeInterruptedWork: Bool
 
+    /// Si está la conversación que retomaría. Sin ella, el agente arranca una nueva.
+    public var findsConversation: Bool {
+        switch session.kind {
+        case .claude: claudeConversationExists
+        case .grok: grokConversationExists
+        case .codex, .gemini: (session.agentSessionId ?? discoveredAgentId) != nil
+        case .shell: false
+        }
+    }
+
     public init(session: Session, project: Project, branch: Branch, directory: String, path: String,
                 inheritedEnvironment: [String: String], paths: HivePaths, claudeInline: Bool = true, historyHint: Bool = true,
                 newAgentId: String = UUID().uuidString.lowercased(), claudeConversationExists: Bool = false,
