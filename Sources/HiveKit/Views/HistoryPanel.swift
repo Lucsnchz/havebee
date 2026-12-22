@@ -213,7 +213,7 @@ struct HistoryPanel: View {
             if !loaded && reportsConversation {
                 ProgressView().controlSize(.small)
             } else {
-                Text(emptyText)
+                Text(Self.emptyText(session.kind))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -236,14 +236,14 @@ struct HistoryPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var emptyText: String {
-        switch session.kind {
+    static func emptyText(_ kind: SessionKind) -> String {
+        switch kind {
         case .claude, .codex:
-            "Todavía no hay mensajes. Lo que hables con \(session.kind.label) se guarda acá, también lo anterior a cada /clear."
+            "Todavía no hay mensajes. Lo que hables con \(kind.label) se guarda acá, también lo anterior a cada /clear."
         case .gemini:
             "Gemini no avisa sus mensajes a Havebee, así que no hay historial acá. Todo queda en el scroll de la terminal."
         case .grok:
-            "Grok le avisa a Havebee cuándo trabaja y cuándo te toca, pero la charla completa queda en el scroll de la terminal."
+            "Todavía no hay mensajes. De Grok se guardan tus pedidos y sus respuestas finales; el resto queda en el scroll de la terminal."
         case .shell:
             "Las terminales no tienen historial de chat. Todo queda en el scroll de la terminal."
         }

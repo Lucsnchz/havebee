@@ -82,7 +82,7 @@ public enum SwitcherIndex {
         "\(historyPrefix)\(text.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 
-    /// Las sesiones (activas y archivadas) cuyo historial se puede buscar: las de Claude y Codex.
+    /// Las sesiones (activas y archivadas) cuyo historial se puede buscar: las de Claude, Codex y Grok.
     public static func historySessionIds(_ projects: [Project]) -> [UUID] {
         projects.flatMap { $0.branches.flatMap(\.sessions) }.filter { $0.kind.reportsConversation }.map(\.id)
     }

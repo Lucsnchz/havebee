@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Buscador rápido (⌘K): proyectos, ramas, sesiones, comandos y archivadas. Con «>» adelante
 /// muestra acciones (sesiones y ramas nuevas, agregar proyecto, cambiar de vista, ajustes) y con
-/// «?», lo que hablaste con Claude y Codex (el historial guardado de todas las sesiones). Es la única
+/// «?», lo que hablaste con Claude, Codex y Grok (el historial guardado de todas las sesiones). Es la única
 /// búsqueda en todas las sesiones: el botón del panel de historial abre esta misma con «?».
 struct QuickSwitcher: View {
     @Environment(AppStore.self) private var store
@@ -154,11 +154,13 @@ struct QuickSwitcher: View {
         .task(id: historyText) { await searchHistory(historyText) }
     }
 
+    static let historyPrompt = "Buscá en lo que hablaste con Claude, Codex y Grok"
+
     private func emptyState(_ historyText: String?) -> some View {
         VStack(spacing: 6) {
             if let historyText {
                 if historyText.count < 2 {
-                    Text("Buscá en lo que hablaste con Claude y Codex")
+                    Text(Self.historyPrompt)
                     Text("Escribí al menos dos letras después de «?». También busca en las sesiones archivadas.")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryText)

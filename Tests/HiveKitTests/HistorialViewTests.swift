@@ -154,6 +154,18 @@ struct HistorialViewTests {
                     size: CGSize(width: 360, height: 300), name: "ah-05-historial-gemini")
     }
 
+    @Test("Los textos del historial nombran a todas las IAs que lo tienen, y a Grok le dicen qué se guarda")
+    func namesEveryAgent() async throws {
+        for kind in SessionKind.allCases where kind.reportsConversation {
+            #expect(QuickSwitcher.historyPrompt.contains(kind.defaultName) && SettingsGeneralPane.historyHintText.contains(kind.defaultName))
+            #expect(HistoryPanel.emptyText(kind).hasPrefix("Todavía no hay mensajes."))
+        }
+        #expect(HistoryPanel.emptyText(.grok).contains("tus pedidos y sus respuestas finales"))
+        let demo = try Demo()
+        await check(HistoryPanel(session: Session(name: "Grok 1", kind: .grok)).environment(demo.store).defaultAppStorage(demo.defaults),
+                    size: CGSize(width: 360, height: 300), name: "ah-05-historial-grok")
+    }
+
     @Test("Buscar en todas las sesiones es ⌘K con «?», también en las archivadas")
     func globalSearch() async throws {
         let demo = try Demo()

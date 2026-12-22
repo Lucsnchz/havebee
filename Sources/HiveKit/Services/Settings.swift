@@ -5,9 +5,9 @@ import UserNotifications
 
 /// Ajustes del usuario (en UserDefaults).
 public struct AppSettings: Equatable, Sendable {
-    /// Claude y Codex en la terminal normal: la charla queda en el scroll, también después de /clear.
+    /// Claude, Codex y Grok en la terminal normal: la charla queda en el scroll, también después de /clear.
     public var claudeInline: Bool
-    /// Decirle a Claude y Codex dónde está el historial completo de la sesión.
+    /// Decirles a Claude, Codex y Grok dónde está el historial completo de la sesión.
     public var historyHint: Bool
     /// Claude muestra en su barra de estado cuánto contexto y cuánto de tus límites usaste.
     public var showClaudeUsage: Bool
@@ -103,6 +103,7 @@ struct SettingsGeneralPane: View {
     var agents: AgentStorage?
     /// El aviso de que el notify de Codex no se pudo leer (nil si está bien o no hay).
     @State private var codexNotifyWarning: String?
+    static let historyHintText = "Claude, Codex y Grok saben dónde está el historial completo de la sesión (incluido lo anterior a cada /clear) y lo leen solo si hace falta."
 
     var body: some View {
         Form {
@@ -117,12 +118,12 @@ struct SettingsGeneralPane: View {
             }
             Section {
                 Toggle(isOn: $claudeInline) {
-                    Text("Claude y Codex en la terminal normal")
+                    Text("Claude, Codex y Grok en la terminal normal")
                     Text("La charla queda en el scroll de la terminal, también después de /clear, para leerla y copiarla. Si lo desactivás, usan su pantalla completa con su propio scroll.")
                 }
                 Toggle(isOn: $historyHint) {
                     Text("Avisarle a la IA que existe el historial")
-                    Text("Claude y Codex saben dónde está el historial completo de la sesión (incluido lo anterior a cada /clear) y lo leen solo si hace falta.")
+                    Text(Self.historyHintText)
                 }
             } header: {
                 Text("Historial")
