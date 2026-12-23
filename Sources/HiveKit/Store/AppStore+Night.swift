@@ -25,7 +25,11 @@ extension AppStore {
     /// Frena uno que está en curso y sigue con el próximo. Su rama y su conversación quedan.
     func stopErrand(_ id: UUID) {
         guard let errand = night.errands.first(where: { $0.id == id }), errand.canStop else { return }
-        if let session = errand.sessionId { stop(session) }
+        if let session = errand.sessionId {
+            stop(session)
+        } else if let run = errandBranch(errand).flatMap({ preparationRuns[$0.id] }) {
+            stopRun(run)
+        }
         night.change(id) { $0.cancel() }
         saveNight()
         keepAwake()
@@ -102,7 +106,7 @@ extension AppStore {
         let phases = night.errands.map(\.phase), wasOn = night.isOn
         var sights: [UUID: ErrandSight] = [:]
         for errand in night.errands where !errand.isOver { sights[errand.id] = sight(of: errand, now: now) }
-        let orders = night.step(.init(now: now, isPlugged: environment.isPluggedIn(), sights: sights, budgets: night.isOn ? nightBudgets(now: now) : [:]))
+        let orders = night.step(.init(now: now, isPlugged: environment.isPluggedIn(), isBranching: !errandBranches.isEmpty, sights: sights, budgets: night.isOn ? nightBudgets(now: now) : [:]))
         errandTicks += 1
         // Primero queda anotado: si Havebee se cae en el medio, no se repite ninguno.
         if phases != night.errands.map(\.phase) || wasOn != night.isOn || errandTicks.isMultiple(of: Self.errandSaveInterval) { saveNight() }

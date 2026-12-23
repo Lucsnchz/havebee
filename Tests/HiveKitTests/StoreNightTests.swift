@@ -353,6 +353,18 @@ struct StoreNightTests {
         #expect(w.phases[0] == .failed)
     }
 
+    @Test("Frenar una mientras se crea su rama: la próxima espera a que git termine")
+    func stopWhileBranching() async throws {
+        let w = try await NightWorld([.claude, .claude])
+        w.store.beginNight()
+        #expect(w.phases == [.preparing, .waiting] && w.store.errandBranches.count == 1)
+        w.store.stopErrand(w.errands[0].id)
+        w.tick(3)
+        #expect(w.phases == [.failed, .waiting])
+        try await w.opens(1)
+        #expect(w.phases == [.failed, .working] && w.world.processes.launches.count == 1)
+    }
+
     @Test("El proyecto cambia de id al juntarse con el de la cuenta: sus tareas y carreras lo siguen")
     func rekeyed() async throws {
         let w = try await NightWorld([.claude])

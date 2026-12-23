@@ -46,13 +46,16 @@ public struct NightShift: Codable, Equatable, Sendable {
     public struct World: Sendable {
         public var now: Date
         public var isPlugged: Bool
+        /// Se está creando una rama, quizás de una que frenaste o de una carrera: git no quiere dos a la vez.
+        public var isBranching: Bool
         public var sights: [UUID: ErrandSight]
         /// Las IAs que se pueden usar.
         public var budgets: [SessionKind: Budget]
 
-        public init(now: Date, isPlugged: Bool = true, sights: [UUID: ErrandSight] = [:], budgets: [SessionKind: Budget]) {
+        public init(now: Date, isPlugged: Bool = true, isBranching: Bool = false, sights: [UUID: ErrandSight] = [:], budgets: [SessionKind: Budget]) {
             self.now = now
             self.isPlugged = isPlugged
+            self.isBranching = isBranching
             self.sights = sights
             self.budgets = budgets
         }
@@ -145,7 +148,7 @@ public struct NightShift: Codable, Equatable, Sendable {
             weeklyNow[kind] = weekly
         }
         hold = nil
-        if !isWorking { startNext(world, orders: &orders) }
+        if !isWorking, !world.isBranching { startNext(world, orders: &orders) }
         return orders
     }
 

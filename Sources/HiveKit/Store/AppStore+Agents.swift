@@ -251,7 +251,8 @@ extension AppStore {
             pause(rt)
         } else if let status = outcome.status {
             rt.mayPass = outcome.mayPass
-            rt.turnEndedAt = outcome.endsTurn ? environment.now() : nil
+            // Que después de terminar figure quieto no lo deshace: solo volver a trabajar (ver `setStatus`).
+            if outcome.endsTurn { rt.turnEndedAt = environment.now() }
             setStatus(rt, status, notify: outcome.notification, recordWork: recordWork)
         }
         if let change = outcome.quotaWait { quotaWaitChanged(change, in: rt) }
