@@ -76,6 +76,13 @@ public final class AppStore {
     /// La hoja de una carrera, o la de una nueva.
     var raceTarget: RaceTarget?
     @ObservationIgnored var afterErrandSheet: (() -> Void)?
+    /// Las revisiones, por la sesión que se revisa (ver `Review`). La última queda hasta tu próximo pedido.
+    var reviews: [UUID: Review] = [:]
+    /// Cómo estaban los archivos cuando empezó el pedido en curso, y el que se está revisando.
+    @ObservationIgnored var reviewMarks: [UUID: Task<FolderMark?, Never>] = [:]
+    @ObservationIgnored var openReviewMarks: [UUID: Task<FolderMark?, Never>] = [:]
+    /// El aviso de que terminó, mientras la revisan.
+    @ObservationIgnored var reviewNotices: [UUID: String] = [:]
     /// En qué comando se comprueba cada una.
     @ObservationIgnored var raceChecks: [UUID: UUID] = [:]
     @ObservationIgnored var errandReports: [UUID: ErrandSight] = [:]

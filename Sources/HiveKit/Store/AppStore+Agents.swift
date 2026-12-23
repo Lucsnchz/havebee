@@ -117,13 +117,15 @@ extension AppStore {
                 let place = ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)"
                 history.ensureMarkdown(session: ctx.session, place: place)
                 for entry in outcome.history {
-                    let role = entry.role == .user && InterruptedWork.isPrompt(entry.text) ? HistoryEntry.Role.system : entry.role
+                    let role = entry.role == .user && Self.isOurs(entry.text) ? HistoryEntry.Role.system : entry.role
                     history.append(HistoryEntry(date: heldNotifications == nil ? environment.now() : event.date ?? environment.now(), role: role, text: entry.text, agent: ctx.session.kind),
                                    sessionId: ctx.session.id, agentName: ctx.session.kind.label)
                 }
                 historyVersions[ctx.session.id, default: 0] += 1
-                if let prompt = outcome.history.first(where: { $0.role == .user && !InterruptedWork.isPrompt($0.text) })?.text {
+                if let prompt = outcome.history.first(where: { $0.role == .user && !Self.isOurs($0.text) })?.text {
                     autoName(ctx.session, prompt: prompt)
+                    // Codex lo cuenta recién al terminar: ahí vale cuando se pone a trabajar (ver `setStatus`).
+                    if rt.kind != .codex, !prompt.hasPrefix("<") { requestBegan(rt) }
                 }
             }
             if outcome.reply != nil || outcome.history.contains(where: { $0.role == .user }) { promptArrived(rt, outcome) }
@@ -154,6 +156,9 @@ extension AppStore {
             refreshActivity(rt)
         }
     }
+
+    /// Lo escribió Havebee, no vos.
+    private static func isOurs(_ text: String) -> Bool { InterruptedWork.isPrompt(text) || ReviewText.isMessage(text) }
 
     /// Muestra lo que está haciendo el agente (la tarjeta, la ayuda de la pestaña). Puede usar varias
     /// herramientas por segundo: se ve un cambio por segundo como mucho, y el resto lo recoge `tick`.
@@ -310,6 +315,7 @@ extension AppStore {
             rt.activityText = nil
         }
         if status == .working {
+            if rt.kind == .codex { requestBegan(rt) }
             rt.workingSince = environment.now()
             // Siguió sola: lo que dejó sin ver ya no te espera. Cuando termine, vuelve a contar.
             if rt.unseen { markSeen(rt) }
@@ -356,6 +362,7 @@ extension AppStore {
         tickPauses(now: now)
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         defer {
+            tickReviews(now: now)
             tickNight(now: now)
             tickRaces(now: now)
             updateNotes()
@@ -396,7 +403,7 @@ extension AppStore {
             heldNotifications?[id] = (body, status, label)
             return
         }
-        guard let ctx = sessionContext(id), !isQuiet(id, status: status) else { return }
+        guard let ctx = sessionContext(id), !isQuiet(id, status: status), !holdsNotice(id, status: status, body: body) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
         case .waiting, .failed: .turn

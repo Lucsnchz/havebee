@@ -209,10 +209,12 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var isScratch: Bool
     /// Fijado arriba en el riel y en el árbol (clic derecho › «Fijar arriba»), use o no hoy.
     public var pinned: Bool
+    /// Cuando una IA termina un pedido y cambió archivos, otra los revisa (ver `Review`).
+    public var reviews: Bool
 
     public init(id: UUID = UUID(), name: String, path: String, branches: [Branch] = [],
                 ignoredWorktrees: [String] = [], color: TintColor? = nil, icon: ProjectIcon? = nil,
-                commands: [ProjectCommand] = [], isScratch: Bool = false, pinned: Bool = false) {
+                commands: [ProjectCommand] = [], isScratch: Bool = false, pinned: Bool = false, reviews: Bool = false) {
         self.id = id
         self.name = name
         self.path = path
@@ -223,6 +225,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
         self.commands = commands
         self.isScratch = isScratch
         self.pinned = pinned
+        self.reviews = reviews
     }
 
     public var activeSessions: [Session] { branches.flatMap(\.activeSessions) }
@@ -254,7 +257,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
 
 extension Project {
     private enum CodingKeys: String, CodingKey {
-        case id, name, path, branches, ignoredWorktrees, color, icon, commands, isScratch, pinned
+        case id, name, path, branches, ignoredWorktrees, color, icon, commands, isScratch, pinned, reviews
     }
 
     /// Lee estados guardados por versiones anteriores de Hive (sin los campos nuevos).
@@ -271,6 +274,7 @@ extension Project {
         isScratch = try c.decodeIfPresent(Bool.self, forKey: .isScratch) ?? false
         if isScratch { name = Self.scratchName }
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        reviews = (try? c.decodeIfPresent(Bool.self, forKey: .reviews)) ?? false
     }
 }
 

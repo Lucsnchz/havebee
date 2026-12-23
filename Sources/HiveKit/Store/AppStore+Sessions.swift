@@ -681,6 +681,7 @@ extension AppStore {
     var isBusyForRestart: Bool {
         let summary = restartSummary()
         return !summary.isEmpty || !summary.unsent.isEmpty || hasOpenSheet || night.isOn || night.isWorking || races.contains(where: \.isRunning)
+            || reviews.values.contains(where: \.isActive)
     }
 
     /// Una hoja puede tener algo a medio escribir. Además, macOS no cierra una app que tiene una abierta.

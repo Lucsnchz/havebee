@@ -138,6 +138,7 @@ private struct SessionPane: View {
             if rt.isRunning, rt.status != .attention, let notice = rt.notice {
                 SessionNoticeBar(status: rt.status, notice: notice)
             }
+            ReviewBar(sessionId: sessionId, kind: ctx.session.kind)
             if rt.status.isExited {
                 ExitedBar(status: rt.status, notice: rt.notice, kind: ctx.session.kind, processStarted: rt.terminal?.hasStartedProcess ?? false,
                           startupFailure: rt.startupFailure, takesReturn: hasKeyboard) {

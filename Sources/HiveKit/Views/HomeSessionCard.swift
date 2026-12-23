@@ -87,6 +87,7 @@ struct HomeSessionCard: View {
                     // El mismo alto con o sin botón, para que los renglones de una fila queden parejos.
                     .frame(minHeight: 18)
                     if let usage { SessionUsageLine(usage: usage).justForReading() }
+                    ReviewLine(review: store.reviews[session.id]).justForReading()
                 }
             }
             .background { if expanded { open } }

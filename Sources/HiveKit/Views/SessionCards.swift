@@ -32,6 +32,7 @@ struct SessionCard: View {
                     header(style: style, status: status, unseen: unseen, fullName: false, showsText: true)
                 }
                 summaryView(Self.summary(session: session, branchName: branch.name, runtime: rt), style: style)
+                ReviewLine(review: store.reviews[session.id])
                 footer(status: status, rt: rt)
                     .font(HiveFont.meta)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -85,6 +85,7 @@ struct ErrandTexts {
         var parts: [String] = []
         if let changes = errand.changes { parts.append(Self.text(changes)) }
         if errand.worked >= 1 { parts.append(Self.duration(errand.worked)) }
+        if let review = errand.review { parts.append(review.text) }
         return parts
     }
 

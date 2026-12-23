@@ -15,6 +15,8 @@ public struct SessionStart: Codable, Hashable, Sendable {
     /// Llegó de otra computadora y acá todavía no trabajó. Su conversación trae los permisos que tenía allá y el
     /// agente los recupera al retomarla: hasta su primer turno acá, los de acá van escritos en cada lanzamiento.
     public var arrived: Bool?
+    /// Es una revisión que abrió Havebee (ver `Review`), no una segunda opinión que pediste vos.
+    public var isReview: Bool?
 
     /// Es una segunda opinión, pero no se sabe sobre cuál: sigue en solo lectura, sin el resumen de la otra charla.
     public static let unknownOriginal = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
@@ -41,6 +43,7 @@ public struct SessionStart: Codable, Hashable, Sendable {
         permissions = (try? c.decodeIfPresent(String.self, forKey: .permissions)).map { AgentPermissions(rawValue: $0) ?? .readOnly }
         promptSent = try? c.decodeIfPresent(Bool.self, forKey: .promptSent)
         arrived = try? c.decodeIfPresent(Bool.self, forKey: .arrived)
+        isReview = try? c.decodeIfPresent(Bool.self, forKey: .isReview)
         // Si viene rota sigue siendo una segunda opinión: si no, ganaría permisos.
         secondOpinionOf = c.contains(.secondOpinionOf) ? (try? c.decode(UUID.self, forKey: .secondOpinionOf)) ?? Self.unknownOriginal : nil
     }

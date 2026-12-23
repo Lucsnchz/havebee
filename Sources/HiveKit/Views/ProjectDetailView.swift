@@ -57,6 +57,10 @@ struct ProjectDetailView: View {
                         }
                     }
 
+                    if !project.isScratch {
+                        DetailSection(String(localized: "Revisión")) { ReviewSection(project: project) }
+                    }
+
                     if LaravelKitSection.isLaravel(project.path) {
                         DetailSection(String(localized: "Laravel y agentes")) {
                             LaravelKitSection(project: project)

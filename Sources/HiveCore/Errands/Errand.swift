@@ -44,6 +44,8 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public internal(set) var baseCommit: String?
     /// Lo que cambió, contado al terminar.
     public internal(set) var changes: BranchChanges.Count?
+    /// Lo que dijo la que lo revisó, si el proyecto lo pide.
+    public var review: ReviewResult?
     /// Cuánto trabajó, sin contar las pausas ni la Mac dormida.
     public internal(set) var worked: TimeInterval = 0
     var retries = 0
@@ -78,7 +80,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public var title: String { SessionTitle.from(prompt: start.prompt ?? "") ?? kind.defaultName }
 
     private enum CodingKeys: String, CodingKey {
-        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, changes, startedAt, finishedAt, worked, retries, releases, reopened
+        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, changes, review, startedAt, finishedAt, worked, retries, releases, reopened
     }
 
     /// Una fase que esta versión no conoce queda como terminada a medias: nunca se vuelve a empezar sola.
@@ -96,6 +98,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
         sessionId = try? c.decodeIfPresent(UUID.self, forKey: .sessionId)
         baseCommit = try? c.decodeIfPresent(String.self, forKey: .baseCommit)
         changes = try? c.decodeIfPresent(BranchChanges.Count.self, forKey: .changes)
+        review = try? c.decodeIfPresent(ReviewResult.self, forKey: .review)
         startedAt = try? c.decodeIfPresent(Date.self, forKey: .startedAt)
         finishedAt = try? c.decodeIfPresent(Date.self, forKey: .finishedAt)
         worked = (try? c.decodeIfPresent(TimeInterval.self, forKey: .worked)) ?? 0

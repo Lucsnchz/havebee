@@ -41,13 +41,14 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 - Cuando la IA termina un pedido **y cambió archivos**, la otra lee los cambios en solo lectura, en una pestaña a la vista.
 - Si encontró algo, se lo manda a la primera para que lo corrija. **Una sola vuelta por pedido**, para que no queden discutiendo entre ellas y gastando tu límite.
 - Si la primera te había preguntado algo, no se le manda nada: ves lo que encontró el revisor y decidís vos.
-- La tarjeta lo resume: «Codex revisó: 2 cosas, ya corregidas».
-- Se puede usar también en el trabajo de noche.
+- La tarjeta lo resume: «Codex encontró 2 cosas, ya atendidas». No dice «corregidas» porque la primera puede contestar que algo no era un error.
+- Se puede usar también en el trabajo de noche: la tarea termina cuando terminan de revisarla.
+- En una carrera no se usa: ahí cada IA ya compite con la otra.
 
 ## 3. Por dentro
 
 - **Ya existe:** crear la rama con su copia y su primer pedido, saber si una IA trabaja, terminó, pide permiso o está en pausa por el límite, leer cuánto límite queda, la segunda opinión en solo lectura, contestar a una sesión y quitar una rama con sus controles.
-- **La pieza nueva es el «encargo»:** un pedido, dónde se hace y cómo terminó. El trabajo de noche los corre en fila, la carrera a la vez, y el revisor se engancha al terminar cada uno.
+- **La pieza nueva es el «encargo»:** un pedido, dónde se hace y cómo terminó. El trabajo de noche los corre en fila, la carrera a la vez, y el revisor se engancha al terminar los de la noche.
 - **Las reglas** (qué sigue, cuándo frenar) son funciones puras en HiveCore, con pruebas y un reloj falso: una noche entera se prueba en segundos.
 - **Se guarda en esta Mac** y no se sincroniza con la cuenta. Si Havebee se cae, al abrir sabe en qué tarea iba y no repite ninguna.
 - **Gemini queda afuera:** no avisa cuándo termina ni cuándo pide permiso.

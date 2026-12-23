@@ -133,6 +133,8 @@ extension AppStore {
             if errand.phase == .paused { return .released }
             if errand.needsYou { return nil }
             if ctx.session.start?.promptSent == true { return .stalled(rt.notice ?? Self.startStalledNotice) }
+            // Termina cuando terminan de revisarla.
+            if isUnderReview(id) { return nil }
             return .finished(question: question(from: id))
         case .crashed, .dormant: return .closed
         case .exited: return errand.needsYou ? nil : .broken(String(localized: "Se cerró a medias"))
@@ -158,6 +160,10 @@ extension AppStore {
     /// Lo que no avisa por su cuenta. De noche nada: hay un solo aviso, al final. En una carrera sí, si te
     /// necesita: lo que se calla es que terminó una.
     func isQuiet(_ session: UUID, status: SessionStatus) -> Bool {
+        // La que revisa no avisa que terminó: lo cuenta la revisada.
+        if let review = reviews.first(where: { $0.value.readerId == session }) {
+            return status == .waiting || isQuiet(review.key, status: status)
+        }
         if night.errands.contains(where: { $0.sessionId == session && (night.isOn || $0.isBusy) }) { return true }
         guard status == .waiting, races.contains(where: { $0.endedAt == nil && $0.entries.contains { $0.sessionId == session } }) else { return false }
         return question(from: session) == nil
@@ -166,6 +172,11 @@ extension AppStore {
     /// Preparar la rama de un encargo tampoco avisa.
     func isQuiet(branch: Branch) -> Bool {
         allErrands.contains { $0.isBusy && $0.sessionId == nil && $0.branchName == branch.name }
+    }
+
+    func noteReview(_ result: ReviewResult, of session: UUID) {
+        guard let errand = allErrands.first(where: { $0.sessionId == session }) else { return }
+        changeErrand(errand.id) { $0.review = result }
     }
 
     // MARK: - Lo que cambió
