@@ -22,6 +22,9 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 | La IA pide permiso o te pregunta algo | No contesta por vos. La tarea queda esperándote y sigue la próxima |
 | Claude llega al límite | Esa tarea espera y sigue sola cuando se libera. Las que faltan empiezan con la otra IA, si lo marcaste |
 | Usaste el 80 % del límite semanal | No empieza más tareas, así no te levantás sin límite. El número se cambia |
+| No se sabe cuándo se libera el límite | Espera hasta 12 horas desde que empezó la noche |
+| La IA se queda callada sin decir que terminó (al despertar la Mac, por ejemplo) | No la da por lista. Si en 10 minutos no sigue, queda esperándote y sigue la próxima |
+| La frenás vos, o no se le puede escribir que siga | Queda esperándote, nunca como lista |
 | Una tarea lleva 2 horas | La frena y sigue con la próxima. No se pierde lo hecho |
 | Se cierra Havebee | Con «Que sigan trabajando sin Havebee» prendido, termina la que está en curso. Las demás esperan a que la abras |
 | La Mac se quiere dormir | No la deja mientras haya tareas, si está enchufada. Con batería no empieza ninguna |
@@ -42,6 +45,8 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 - Si encontró algo, se lo manda a la primera para que lo corrija. **Una sola vuelta por pedido**, para que no queden discutiendo entre ellas y gastando tu límite.
 - Si la primera te había preguntado algo, no se le manda nada: ves lo que encontró el revisor y decidís vos.
 - La tarjeta lo resume: «Codex encontró 2 cosas, ya atendidas». No dice «corregidas» porque la primera puede contestar que algo no era un error.
+- Revisa lo que cambió en la carpeta desde que empezó el pedido. Si ahí también tocaste algo vos u otra sesión, puede entrar en la revisión: se le avisa a las dos IAs.
+- Si la cortás, no se revisa a medias: se revisa cuando termine, junto con lo que le pidas después.
 - Se puede usar también en el trabajo de noche: la tarea termina cuando terminan de revisarla.
 - En una carrera no se usa: ahí cada IA ya compite con la otra.
 
@@ -51,6 +56,8 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 - **La pieza nueva es el «encargo»:** un pedido, dónde se hace y cómo terminó. El trabajo de noche los corre en fila, la carrera a la vez, y el revisor se engancha al terminar los de la noche.
 - **Las reglas** (qué sigue, cuándo frenar) son funciones puras en HiveCore, con pruebas y un reloj falso: una noche entera se prueba en segundos.
 - **Se guarda en esta Mac** y no se sincroniza con la cuenta. Si Havebee se cae, al abrir sabe en qué tarea iba y no repite ninguna.
+- **Terminada es la que lo dijo:** quedarse quieta, cortarse, que la frenes o que se libere el límite no cuentan como terminar.
+- **El tope semanal** solo actúa con las IAs que dicen cuánto usaste. Grok no lo dice: la hoja lo avisa.
 - **Gemini queda afuera:** no avisa cuándo termina ni cuándo pide permiso.
 - **Lo que escribe el revisor** le llega a la otra IA marcado como revisión, no como si lo hubieras escrito vos, y no le cambia los permisos.
 
@@ -73,6 +80,8 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 | 4 | La carrera | Los dos resultados salen del mismo commit y elegir uno no toca los demás sin confirmar |
 | 5 | El revisor | Nunca hace más de una vuelta, no contesta una pregunta que era para vos y el revisor no puede cambiar archivos |
 | 6 | Revisión independiente de todo, y la 0.4.0 armada para que la pruebes | Sin hallazgos graves abiertos |
+
+Al 22/12/2026 están las etapas 1, 2, 4, 5 y la revisión independiente de la 6: encontró 26 cosas, 10 graves, todas atendidas y casi todas con su prueba. Falta la 3.
 
 ## 6. Riesgos
 
