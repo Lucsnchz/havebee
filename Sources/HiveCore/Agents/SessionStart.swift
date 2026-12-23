@@ -112,7 +112,7 @@ public struct SessionStart: Codable, Hashable, Sendable {
         }
         // Una segunda opinión va en solo lectura, diga lo que diga lo guardado.
         if let permissions = secondOpinionOf == nil ? permissions : .readOnly { args += permissions.arguments(for: kind) }
-        return args
+        return args + unattended(for: kind)
     }
 
     /// Qué quieren decir los permisos elegidos, debajo del selector.
@@ -136,7 +136,13 @@ public struct SessionStart: Codable, Hashable, Sendable {
             return effort + permissions.arguments(replacingSavedFor: kind)
         }
         let repeated = secondOpinionOf != nil ? AgentPermissions.readOnly : isClaude && permissions == .ask ? .ask : nil
-        return effort + (repeated?.arguments(for: kind) ?? [])
+        return effort + (repeated?.arguments(for: kind) ?? []) + unattended(for: kind)
+    }
+
+    /// La que revisa sola no tiene a quién preguntarle, y nadie más le puede abrir la puerta: lo que su solo lectura no
+    /// permite, no lo hace. (Codex podría tener configurado quien apruebe por vos.)
+    private func unattended(for kind: SessionKind) -> [String] {
+        isReview == true && kind == .codex ? ["--ask-for-approval", "never"] : []
     }
 
     /// El pedido como los últimos argumentos. El `--` va siempre: sin él, uno que empieza con un guion

@@ -110,6 +110,19 @@ struct SessionStartTests {
         #expect(SessionStart(permissions: .ask).resumeOptions(for: .grok).isEmpty)
     }
 
+    @Test("La que revisa sola no puede pedir que le abran la puerta, ni a vos ni a quien tengas configurado")
+    func reviewerNeverAsks() {
+        var start = SessionStart(prompt: "Revisá", permissions: .readOnly, secondOpinionOf: UUID())
+        for isReview in [nil, true] as [Bool?] {
+            start.isReview = isReview
+            for resuming in [false, true] {
+                let args = plan(.codex, start, agentId: resuming ? "a" : nil, exists: resuming).args
+                #expect(args.contains("read-only") && args.contains("never") == (isReview == true))
+                #expect(!plan(.claude, start, agentId: "a", exists: resuming).args.contains("never"))
+            }
+        }
+    }
+
     @Test("Una segunda opinión vuelve en solo lectura con cualquiera, digan lo que digan los permisos guardados",
           arguments: [(SessionKind.claude, ["--permission-mode", "plan"]), (.codex, ["--sandbox", "read-only"]), (.grok, ["--permission-mode", "plan"])])
     func opinionResumes(kind: SessionKind, restriction: [String]) {
