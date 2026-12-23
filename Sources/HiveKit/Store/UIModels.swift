@@ -144,6 +144,12 @@ public struct DiffTarget: Identifiable {
     public let directory: String
     public let files: [File]
     public var selected: Int
+    /// Muestra todo lo que cambió desde ese commit, no solo lo que falta guardar en uno.
+    var base: String?
+
+    static func make(directory: String, changes: BranchChanges) -> DiffTarget {
+        DiffTarget(directory: directory, files: changes.changes.map { File(change: $0, staged: false) }, selected: 0, base: changes.base)
+    }
 
     /// Preparados primero y después los cambios, como en la lista; abre en `change`.
     public static func make(directory: String, status: GitStatus, change: GitChange, staged: Bool) -> DiffTarget {

@@ -412,7 +412,10 @@ struct DiffSheet: View {
         let file = target.files[selected]
         let dir = target.directory
         let git = store.git
-        diff = await Task.detached { git.diff(for: file.change, staged: file.staged, in: dir) }.value
+        let base = target.base
+        diff = await Task.detached {
+            base.map { git.diff(for: file.change, since: $0, in: dir) } ?? git.diff(for: file.change, staged: file.staged, in: dir)
+        }.value
     }
 
     private func move(_ delta: Int) {

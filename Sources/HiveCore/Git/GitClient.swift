@@ -12,6 +12,9 @@ public protocol GitClient: Sendable {
     func status(_ dir: String) -> GitStatus?
     func recentCommits(_ dir: String, limit: Int) -> [GitCommit]
     func diff(for change: GitChange, staged: Bool, in dir: String) -> FileDiff
+    /// Todo lo que cambió desde un commit, y el diff de un archivo desde ahí.
+    func changes(since base: String, in dir: String) -> BranchChanges?
+    func diff(for change: GitChange, since base: String, in dir: String) -> FileDiff
     func isValidBranchName(_ name: String, in dir: String) -> Bool
     func initRepository(_ dir: String) -> CommandResult
     func createBranch(_ name: String, from base: String, in dir: String) -> CommandResult
@@ -63,6 +66,8 @@ extension GitClient {
     private var unavailable: CommandResult { CommandResult(status: -1, stderr: String(localized: "Esta operación de git no está disponible.")) }
     public func head(_ dir: String) -> GitHead { currentBranch(dir).map(GitHead.branch) ?? .none }
     public func revision(_ ref: String, in dir: String) -> String? { nil }
+    public func changes(since base: String, in dir: String) -> BranchChanges? { nil }
+    public func diff(for change: GitChange, since base: String, in dir: String) -> FileDiff { FileDiff() }
     public func commitsNotMerged(branch: String, into base: String, in dir: String) -> Int? { nil }
     public func branchesMerged(_ branches: [String], into base: String, in dir: String) -> [String: String]? { nil }
     public func hasOwnCommits(_ branch: String, tip: String, mergedInto base: String, in dir: String) -> Bool { false }
