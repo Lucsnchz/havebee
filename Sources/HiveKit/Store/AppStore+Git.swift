@@ -142,8 +142,8 @@ extension AppStore {
 
     /// Crea o agrega una rama. Devuelve el error a mostrar, o nil si salió bien. En un worktree nuevo
     /// copia los archivos ignorados que necesita (si se pidió), corre la preparación en la esquinita
-    /// y avisa qué copió.
-    public func createBranch(_ request: NewBranchRequest) async -> String? {
+    /// y avisa qué copió. `quietly`: sin sacarte de donde estás ni mostrar nada.
+    public func createBranch(_ request: NewBranchRequest, quietly: Bool = false) async -> String? {
         guard let project = project(request.projectId) else { return String(localized: "No encontré el proyecto.") }
         if let existing = project.branches.first(where: { $0.name == request.name }), hasRunningWork(existing) {
             return String(localized: "Cerrá las sesiones y comandos de esta rama antes de crear su worktree.")
@@ -187,13 +187,13 @@ extension AppStore {
                 p.branches.append(branch)
             }
         }
-        expanded.formUnion([project.id, branch.id])
+        if !quietly { expanded.formUnion([project.id, branch.id]) }
         scheduleSave()
-        select(.branch(branch.id))
+        if !quietly { select(.branch(branch.id)) }
         refreshGit()
         // setupCommand nil: la casilla «Preparar» estaba apagada.
-        if prepared.setupCommand != nil { retryPreparation(branch.id) }
-        if !prepared.copiedFiles.isEmpty {
+        if prepared.setupCommand != nil { retryPreparation(branch.id, quietly: quietly) }
+        if !quietly, !prepared.copiedFiles.isEmpty {
             showNotice(String(localized: "Copié \(WorktreeIncludes.summary(prepared.copiedFiles)) a «\(branch.name)»"))
         }
         if prepared.setupCommand == nil, let kind = request.firstSession {

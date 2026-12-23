@@ -935,6 +935,16 @@
         }
       }
     },
+    "%lld hechas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld done"
+          }
+        }
+      }
+    },
     "%lld horas": {
       "localizations": {
         "en": {
@@ -981,6 +991,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld need permission"
+          }
+        }
+      }
+    },
+    "%lld no terminaron": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld didn’t finish"
           }
         }
       }
@@ -1191,6 +1211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld sessions working"
+          }
+        }
+      }
+    },
+    "%lld sin empezar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld not started"
           }
         }
       }
@@ -1419,6 +1449,16 @@
         }
       }
     },
+    "1 hecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 done"
+          }
+        }
+      }
+    },
     "1 hora": {
       "localizations": {
         "en": {
@@ -1469,6 +1509,16 @@
         }
       }
     },
+    "1 no terminó": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 didn’t finish"
+          }
+        }
+      }
+    },
     "1 renglón por paso": {
       "localizations": {
         "en": {
@@ -1515,6 +1565,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 session"
+          }
+        }
+      }
+    },
+    "1 sin empezar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 not started"
           }
         }
       }
@@ -5600,6 +5660,16 @@
         }
       }
     },
+    "El proyecto ya no está en Havebee": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project is no longer in Havebee"
+          }
+        }
+      }
+    },
     "El repo no tiene remotos.": {
       "localizations": {
         "en": {
@@ -9660,6 +9730,16 @@
         }
       }
     },
+    "No encontré %@ en esta computadora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn’t find %@ on this computer"
+          }
+        }
+      }
+    },
     "No encontré `%@` en tu PATH.": {
       "localizations": {
         "en": {
@@ -9766,6 +9846,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This worktree's folder can't be found"
+          }
+        }
+      }
+    },
+    "No encuentro la carpeta de la rama": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I can’t find the branch folder"
           }
         }
       }
@@ -10080,6 +10170,16 @@
         }
       }
     },
+    "No pude abrir su sesión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn’t open its session"
+          }
+        }
+      }
+    },
     "No pude adelantar «%@»: %@": {
       "localizations": {
         "en": {
@@ -10316,6 +10416,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't save the text"
+          }
+        }
+      }
+    },
+    "No pude guardar el trabajo de noche": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn’t save the overnight work"
           }
         }
       }
@@ -10716,6 +10826,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You don't have any. Write a reply and save it from here."
+          }
+        }
+      }
+    },
+    "No terminó la preparación de su rama": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its branch setup didn’t finish"
           }
         }
       }
@@ -12170,6 +12290,16 @@
         }
       }
     },
+    "Quitaste su sesión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You removed its session"
+          }
+        }
+      }
+    },
     "Quitaste «%@» de Havebee": {
       "localizations": {
         "en": {
@@ -13010,6 +13140,46 @@
         }
       }
     },
+    "Se cerró a medias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It closed halfway through"
+          }
+        }
+      }
+    },
+    "Se cerró a medias y no encuentro su conversación": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It closed halfway through and I can’t find its conversation"
+          }
+        }
+      }
+    },
+    "Se cerró a medias y no se pudo volver a abrir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It closed halfway through and couldn’t be reopened"
+          }
+        }
+      }
+    },
+    "Se cerró a mitad de la tarea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It closed in the middle of the task"
+          }
+        }
+      }
+    },
     "Se cerró sola": {
       "localizations": {
         "en": {
@@ -13466,6 +13636,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "The worktree deletion went ahead anyway."
+          }
+        }
+      }
+    },
+    "Seguí con lo que estabas haciendo.": {
+      "comment": "Se le escribe al agente",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with what you were doing."
           }
         }
       }
@@ -14666,6 +14847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finished with code %d"
+          }
+        }
+      }
+    },
+    "Terminó el trabajo de noche": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overnight work is done"
           }
         }
       }
@@ -17597,6 +17788,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "yes"
+          }
+        }
+      }
+    },
+    "tarea": {
+      "comment": "Nombre de una rama",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "task"
           }
         }
       }

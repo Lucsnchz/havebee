@@ -86,7 +86,7 @@ extension AppStore {
     /// si no encontró el proyecto, la rama o su carpeta.
     @discardableResult
     public func runScript(name: String, command: String, projectId: UUID, branchId: UUID,
-                          environment extra: [String: String] = [:]) -> UUID? {
+                          environment extra: [String: String] = [:], quietly: Bool = false) -> UUID? {
         guard let project = project(projectId), let branch = project.branches.first(where: { $0.id == branchId }) else { return nil }
         let dir = project.directory(for: branch)
         let run = CommandRun(projectId: project.id, branchId: branch.id, branchName: branch.name, commandId: UUID(),
@@ -94,7 +94,7 @@ extension AppStore {
         guard folderExists(dir, project: project, branch: branch, warnKey: run.id) else { return nil }
         start(run)
         commandRuns.append(run)
-        showRun(run.id)
+        if !quietly { showRun(run.id) }
         return run.id
     }
 
@@ -189,9 +189,10 @@ extension AppStore {
     /// fondo y avisa: no te saca de donde estás ni se lleva lo que venías escribiendo.
     private func preparationEnded(_ branchId: UUID, run: CommandRun) {
         guard let ctx = branchContext(branchId) else { return }
+        let isQuiet = isQuietAtNight(branch: ctx.branch)
         guard run.exitCode == 0 else {
             // En la rama ya se ve que quedó pendiente, con «Reintentar».
-            if !run.stopRequested, !(environment.isAppActive() && selection == .branch(branchId)) {
+            if !run.stopRequested, !isQuiet, !(environment.isAppActive() && selection == .branch(branchId)) {
                 postNotification(about: ctx, subtitle: String(localized: "La preparación no terminó"),
                                  body: String(localized: "La rama y sus archivos están guardados. Mirá qué falló y volvé a intentar."))
             }
@@ -209,7 +210,7 @@ extension AppStore {
             if let firstSession { requestNewSession(branchId: branchId, kind: firstSession, start: firstStart) }
         } else if let firstSession, let branch = branchContext(branchId)?.branch {
             openInBackground(firstSession, start: firstStart, in: branch)
-        } else {
+        } else if !isQuiet {
             postNotification(about: ctx, subtitle: String(localized: "Lista para usar"), body: String(localized: "Terminó la preparación de la rama."))
         }
     }
@@ -220,16 +221,16 @@ extension AppStore {
                                   subtitle: subtitle, body: body, kind: .info)
     }
 
-    func retryPreparation(_ branchId: UUID) {
+    func retryPreparation(_ branchId: UUID, quietly: Bool = false) {
         guard let ctx = branchContext(branchId), let command = ctx.branch.setupCommand,
               let path = ctx.branch.worktreePath, !removingBranches.contains(branchId) else { return }
         if let runId = preparationRuns[branchId], let run = commandRuns.first(where: { $0.id == runId }) {
             if !run.running { restartRun(runId) }
-            showRun(runId)
+            if !quietly { showRun(runId) }
             return
         }
         if let runId = runScript(name: String(localized: "Preparar \(ctx.branch.name)"), command: command, projectId: ctx.project.id, branchId: branchId,
-                                 environment: ProjectScripts.environment(rootPath: ctx.project.path, worktreePath: path, branch: ctx.branch.name)) {
+                                 environment: ProjectScripts.environment(rootPath: ctx.project.path, worktreePath: path, branch: ctx.branch.name), quietly: quietly) {
             preparationRuns[branchId] = runId
         }
     }

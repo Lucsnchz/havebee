@@ -45,6 +45,7 @@ public struct HivePaths: Sendable, Equatable {
     public var backupsDir: URL { root.appendingPathComponent("backups", isDirectory: true) }
     public var iconsDir: URL { root.appendingPathComponent("icons", isDirectory: true) }
     /// Las copias del guardián y por dónde se le habla (ver `GuardianHost`).
+    public var nightFile: URL { root.appendingPathComponent("night.json") }
     public var guardianDir: URL { root.appendingPathComponent("guardian", isDirectory: true) }
     public var geminiDir: URL { root.appendingPathComponent("gemini", isDirectory: true) }
 }

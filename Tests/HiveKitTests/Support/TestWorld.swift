@@ -107,6 +107,9 @@ final class TestWorld {
     var quitChoice: QuitChoice?
     var settings = AppSettings()
     var appActive = false
+    var pluggedIn = true
+    /// Si le pidió a la Mac que no se duerma.
+    private(set) var isKeptAwake = false
     var now = Date.reference
     var badge: String?
     var currentEvent: NSEvent?
@@ -163,6 +166,8 @@ final class TestWorld {
         environment.guardian = guardian
         environment.quitChoice = { [weak self] in self?.quitChoice }
         environment.allowsLocalRemotes = true
+        environment.isPluggedIn = { [weak self] in self?.pluggedIn ?? true }
+        environment.keepAwake = { [weak self] in self?.isKeptAwake = $0 }
         environment.currentEvent = { [weak self] in self?.currentEvent }
         return environment
     }

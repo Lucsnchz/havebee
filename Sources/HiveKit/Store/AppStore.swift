@@ -68,6 +68,12 @@ public final class AppStore {
     /// Comandos del proyecto corriendo (en la esquina de la ventana).
     public internal(set) var commandRuns: [CommandRun] = []
     var preparationRuns: [UUID: UUID] = [:]
+    /// El trabajo de noche (ver `AppStore+Night`).
+    var night = NightShift()
+    @ObservationIgnored var nightReports: [UUID: ErrandSight] = [:]
+    @ObservationIgnored var nightTicks = 0
+    /// Lo último que se supo del uso de cada cuenta.
+    @ObservationIgnored var lastUsage: [SessionKind: UsageSnapshot] = [:]
     /// Mientras se pone al día con lo que pasó sin Havebee: lo último que avisaría cada sesión (ver `catchUp`).
     @ObservationIgnored var heldNotifications: [UUID: (body: String, status: SessionStatus, label: String?)]?
     var repositoryBranches: [UUID: RepositoryBranches] = [:]
@@ -229,6 +235,7 @@ public final class AppStore {
         homeReplies = HomeReplies(defaults: environment.defaults, currentEvent: environment.currentEvent)
         loginPATH = environment.cachedLoginPATH
         load()
+        loadNight()
         trackMenuProjects()
         account.onPhaseChange = { [weak self] phase in self?.accountPhaseChanged(phase) }
     }
@@ -478,6 +485,11 @@ public final class AppStore {
     func openFromNotification(_ id: UUID) {
         if id == Self.accountNotificationId {
             openAccountSettings()
+            return
+        }
+        if id == Self.nightNotificationId {
+            NSApp?.activate(ignoringOtherApps: true)
+            select(nil)
             return
         }
         if id == Self.usageNotificationId {

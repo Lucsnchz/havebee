@@ -247,6 +247,7 @@ extension AppStore {
         if outcome.status == .paused {
             pause(rt)
         } else if let status = outcome.status {
+            rt.mayPass = outcome.mayPass
             setStatus(rt, status, notify: outcome.notification, recordWork: recordWork)
         }
         if let change = outcome.quotaWait { quotaWaitChanged(change, in: rt) }
@@ -354,7 +355,10 @@ extension AppStore {
         for rt in runtimes.values where !rt.kind.isAgent { tickTerminal(rt, now: now) }
         tickPauses(now: now)
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
-        defer { updateNotes() }
+        defer {
+            tickNight(now: now)
+            updateNotes()
+        }
         for rt in runtimes.values where rt.isRunning {
             if rt.heldTurn?.tick(at: now, signal: rt.turnSignal, lastOutput: rt.lastOutput) == true { finishHeldTurn(rt) }
         }
@@ -391,7 +395,7 @@ extension AppStore {
             heldNotifications?[id] = (body, status, label)
             return
         }
-        guard let ctx = sessionContext(id) else { return }
+        guard let ctx = sessionContext(id), !isQuietAtNight(id) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
         case .waiting, .failed: .turn

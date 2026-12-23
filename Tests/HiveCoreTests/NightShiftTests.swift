@@ -67,7 +67,7 @@ struct NightShiftTests {
     }
 
     @Test func aPermissionOrAQuestionWaitsForYouAndTheNextOneStarts() {
-        for sight in [ErrandSight.permission, .finished(asks: true), .stalled("Pregunta si confiás en la carpeta")] {
+        for sight in [ErrandSight.permission("Bash: rm -rf build"), .finished(asks: true), .stalled("Pregunta si confiás en la carpeta")] {
             var night = Night([.claude, .claude])
             night.start(0)
             night.sights[night.ids[0]] = sight
@@ -247,7 +247,7 @@ struct NightShiftTests {
         night.run()
         night.sights[night.ids[0]] = .closed
         #expect(night.run() == [.ended])
-        #expect(night.phases == [.failed])
+        #expect(night.phases == [.question])
     }
 
     @Test func aBranchThatCannotBeCreatedDoesNotStopTheNight() {

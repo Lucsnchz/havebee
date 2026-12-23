@@ -9,6 +9,7 @@ extension AppStore {
 
     func warnAboutUsage(_ accounts: [UsageSnapshot]) {
         guard !isShuttingDown else { return }
+        for account in accounts { lastUsage[account.agent] = account }
         let now = environment.now()
         let saved = UsageWarnings(saved: environment.defaults.dictionary(forKey: Self.usageWarningsKey) as? [String: Double] ?? [:])
         var warnings = saved

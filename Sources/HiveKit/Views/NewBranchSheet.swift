@@ -520,7 +520,7 @@ struct NewBranchSheet: View {
         let hasCert = ProjectScripts.securesWorktree(location: currentLocation, herdServesParent: herdServesParent, mainHasCert: mainHasCert)
         let herd = herd
         let wantsDatabase = ownDatabase && copyIgnored
-        let derived = await Task.detached(priority: .userInitiated) { () -> (error: String?, sibling: String, nested: String, setup: ProjectScripts.Script?, url: String?, database: WorktreeDatabase?) in
+        let (error, derived) = await Task.detached(priority: .userInitiated) { () -> (String?, WorktreeRecipe) in
             var error: String?
             if checkName {
                 if hive.contains(candidate) {
@@ -532,25 +532,11 @@ struct NewBranchSheet: View {
                 }
             }
             let forPath = candidate.isEmpty ? String(localized: "rama") : candidate
-            let sibling = GitParsing.worktreePath(for: forPath, projectPath: projectPath, style: .sibling)
-            let nested = GitParsing.worktreePath(for: forPath, projectPath: projectPath, style: .nested)
-            let folder = ((currentLocation == .sibling ? sibling : nested) as NSString).lastPathComponent
-            var setup = ProjectScripts.resolve(projectPath: projectPath, folder: folder, mainHasCert: hasCert).setup
-            var url: String?
-            var database: WorktreeDatabase?
-            if setup?.origin == .suggested, LaravelWorktreeSetup.detects(projectPath) {
-                let worktreePath = currentLocation == .sibling ? sibling : nested
-                let plan = LaravelWorktreeSetup.make(projectPath: projectPath, worktreePath: worktreePath, herd: herd, ownDatabase: wantsDatabase)
-                setup = .init(command: plan.command, origin: .suggested)
-                url = plan.url
-                database = LaravelWorktreeSetup.readFile((projectPath as NSString).appendingPathComponent(".env")).flatMap {
-                    WorktreeDatabase.plan(env: $0, projectPath: projectPath, worktreePath: worktreePath)
-                }
-            }
-            return (error, sibling, nested, setup, url, database)
+            return (error, WorktreeRecipe(projectPath: projectPath, branch: forPath, location: currentLocation, certified: hasCert,
+                                          herd: herd, ownDatabase: wantsDatabase))
         }.value
         guard !Task.isCancelled else { return }
-        nameError = derived.error
+        nameError = error
         siblingPath = derived.sibling
         nestedPath = derived.nested
         if !setupEdited {

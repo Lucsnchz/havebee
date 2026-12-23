@@ -216,3 +216,6 @@ El guardián no pudo abrir la terminal: \(error.rawValue)
 HiveMenu/MenuApp.swift
 Havebee: \(summary)
 Havebee
+
+HiveKit/Services/PowerSource.swift
+Havebee: trabajo de noche

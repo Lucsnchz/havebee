@@ -106,7 +106,7 @@ extension AppStore {
         }
     }
 
-    private func addSession(to branchId: UUID, kind: SessionKind, start: SessionStart?) -> Session? {
+    func addSession(to branchId: UUID, kind: SessionKind, start: SessionStart?) -> Session? {
         guard let ctx = branchContext(branchId), ctx.branch.setupCommand == nil, !removingBranches.contains(branchId) else { return nil }
         let name = start?.secondOpinionOf == nil ? ctx.branch.nextSessionName(for: kind) : ctx.branch.nextSecondOpinionName
         let session = Session(name: name, kind: kind, createdAt: environment.now(),

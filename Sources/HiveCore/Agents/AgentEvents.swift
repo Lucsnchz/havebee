@@ -95,6 +95,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public var status: SessionStatus?
     /// Texto del aviso si la sesión pasa a esperarte y no la estás mirando.
     public var notification: String?
+    /// El turno se cortó por algo que suele pasar solo: vale la pena pedirle que siga.
+    public var mayPass = false
     /// Nuevo ID de conversación del agente (cambia con /clear o /new).
     public var agentSessionId: String?
     /// Mensajes para el historial, en orden.
@@ -135,7 +137,7 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public static func == (a: AgentEventOutcome, b: AgentEventOutcome) -> Bool {
         a.status == b.status && a.notification == b.notification && a.agentSessionId == b.agentSessionId
             && a.history.map(\.role) == b.history.map(\.role) && a.history.map(\.text) == b.history.map(\.text)
-            && a.reply == b.reply && a.touchesActivity == b.touchesActivity
+            && a.mayPass == b.mayPass && a.reply == b.reply && a.touchesActivity == b.touchesActivity
             && a.transcript?.conversationId == b.transcript?.conversationId && a.transcript?.path == b.transcript?.path
             && a.permissionRequest == b.permissionRequest && a.permissionSettled == b.permissionSettled
             && a.quotaWait == b.quotaWait
@@ -271,6 +273,7 @@ public enum AgentEventInterpreter {
             } else {
                 outcome.status = .failed
                 outcome.notification = stopFailureText(error)
+                outcome.mayPass = passes(error)
             }
             outcome.transcript = transcript(payload, agentSessionId: agentSessionId)
         case ("grok", let name):
@@ -369,6 +372,7 @@ public enum AgentEventInterpreter {
             outcome.backgroundAgents = 0
             outcome.backgroundCommands = 0
             outcome.notification = stopFailureText(error, provider: "xAI")
+            outcome.mayPass = passes(error)
         case "StopCancelled":
             // Lo cortaste vos (Esc): te toca, sin aviso.
             outcome.status = .waiting
@@ -403,6 +407,11 @@ public enum AgentEventInterpreter {
         case "cloud_credential_error": String(localized: "Tus credenciales de la nube no sirven: renovalas y reintentá")
         default: String(localized: "Un error frenó el turno: fijate qué dice la terminal y reintentá")
         }
+    }
+
+    /// Un servicio saturado, una respuesta que quedó larga o algo que no se conoce (la red). No una cuenta para revisar.
+    static func passes(_ error: String) -> Bool {
+        ["overloaded", "server_error", "max_output_tokens", "unknown"].contains(error)
     }
 
     /// Por qué se cortó, para seguir a «Se cortó:» en el historial («llegaste al límite de uso»).

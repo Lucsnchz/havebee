@@ -29,6 +29,8 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public var projectId: UUID
     public var kind: SessionKind
     public var start: SessionStart
+    /// De qué rama sale (nil: la principal).
+    public var base: String?
     public internal(set) var phase = Phase.waiting
     public internal(set) var until: Date?
     /// Por qué no terminó, para mostrar.
@@ -38,6 +40,8 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public internal(set) var sessionId: UUID?
     public internal(set) var startedAt: Date?
     public internal(set) var finishedAt: Date?
+    /// El commit del que salió su rama, para saber qué cambió.
+    public internal(set) var baseCommit: String?
     /// Cuánto trabajó, sin contar las pausas ni la Mac dormida.
     public internal(set) var worked: TimeInterval = 0
     var retries = 0
@@ -46,11 +50,12 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     /// Recién se le escribió: lo que diga su estado puede ser de antes.
     var nudgedAt: Date?
 
-    public init(id: UUID = UUID(), projectId: UUID, kind: SessionKind, start: SessionStart) {
+    public init(id: UUID = UUID(), projectId: UUID, kind: SessionKind, start: SessionStart, base: String? = nil) {
         self.id = id
         self.projectId = projectId
         self.kind = kind
         self.start = start
+        self.base = base
     }
 
     /// Mientras haya uno así no empieza otro.
@@ -71,7 +76,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public var title: String { SessionTitle.from(prompt: start.prompt ?? "") ?? kind.defaultName }
 
     private enum CodingKeys: String, CodingKey {
-        case id, projectId, kind, start, phase, until, note, branchName, sessionId, startedAt, finishedAt, worked, retries, releases, reopened
+        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, startedAt, finishedAt, worked, retries, releases, reopened
     }
 
     /// Una fase que esta versión no conoce queda como terminada a medias: nunca se vuelve a empezar sola.
@@ -81,11 +86,13 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
         projectId = try c.decode(UUID.self, forKey: .projectId)
         kind = try c.decode(SessionKind.self, forKey: .kind)
         start = try c.decode(SessionStart.self, forKey: .start)
+        base = try? c.decodeIfPresent(String.self, forKey: .base)
         phase = (try? c.decode(Phase.self, forKey: .phase)) ?? .failed
         until = try? c.decodeIfPresent(Date.self, forKey: .until)
         note = try? c.decodeIfPresent(String.self, forKey: .note)
         branchName = try? c.decodeIfPresent(String.self, forKey: .branchName)
         sessionId = try? c.decodeIfPresent(UUID.self, forKey: .sessionId)
+        baseCommit = try? c.decodeIfPresent(String.self, forKey: .baseCommit)
         startedAt = try? c.decodeIfPresent(Date.self, forKey: .startedAt)
         finishedAt = try? c.decodeIfPresent(Date.self, forKey: .finishedAt)
         worked = (try? c.decodeIfPresent(TimeInterval.self, forKey: .worked)) ?? 0
@@ -104,7 +111,7 @@ public enum ErrandSight: Equatable, Sendable {
     case finished(asks: Bool)
     /// Pregunta algo al abrirse y no empezó con el pedido.
     case stalled(String)
-    case permission
+    case permission(String?)
     case paused(until: Date?)
     /// El límite se liberó y espera que le escriban.
     case released

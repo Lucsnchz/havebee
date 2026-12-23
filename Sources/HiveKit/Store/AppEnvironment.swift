@@ -71,6 +71,10 @@ public struct AppEnvironment {
     var quitChoice: () -> QuitChoice? = { QuitChoice.read() }
     /// Donde viven los ajustes que viajan con la cuenta (los tests usan uno propio).
     public var defaults: UserDefaults = .standard
+    /// Si la Mac está enchufada.
+    var isPluggedIn: () -> Bool = { true }
+    /// No dejar que se duerma, o volver a dejarla.
+    var keepAwake: (Bool) -> Void = { _ in }
     /// Clonar también de una carpeta de esta computadora (los tests).
     public var allowsLocalRemotes = false
     /// El evento en curso (los tests ponen el suyo).
@@ -147,6 +151,8 @@ public struct AppEnvironment {
             directories: FSEventsDirectoryWatcher(),
             handoff: handoff,
             account: .live(deviceName: handoff.machine.name, environment: env))
+        live.isPluggedIn = { PowerSource.isPluggedIn }
+        live.keepAwake = { PowerSource.shared.keepAwake($0) }
         live.guardian = GuardianHost(source: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/guardian.bundle"), directory: paths.guardianDir)?.access
         return live
     }

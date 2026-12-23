@@ -20,6 +20,8 @@ public final class SessionRuntime {
     /// está en pausa o cómo seguir cuando se liberó el límite (nil si no hay nada que explicar).
     public var notice: String? { status.needsYou || status == .paused ? statusNotice : nil }
     var statusNotice: String?
+    /// Se cortó por algo que suele pasar solo (ver `AgentEventOutcome.mayPass`).
+    @ObservationIgnored var mayPass = false
     /// Lo que hay que contar de ella donde se la ve sin abrirla: lo que pide, por qué se cortó o qué pasó.
     var headline: String? { notice ?? (status == .working ? nil : news?.text) }
     /// El permiso que muestra la tarjeta del Inicio.

@@ -73,6 +73,7 @@ extension AgentEventInterpreter {
             // No manda `notify`: sin esto quedaba «Trabajando» hasta que la regla del silencio decía
             // «Espera tu respuesta.», como si hubiera terminado bien. (Uno que cortaste vos queda en `idle`.)
             outcome.status = .failed
+            outcome.mayPass = true
             outcome.notification = signal.message.map { String(localized: "Un error frenó el turno: \($0)") } ?? stopFailureText("unknown")
         }
         return outcome

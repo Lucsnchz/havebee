@@ -143,7 +143,12 @@ public struct NightShift: Codable, Equatable, Sendable {
     // MARK: - Lo que cuenta quien cumple las órdenes
 
     public mutating func named(_ id: UUID, branch: String) { change(id) { $0.branchName = branch } }
-    public mutating func opened(_ id: UUID, session: UUID) { change(id) { $0.sessionId = session } }
+    public mutating func opened(_ id: UUID, session: UUID, baseCommit: String? = nil) {
+        change(id) {
+            $0.sessionId = session
+            $0.baseCommit = baseCommit
+        }
+    }
 
     /// Al abrir Havebee. Uno que estaba creando su rama vuelve a la lista: su pedido no llegó a salir.
     public mutating func recover(branchExists: (Errand) -> Bool) {
@@ -228,8 +233,9 @@ public struct NightShift: Codable, Equatable, Sendable {
         case .stalled(let text):
             move(to: .question)
             errand.note = text
-        case .permission:
-            if errand.phase != .permission { move(to: .permission) }
+        case .permission(let text):
+            move(to: .permission)
+            errand.note = text
         case .paused(let until):
             move(to: .paused, until: until)
         case .released:
@@ -251,7 +257,13 @@ public struct NightShift: Codable, Equatable, Sendable {
                 finish(.failed, text)
             }
         case .closed:
-            guard isOn, !errand.reopened else { return finish(.failed, String(localized: "Se cerró a medias")) }
+            // Ya te estaba esperando: sigue ahí para cuando la abras.
+            guard !errand.needsYou else { return }
+            guard isOn, !errand.reopened else {
+                move(to: .question)
+                errand.note = String(localized: "Se cerró a mitad de la tarea")
+                return
+            }
             errand.reopened = true
             move(to: .launching)
             orders.append(.reopen(errand.id))
