@@ -1,6 +1,6 @@
 # Spec: trabajo de noche, carrera entre IAs y revisor automático
 
-Estado: **a aprobar** (22/12/2026). Sale en la 0.4.0: la 0.3.0 queda como está, para que la pruebes sin nada nuevo encima.
+Estado: **aprobado** (22/12/2026), con V1 y V2 como se recomendaba. Sale en la 0.4.0: la 0.3.0 queda como está, para que la pruebes sin nada nuevo encima.
 
 ## 1. Objetivo
 
