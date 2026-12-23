@@ -41,7 +41,9 @@ public struct Race: Codable, Identifiable, Equatable, Sendable {
     public var isRunning: Bool { checking != nil || entries.contains { $0.isBusy || $0.phase == .waiting } }
 
     /// Las que no elegiste.
-    public var others: [Errand] { entries.filter { $0.id != chosen } }
+    public var others: [Errand] { others(than: chosen) }
+
+    public func others(than id: UUID?) -> [Errand] { entries.filter { $0.id != id } }
 
     // MARK: - Lo que hacés vos
 

@@ -196,6 +196,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header(now)
+                    ForEach(store.races) { RacePanel(race: $0) }
                     if !store.night.errands.isEmpty { NightPanel() }
                     if groups.isEmpty {
                         emptyState
@@ -270,10 +271,14 @@ struct HomeView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            // Con tareas en la lista, el panel de abajo ya lleva a ella.
-            if store.night.errands.isEmpty, !store.repoProjects.isEmpty {
-                Button { store.showsNight = true } label: { Label("Trabajo de noche", systemImage: "moon.stars") }
-                    .help("Dejar tareas para que las IAs las hagan solas, de a una")
+            if !store.repoProjects.isEmpty {
+                Button { store.raceTarget = .new } label: { Label("Nueva carrera", systemImage: "flag.checkered") }
+                    .help("El mismo pedido a dos o tres IAs, para quedarte con el mejor resultado")
+                // Con tareas en la lista, el panel de abajo ya lleva a ella.
+                if store.night.errands.isEmpty {
+                    Button { store.showsNight = true } label: { Label("Trabajo de noche", systemImage: "moon.stars") }
+                        .help("Dejar tareas para que las IAs las hagan solas, de a una")
+                }
             }
         }
     }

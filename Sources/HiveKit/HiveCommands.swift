@@ -86,6 +86,8 @@ struct HiveCommands: Commands {
         Button("Nueva sesión con un pedido…") { HiveNavigator.newSessionWithPrompt(store) }
             .hiveShortcut(.newSessionWithPrompt)
             .disabled(target == nil)
+        Button("Nueva carrera…") { store.raceTarget = .new }
+            .disabled(store.repoProjects.isEmpty)
         Button("Trabajo de noche…") { store.showsNight = true }
         Menu("Nueva sesión de…") {
             // Un ítem deshabilitado no se puede tocar para volver a revisar: se revisa al volver a

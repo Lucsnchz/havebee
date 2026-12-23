@@ -535,6 +535,22 @@
         }
       }
     },
+    "%@ · todas salen del commit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · all start from commit %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · todas salen del commit %2$@"
+          }
+        }
+      }
+    },
     "%@%@": {
       "localizations": {
         "es": {
@@ -1134,6 +1150,16 @@
         }
       }
     },
+    "%lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s"
+          }
+        }
+      }
+    },
     "%lld sacadas": {
       "localizations": {
         "en": {
@@ -1355,7 +1381,21 @@
         }
       }
     },
+    "+": {
+      "shouldTranslate": false
+    },
     "+%lld": {
+      "shouldTranslate": false
+    },
+    "+%lld −%lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "+%1$lld −%2$lld"
+          }
+        }
+      },
       "shouldTranslate": false
     },
     ", corriendo %@": {
@@ -2210,6 +2250,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Comment"
+          }
+        }
+      }
+    },
+    "Agregar otra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Another"
           }
         }
       }
@@ -3634,6 +3684,16 @@
         }
       }
     },
+    "Carrera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Race"
+          }
+        }
+      }
+    },
     "Celeste": {
       "localizations": {
         "en": {
@@ -4154,6 +4214,16 @@
         }
       }
     },
+    "Comparar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare"
+          }
+        }
+      }
+    },
     "Compilar debug": {
       "localizations": {
         "en": {
@@ -4174,12 +4244,42 @@
         }
       }
     },
+    "Comprobando con «%@»…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking with “%@”…"
+          }
+        }
+      }
+    },
     "Comprobando…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Checking…"
+          }
+        }
+      }
+    },
+    "Comprobar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check %@"
+          }
+        }
+      }
+    },
+    "Comprobar al final con": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check at the end with"
           }
         }
       }
@@ -4674,6 +4774,16 @@
         }
       }
     },
+    "Corre ese comando en la copia de cada una, cuando terminan todas, y te dice cuál pasa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs that command in each copy once they all finish, and tells you which ones pass."
+          }
+        }
+      }
+    },
     "Corre un comando en tu Mac. Lo usan Claude, Codex y Gemini.": {
       "localizations": {
         "en": {
@@ -4690,6 +4800,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fix it and Havebee reads it again. Meanwhile, MCP servers can't be added or removed from here, so none is lost."
+          }
+        }
+      }
+    },
+    "Correr de nuevo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Again"
           }
         }
       }
@@ -4730,6 +4850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run the tests and fix whatever fails."
+          }
+        }
+      }
+    },
+    "Corta las que siguen trabajando. Lo hecho queda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops the ones still working. What’s done stays."
           }
         }
       }
@@ -5701,6 +5831,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "The limit has reset: send a message to continue."
+          }
+        }
+      }
+    },
+    "El mismo pedido a dos o tres IAs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same request to two or three AIs"
+          }
+        }
+      }
+    },
+    "El mismo pedido a dos o tres IAs a la vez, para quedarte con el mejor resultado. Cada una trabaja en su propia copia y gasta de su límite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same request to two or three AIs at once, so you can keep the best result. Each works in its own copy and uses its own limit."
+          }
+        }
+      }
+    },
+    "El mismo pedido a dos o tres IAs, para quedarte con el mejor resultado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same request to two or three AIs, so you can keep the best result"
           }
         }
       }
@@ -7167,6 +7327,16 @@
         }
       }
     },
+    "Frenar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
     "Frenar una tarea si trabaja más de %lld horas": {
       "localizations": {
         "en": {
@@ -7770,6 +7940,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "There are uncommitted changes: git carries them over to the branch you're switching to, or cancels the checkout if they conflict."
+          }
+        }
+      }
+    },
+    "Hay otra que todavía está trabajando: se frena. No se borra nada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another one is still working: it will be stopped. Nothing is deleted."
           }
         }
       }
@@ -8410,6 +8590,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” is asking for it. Try again in a while."
+          }
+        }
+      }
+    },
+    "La frenaste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You stopped it"
           }
         }
       }
@@ -9754,6 +9944,16 @@
         }
       }
     },
+    "Modelo de siempre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usual model"
+          }
+        }
+      }
+    },
     "Modelo, esfuerzo y permisos": {
       "localizations": {
         "en": {
@@ -9924,6 +10124,16 @@
         }
       }
     },
+    "Nada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing"
+          }
+        }
+      }
+    },
     "Nada en el historial coincide con «%@»": {
       "localizations": {
         "en": {
@@ -10020,6 +10230,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "None"
+          }
+        }
+      }
+    },
+    "Ninguna cambió archivos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of them changed any files."
           }
         }
       }
@@ -10180,6 +10400,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't find commit %@ on the remote. Run git push on the other device and try again."
+          }
+        }
+      }
+    },
+    "No encontré el commit del que tenían que salir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find the commit they had to start from"
           }
         }
       }
@@ -10594,6 +10824,16 @@
         }
       }
     },
+    "No pasa «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fails “%@”"
+          }
+        }
+      }
+    },
     "No pongas claves acá: otros programas de esta Mac pueden ver el pedido": {
       "localizations": {
         "en": {
@@ -10870,6 +11110,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "I couldn’t save the overnight work"
+          }
+        }
+      }
+    },
+    "No pude guardar la carrera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Save the Race"
           }
         }
       }
@@ -11304,6 +11554,16 @@
         }
       }
     },
+    "No tocó este archivo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn’t touch this file."
+          }
+        }
+      }
+    },
     "No vas a ver sus estados (trabajando, tu turno, necesita permiso).\n\n%@": {
       "localizations": {
         "en": {
@@ -11380,6 +11640,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "New"
+          }
+        }
+      }
+    },
+    "Nueva carrera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Race"
+          }
+        }
+      }
+    },
+    "Nueva carrera…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Race…"
           }
         }
       }
@@ -11860,6 +12140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "For ⌘-click in the terminal and “Open in Editor”. Android projects open in Android Studio, and Xcode projects in Xcode."
+          }
+        }
+      }
+    },
+    "Pasa «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passes “%@”"
           }
         }
       }
@@ -12634,6 +12924,16 @@
         }
       }
     },
+    "Quedarme con esta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep This One"
+          }
+        }
+      }
+    },
     "Quedaron a medias": {
       "localizations": {
         "en": {
@@ -12794,6 +13094,16 @@
         }
       }
     },
+    "Quitar la rama de %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@’s Branch…"
+          }
+        }
+      }
+    },
     "Quitar proyecto…": {
       "localizations": {
         "en": {
@@ -12854,6 +13164,16 @@
         }
       }
     },
+    "Quiénes corren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who’s Racing"
+          }
+        }
+      }
+    },
     "Qué hay que cambiar o explicar": {
       "localizations": {
         "en": {
@@ -12900,6 +13220,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What you want it to do. If you leave it empty, it waits for you."
+          }
+        }
+      }
+    },
+    "Qué querés que hagan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you want them to do."
           }
         }
       }
@@ -13554,12 +13884,32 @@
         }
       }
     },
+    "Sacarla del Inicio. Las ramas y las sesiones quedan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove it from Home. The branches and sessions stay."
+          }
+        }
+      }
+    },
     "Sale de": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Starts from"
+          }
+        }
+      }
+    },
+    "Salen de": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start from"
           }
         }
       }
@@ -13814,6 +14164,16 @@
         }
       }
     },
+    "Se comprueba cuando terminen todas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked once they all finish"
+          }
+        }
+      }
+    },
     "Se conecta a una URL. Lo usan Claude, Codex y Gemini.": {
       "localizations": {
         "en": {
@@ -13950,6 +14310,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interrupted by an error"
+          }
+        }
+      }
+    },
+    "Se cortó «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was cut off"
           }
         }
       }
@@ -14262,6 +14632,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You're continuing here with “%@”"
+          }
+        }
+      }
+    },
+    "Seguís en esta rama. Las otras se archivan, sin borrar nada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You continue in this branch. The others are archived, nothing is deleted."
           }
         }
       }
@@ -15216,6 +15596,16 @@
         }
       }
     },
+    "Tareas que las IAs hacen solas, de a una": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks the AIs do on their own, one at a time"
+          }
+        }
+      }
+    },
     "Te damos la bienvenida a Havebee": {
       "localizations": {
         "en": {
@@ -15302,6 +15692,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Asked you something"
+          }
+        }
+      }
+    },
+    "Te quedaste con %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You kept %@"
+          }
+        }
+      }
+    },
+    "Te quedaste con %@. Las copias de las otras siguen en el disco: si no las necesitás, quitalas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You kept %@. The other copies are still on disk: remove them if you don’t need them."
           }
         }
       }
@@ -15506,6 +15916,16 @@
         }
       }
     },
+    "Terminó la carrera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The race is over"
+          }
+        }
+      }
+    },
     "Terminó la preparación de la rama.": {
       "localizations": {
         "en": {
@@ -15692,6 +16112,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You haven't opened any sessions yet."
+          }
+        }
+      }
+    },
+    "Todavía no cambiaron ningún archivo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They haven’t changed any files yet."
           }
         }
       }
@@ -18972,6 +19402,16 @@
         }
       }
     },
+    "¿Quedarte con %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep %@?"
+          }
+        }
+      }
+    },
     "¿Quitar la rama «%@»?": {
       "localizations": {
         "en": {
@@ -19081,6 +19521,9 @@
     "↓%lld": {
       "shouldTranslate": false
     },
+    "−": {
+      "shouldTranslate": false
+    },
     "−%lld": {
       "shouldTranslate": false
     },
@@ -19120,6 +19563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "⌘↩ to create"
+          }
+        }
+      }
+    },
+    "⌘↩ para empezar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ to start"
           }
         }
       }

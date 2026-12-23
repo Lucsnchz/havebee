@@ -189,8 +189,9 @@ extension AppStore {
                 alert = AppAlert(title: String(localized: "No pude leer los cambios"), message: String(localized: "git no contestó en «\(folder)»."))
                 return
             }
-            closeErrandSheets()
-            if changes.changes.isEmpty { showNotice(String(localized: "No cambió ningún archivo")) } else { diffTarget = .make(directory: folder, changes: changes) }
+            closeErrandSheets { [self] in
+                if changes.changes.isEmpty { showNotice(String(localized: "No cambió ningún archivo")) } else { diffTarget = .make(directory: folder, changes: changes) }
+            }
         }
     }
 
@@ -201,9 +202,21 @@ extension AppStore {
         HiveNavigator.reveal(self, session: id)
     }
 
-    func closeErrandSheets() {
+    /// Cierra la lista o la carrera. `next` puede abrir otra hoja: espera a que esta termine de cerrarse.
+    func closeErrandSheets(then next: (() -> Void)? = nil) {
+        guard showsNight || raceTarget != nil else {
+            next?()
+            return
+        }
+        afterErrandSheet = next
         showsNight = false
         raceTarget = nil
+    }
+
+    func errandSheetClosed() {
+        let next = afterErrandSheet
+        afterErrandSheet = nil
+        next?()
     }
 }
 

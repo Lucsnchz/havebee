@@ -92,7 +92,7 @@ struct NightViewTests {
         #expect(texts(night).status == "1 hecha · 2 sin empezar. No empezó más porque llegaste al 80 % del límite semanal.")
         #expect(texts(night).usage == "Límite semanal usado: 51 % de Claude.")
         #expect(texts(night).title == "Trabajo de noche" && texts(night, hours: 8).title == "Lo de anoche" && texts(night, hours: 60).title == "Trabajo de noche")
-        #expect(texts(night).detail(night.errands[0]) == "Listo · 1 archivo, +3 −0 · 1 h 5 min")
+        #expect(texts(night).errands.detail(night.errands[0]) == "Listo · 1 archivo, +3 −0 · 1 h 5 min")
     }
 
     @Test("Arrastrar no mueve las que ya empezaron, y limpiar deja las que faltan")

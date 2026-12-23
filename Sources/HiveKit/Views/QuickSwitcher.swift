@@ -288,6 +288,10 @@ struct QuickSwitcher: View {
         case .newBranch(let project):
             // Otra hoja: se abre cuando termina de cerrarse esta.
             afterDismiss = { [store] in store.newBranchTarget = NewBranchTarget(id: project) }
+        case .newRace:
+            afterDismiss = { [store] in store.raceTarget = .new }
+        case .overnightWork:
+            afterDismiss = { [store] in store.showsNight = true }
         case .addProject:
             afterDismiss = { [store] in store.addProjectInteractive() }
         case .setLayout(let compact):
@@ -403,6 +407,10 @@ struct SwitcherRow: View {
                 AgentLogo(kind: kind, size: 20)
             case .newBranch:
                 Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+            case .newRace:
+                Image(systemName: "flag.checkered").foregroundStyle(.secondary)
+            case .overnightWork:
+                Image(systemName: "moon.stars").foregroundStyle(.secondary)
             case .addProject:
                 Image(systemName: "folder.badge.plus").foregroundStyle(.secondary)
             case .setLayout(let compact):

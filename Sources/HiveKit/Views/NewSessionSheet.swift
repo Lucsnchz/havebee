@@ -207,18 +207,20 @@ struct SessionOptionRows: View {
 }
 
 /// Un selector con «Como siempre», las opciones conocidas y «Otro…» para escribir una que no esté.
-private struct SessionOptionPicker: View {
+struct SessionOptionPicker: View {
     let title: String
     let example: String
     @Binding var value: String?
     let options: [(value: String, label: String)]
+    /// Cómo se llama no elegir nada.
+    var none = SessionOptionRows.usual
     @State private var writing = false
 
     private enum Choice: Hashable { case usual, listed(String), other }
 
     var body: some View {
         Picker(title, selection: Binding(get: { choice }, set: choose)) {
-            Text(SessionOptionRows.usual).tag(Choice.usual)
+            Text(none).tag(Choice.usual)
             Divider()
             ForEach(options, id: \.value) { Text($0.label).tag(Choice.listed($0.value)) }
             if !options.isEmpty { Divider() }

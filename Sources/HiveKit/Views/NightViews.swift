@@ -4,15 +4,19 @@ import SwiftUI
 /// Lo que se dice del trabajo de noche, en palabras.
 struct NightTexts {
     let night: NightShift
-    let now: Date
-    let calendar: Calendar
+    let errands: ErrandTexts
+
+    init(night: NightShift, now: Date, calendar: Calendar) {
+        self.night = night
+        errands = ErrandTexts(now: now, calendar: calendar)
+    }
 
     /// «Lo de anoche» recién al otro día: antes es lo de hoy.
     var title: String {
         guard !night.isOn, let ended = night.endedAt, let started = night.startedAt, night.errands.contains(where: { $0.phase != .waiting }) else {
             return String(localized: "Trabajo de noche")
         }
-        let isMorning = !calendar.isDate(started, inSameDayAs: now) && now.timeIntervalSince(ended) < 24 * 3600
+        let isMorning = !errands.calendar.isDate(started, inSameDayAs: errands.now) && errands.now.timeIntervalSince(ended) < 24 * 3600
         return isMorning ? String(localized: "Lo de anoche") : String(localized: "Trabajo de noche")
     }
 
@@ -28,7 +32,7 @@ struct NightTexts {
         }
         return switch night.hold {
         case .battery: String(localized: "En espera: enchufá la Mac para que empiece.")
-        case .limit(let until): String(localized: "En espera por el límite de uso: sigue \(moment(until)).", comment: "sigue hoy 4:00")
+        case .limit(let until): String(localized: "En espera por el límite de uso: sigue \(errands.moment(until)).", comment: "sigue hoy 4:00")
         case nil: String(localized: "Empezando…")
         }
     }
@@ -51,6 +55,12 @@ struct NightTexts {
         }
         return used.isEmpty ? nil : String(localized: "Límite semanal usado: \(used.joined(separator: ", ")).")
     }
+}
+
+/// Lo que se dice de un encargo, sea de la lista de noche o de una carrera.
+struct ErrandTexts {
+    let now: Date
+    let calendar: Calendar
 
     /// Cómo va una, debajo de su nombre.
     func detail(_ errand: Errand, doing: String? = nil) -> String {
@@ -74,7 +84,7 @@ struct NightTexts {
     func results(_ errand: Errand) -> [String] {
         var parts: [String] = []
         if let changes = errand.changes { parts.append(Self.text(changes)) }
-        if errand.worked >= 60 { parts.append(Self.duration(errand.worked)) }
+        if errand.worked >= 1 { parts.append(Self.duration(errand.worked)) }
         return parts
     }
 
@@ -87,13 +97,14 @@ struct NightTexts {
         }
     }
 
-    /// «14 min», «1 h 5 min».
+    /// «40 s», «14 min», «1 h 5 min».
     static func duration(_ seconds: TimeInterval) -> String {
+        if seconds < 60 { return String(localized: "\(Int(seconds)) s") }
         let minutes = Int(seconds / 60)
         return minutes < 60 ? String(localized: "\(minutes) min") : String(localized: "\(minutes / 60) h \(minutes % 60) min")
     }
 
-    private func moment(_ date: Date) -> String { UsageReader.moment(date, now: now, calendar: calendar) }
+    func moment(_ date: Date) -> String { UsageReader.moment(date, now: now, calendar: calendar) }
 }
 
 extension Errand {
@@ -115,13 +126,16 @@ extension Errand {
 struct ErrandRow: View {
     @Environment(AppStore.self) private var store
     let errand: Errand
-    let texts: NightTexts
+    let texts: ErrandTexts
+    /// Qué decir en lugar del pedido y del proyecto (en una carrera son los mismos para todas).
+    var title: String?
+    var place: String?
     /// En la hoja también se cambia y se saca.
     var edit: (() -> Void)?
 
     var body: some View {
         let project = store.project(errand.projectId)
-        let place = [project?.name ?? String(localized: "Proyecto quitado"), errand.kind.defaultName].joined(separator: " · ")
+        let place = place ?? [project?.name ?? String(localized: "Proyecto quitado"), errand.kind.defaultName].joined(separator: " · ")
         let hasSession = errand.sessionId.map { store.sessionContext($0) != nil } ?? false
         HStack(spacing: 10) {
             Group {
@@ -136,7 +150,7 @@ struct ErrandRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(errand.title)
+                    Text(title ?? errand.title)
                         .font(HiveFont.name)
                         .lineLimit(1)
                     Text(place)
@@ -207,7 +221,7 @@ struct NightPanel: View {
             }
             if !shown.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(shown) { ErrandRow(errand: $0, texts: texts) }
+                    ForEach(shown) { ErrandRow(errand: $0, texts: texts.errands) }
                 }
                 if night.errands.count > shown.count {
                     Text(night.errands.count - shown.count == 1 ? "Hay 1 más en la lista." : "Hay \(night.errands.count - shown.count) más en la lista.")
@@ -297,7 +311,7 @@ struct NightSheet: View {
                 Text(texts.status).font(HiveFont.body)
                 List {
                     ForEach(night.errands) { errand in
-                        ErrandRow(errand: errand, texts: texts) { editing = errand }
+                        ErrandRow(errand: errand, texts: texts.errands) { editing = errand }
                             .padding(.vertical, 4)
                             .contextMenu { menu(errand) }
                     }
@@ -349,8 +363,7 @@ struct NightSheet: View {
         }
         if let branch = store.errandBranch(errand), !errand.isBusy {
             Button("Quitar su rama…") {
-                store.showsNight = false
-                store.requestRemoval(.branch(branch.id))
+                store.closeErrandSheets { store.requestRemoval(.branch(branch.id)) }
             }
         }
     }

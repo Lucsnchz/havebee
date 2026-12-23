@@ -145,6 +145,8 @@ HiveCore/Logic/SessionTitle.swift
 *
 
 HiveCore/Logic/SwitcherIndex.swift
+nueva carrera comparar ias varias race compare agents
+trabajo de noche tareas lista cola overnight work tasks queue
 \(session.name) \(session.kind.label) \(branch.name) \(project.name) archivada…
 ejecutar correr run…
 es

@@ -75,6 +75,7 @@ public final class AppStore {
     var races: [Race] = []
     /// La hoja de una carrera, o la de una nueva.
     var raceTarget: RaceTarget?
+    @ObservationIgnored var afterErrandSheet: (() -> Void)?
     /// En qué comando se comprueba cada una.
     @ObservationIgnored var raceChecks: [UUID: UUID] = [:]
     @ObservationIgnored var errandReports: [UUID: ErrandSight] = [:]

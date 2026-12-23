@@ -4,6 +4,8 @@ import Foundation
 public enum SwitcherAction: Equatable, Sendable {
     case newSession(branch: UUID, kind: SessionKind)
     case newBranch(project: UUID)
+    case newRace
+    case overnightWork
     case addProject
     case setLayout(compact: Bool)
     case settings
@@ -178,6 +180,14 @@ public enum SwitcherIndex {
                          subtitle: String(localized: "Terminal, avisos, editor e historial"),
                          haystack: "ajustes preferencias configuracion opciones settings preferences options", recency: .distantPast),
         ]
+        if projects.contains(where: { !$0.isScratch }) {
+            items.append(SwitcherItem(id: "x-race", target: .action(.newRace), title: String(localized: "Nueva carrera…"),
+                                      subtitle: String(localized: "El mismo pedido a dos o tres IAs"),
+                                      haystack: "nueva carrera comparar ias varias race compare agents", recency: .distantPast))
+            items.append(SwitcherItem(id: "x-night", target: .action(.overnightWork), title: String(localized: "Trabajo de noche…"),
+                                      subtitle: String(localized: "Tareas que las IAs hacen solas, de a una"),
+                                      haystack: "trabajo de noche tareas lista cola overnight work tasks queue", recency: .distantPast))
+        }
         for project in projects {
             if !project.isScratch {
                 items.append(SwitcherItem(id: "x-branch-\(project.id)", target: .action(.newBranch(project: project.id)),

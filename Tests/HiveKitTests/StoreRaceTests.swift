@@ -5,7 +5,7 @@ import Testing
 
 /// Un repo de verdad y agentes de mentira que cambian archivos en su copia.
 @MainActor
-private final class RaceWorld {
+final class RaceWorld {
     let world = TestWorld()
     let repo = GitRepo(name: "tienda")
     var store: AppStore
