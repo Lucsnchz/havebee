@@ -35,6 +35,7 @@ private struct RaceForm: View {
     @State private var permissions: AgentPermissions? = .auto
     @State private var command: String?
     @State private var commands: [(value: String, label: String)] = []
+    @State private var untrusted: [FolderTrustNotice.Pair] = []
 
     var body: some View {
         let availability = AgentAvailability.shared(for: store)
@@ -58,6 +59,7 @@ private struct RaceForm: View {
                     if runners.count < Race.sizes.upperBound {
                         Button("Agregar otra") { runners.append(Runner(kind: nextKind(availability))) }
                     }
+                    if !untrusted.isEmpty { FolderTrustNotice(pairs: untrusted) }
                 }
                 Section {
                     Picker("Proyecto", selection: $projectId) {
@@ -106,6 +108,9 @@ private struct RaceForm: View {
             for _ in 0..<Race.sizes.lowerBound { runners.append(Runner(kind: nextKind(availability))) }
         }
         .onChange(of: runners.map(\.kind)) { if let chosen = permissions, !offered.contains(chosen) { permissions = .auto } }
+        .findsUntrusted(projectId.map { project in
+            Errand.agents.filter { kind in runners.contains { $0.kind == kind } }.map { .init(kind: $0, project: project) }
+        } ?? [], store: store, into: $untrusted)
         .task(id: projectId) {
             base = nil
             command = nil

@@ -242,6 +242,22 @@
         }
       }
     },
+    "%@ en %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ en %2$@"
+          }
+        }
+      }
+    },
     "%@ en %lld archivos": {
       "localizations": {
         "en": {
@@ -573,6 +589,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ is still starting. Try again in a few seconds."
+          }
+        }
+      }
+    },
+    "%@ todavía no sabe si confiás en la carpeta. Lo pregunta al abrirse y no empieza hasta que contestes: abrí antes una sesión ahí y contestale.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn’t know yet whether you trust the folder. It asks when it opens and won’t start until you answer: open a session there first and answer it."
+          }
+        }
+      }
+    },
+    "%@ todavía no saben si confiás en la carpeta. Lo preguntan al abrirse y no empiezan hasta que contestes: abrí antes una sesión de cada una ahí y contestales.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ don’t know yet whether you trust the folder. They ask when they open and won’t start until you answer: open a session with each one there first and answer them."
           }
         }
       }

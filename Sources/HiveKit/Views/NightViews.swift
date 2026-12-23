@@ -289,6 +289,7 @@ struct NightSheet: View {
     /// La que estás escribiendo o cambiando.
     @State private var editing: Errand?
     @State private var showsOptions: Bool
+    @State private var untrusted: [FolderTrustNotice.Pair] = []
 
     init(editing: Errand? = nil, showsOptions: Bool = false) {
         _editing = State(initialValue: editing)
@@ -334,6 +335,7 @@ struct NightSheet: View {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: HiveCard.rowRadius, style: .continuous))
                 .frame(height: min(CGFloat(night.errands.count) * 49 + 24, 320))
             }
+            if !untrusted.isEmpty { FolderTrustNotice(pairs: untrusted, namesProject: true) }
             options
             Label("Un comando que corra una IA puede tocar cosas de afuera de su copia, como tu base de datos local. Dejá la Mac enchufada: con la tapa cerrada y sin monitor, se duerme igual.",
                   systemImage: "info.circle")
@@ -350,6 +352,7 @@ struct NightSheet: View {
             }
         }
         .padding(20)
+        .findsUntrusted(FolderTrustNotice.pairs(night.waiting, store: store), store: store, into: $untrusted)
     }
 
     private var emptyState: some View {
@@ -418,6 +421,7 @@ private struct ErrandForm: View {
     @State private var branches: [String] = []
     /// Empezó mientras la cambiabas.
     @State private var hasStarted = false
+    @State private var untrusted: [FolderTrustNotice.Pair] = []
 
     var body: some View {
         let availability = AgentAvailability.shared(for: store)
@@ -443,6 +447,7 @@ private struct ErrandForm: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if !untrusted.isEmpty { FolderTrustNotice(pairs: untrusted) }
                 }
                 Section("Opciones") {
                     SessionOptionRows(kind: errand.kind, start: $errand.start)
@@ -481,6 +486,7 @@ private struct ErrandForm: View {
             errand.start = SessionStart(prompt: errand.start.prompt, permissions: errand.start.permissions == nil ? nil : .auto)
         }
         .onChange(of: errand.projectId) { errand.base = nil }
+        .findsUntrusted(FolderTrustNotice.pairs([errand], store: store), store: store, into: $untrusted)
         .task(id: errand.projectId) {
             guard let path = store.project(errand.projectId)?.path else { return }
             let git = store.git

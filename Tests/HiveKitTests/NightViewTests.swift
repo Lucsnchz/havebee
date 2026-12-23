@@ -70,6 +70,31 @@ struct NightViewTests {
         await render(w, NightSheet(editing: w.store.night.errands[0]), 620, "noche-hoja-tarea")
     }
 
+    @Test("Avisa qué IAs van a preguntar si confiás en la carpeta: las de las tareas sin empezar y quien las revisa")
+    func trust() async throws {
+        let w = try world([.done, .waiting])
+        let project = w.store.night.errands[1].projectId
+        #expect(FolderTrustNotice.pairs(w.store.night.waiting, store: w.store) == [.init(kind: .codex, project: project)])
+        w.store.setReviews(true, project: project)
+        #expect(FolderTrustNotice.pairs(w.store.night.waiting, store: w.store) == [.init(kind: .codex, project: project), .init(kind: .claude, project: project)])
+
+        func render(_ name: String) async -> [Data?] {
+            var images: [Data?] = []
+            let views: [(AnyView, CGFloat, String)] = [
+                (AnyView(NightSheet()), 480, "hoja"), (AnyView(NightSheet(editing: w.store.night.errands[1])), 780, "tarea"),
+                (AnyView(RaceSheet(target: .new)), 780, "carrera"), (AnyView(ReviewSection(project: w.store.project(project)!).padding(20)), 260, "revisor")]
+            for (view, height, place) in views {
+                images += await Snapshot.render(view.environment(w.store), size: CGSize(width: 640, height: height), name: "confianza-\(place)-\(name)", defaults: w.world.defaults).map(\.tiffRepresentation)
+            }
+            return images
+        }
+        let before = await render("sin")
+        w.world.dir.write("claude/.claude.json", #"{"projects": {}}"#)
+        w.world.dir.write("codex/config.toml", "")
+        let after = await render("con")
+        #expect(before.count == after.count && zip(before, after).allSatisfy { $0 != $1 })
+    }
+
     @Test("Los textos dicen qué pasa ahora, y «Lo de anoche» recién al otro día")
     func texts() throws {
         var calendar = Calendar(identifier: .gregorian)

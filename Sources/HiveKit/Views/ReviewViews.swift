@@ -5,6 +5,7 @@ import SwiftUI
 struct ReviewSection: View {
     @Environment(AppStore.self) private var store
     let project: Project
+    @State private var untrusted: [FolderTrustNotice.Pair] = []
 
     var body: some View {
         let availability = AgentAvailability.shared(for: store)
@@ -18,6 +19,7 @@ struct ReviewSection: View {
                     .font(HiveFont.secondary)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
+                if ready, project.reviews, !untrusted.isEmpty { FolderTrustNotice(pairs: untrusted) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -25,6 +27,7 @@ struct ReviewSection: View {
         .disabled(!ready)
         .padding(14)
         .hiveCard()
+        .findsUntrusted([.init(kind: .claude, project: project.id), .init(kind: .codex, project: project.id)], store: store, into: $untrusted)
         .onAppear { availability.refreshIfStale() }
     }
 }
