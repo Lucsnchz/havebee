@@ -57,7 +57,7 @@ struct NightShiftTests {
             #expect(night.phases[index] == .working)
             night.run(60)
             #expect(night.shift.errands.count(where: \.isBusy) == 1)
-            night.sights[night.ids[index]] = .finished(asks: false)
+            night.sights[night.ids[index]] = .finished(question: nil)
             night.run()
         }
         #expect(night.phases == [.done, .done, .done])
@@ -67,7 +67,7 @@ struct NightShiftTests {
     }
 
     @Test func aPermissionOrAQuestionWaitsForYouAndTheNextOneStarts() {
-        for sight in [ErrandSight.permission("Bash: rm -rf build"), .finished(asks: true), .stalled("Pregunta si confiás en la carpeta")] {
+        for sight in [ErrandSight.permission("Bash: rm -rf build"), .finished(question: "¿Lo subo?"), .stalled("Pregunta si confiás en la carpeta")] {
             var night = Night([.claude, .claude])
             night.start(0)
             night.sights[night.ids[0]] = sight
@@ -76,14 +76,14 @@ struct NightShiftTests {
             // Nunca se le escribe ni se la cierra.
             #expect(orders == [.prepare(night.ids[1])])
             night.start(1)
-            night.sights[night.ids[1]] = .finished(asks: false)
+            night.sights[night.ids[1]] = .finished(question: nil)
             night.run()
             #expect(!night.shift.isOn)
             #expect(night.shift.errands[0].needsYou)
             // A la mañana le contestás y termina.
             night.sights[night.ids[0]] = .working
             night.run()
-            night.sights[night.ids[0]] = .finished(asks: false)
+            night.sights[night.ids[0]] = .finished(question: nil)
             night.run()
             #expect(night.phases == [.done, .done])
         }
@@ -134,7 +134,7 @@ struct NightShiftTests {
         #expect(night.run(30).isEmpty)
         night.sights[night.ids[0]] = .working
         night.run()
-        night.sights[night.ids[0]] = .finished(asks: false)
+        night.sights[night.ids[0]] = .finished(question: nil)
         night.run()
         #expect(night.phases == [.done])
     }
@@ -156,7 +156,7 @@ struct NightShiftTests {
         night.run()
         // La que está en curso termina.
         #expect(night.phases == [.working, .waiting])
-        night.sights[night.ids[0]] = .finished(asks: false)
+        night.sights[night.ids[0]] = .finished(question: nil)
         #expect(night.run() == [.ended])
         #expect(night.phases == [.done, .waiting])
         #expect(night.shift.ending == .weeklyCap)
@@ -187,7 +187,7 @@ struct NightShiftTests {
         night.shift.settings.maxHours = 1
         night.start(0)
         night.run(3600)
-        night.sights[night.ids[0]] = .finished(asks: false)
+        night.sights[night.ids[0]] = .finished(question: nil)
         #expect(night.run() == [.ended])
         #expect(night.phases == [.tooLong])
     }
@@ -263,7 +263,7 @@ struct NightShiftTests {
         night.start(0)
         night.shift.pause(now: night.now)
         night.run(10)
-        night.sights[night.ids[0]] = .finished(asks: false)
+        night.sights[night.ids[0]] = .finished(question: nil)
         #expect(night.run(10).isEmpty)
         #expect(night.phases == [.done, .waiting])
         // Al seguir, no repite la que ya está.
@@ -323,10 +323,11 @@ struct NightShiftTests {
         #expect(NightShift.Budget(nil, now: now) == .init())
     }
 
-    @Test(arguments: [("Listo.\n\n¿Lo subo?", true), ("¿Por qué fallaba? Por el índice.", false), ("**¿Querés que siga?**", true),
-                      ("Want me to push it?\n\n---\n", true), ("Listo, pasan las 12 pruebas.", false), ("", false), ("Elegí una (¿A o B?)", true)])
-    func tellsAQuestionFromAnAnswer(_ answer: String, _ asks: Bool) {
-        #expect(AnswerQuestion.asks(answer) == asks)
+    @Test(arguments: [("Listo.\n\n¿Lo subo?", "¿Lo subo?"), ("¿Por qué fallaba? Por el índice.", nil), ("**¿Querés que siga?**", "¿Querés que siga?"),
+                      ("- Want me to push it?\n\n---\n", "Want me to push it?"), ("Listo, pasan las 12 pruebas.", nil), ("", nil),
+                      ("Elegí una (¿A o B?)", "Elegí una (¿A o B?)")])
+    func tellsAQuestionFromAnAnswer(_ answer: String, _ question: String?) {
+        #expect(AnswerQuestion.last(in: answer) == question)
     }
 }
 

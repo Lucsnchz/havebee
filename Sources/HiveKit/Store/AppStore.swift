@@ -70,6 +70,8 @@ public final class AppStore {
     var preparationRuns: [UUID: UUID] = [:]
     /// El trabajo de noche (ver `AppStore+Night`).
     var night = NightShift()
+    /// La hoja con la lista.
+    var showsNight = false
     @ObservationIgnored var nightReports: [UUID: ErrandSight] = [:]
     @ObservationIgnored var nightTicks = 0
     /// Lo último que se supo del uso de cada cuenta.

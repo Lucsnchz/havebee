@@ -150,6 +150,11 @@ public struct NightShift: Codable, Equatable, Sendable {
         }
     }
 
+    public mutating func counted(_ id: UUID, _ changes: BranchChanges.Count) { change(id) { $0.changes = changes } }
+
+    /// Saca de la lista los que ya terminaron. Sus ramas y sesiones quedan.
+    public mutating func clearFinished() { errands.removeAll(where: \.isOver) }
+
     /// Al abrir Havebee. Uno que estaba creando su rama vuelve a la lista: su pedido no llegó a salir.
     public mutating func recover(branchExists: (Errand) -> Bool) {
         for index in errands.indices where errands[index].sessionId == nil {
@@ -228,8 +233,10 @@ public struct NightShift: Codable, Equatable, Sendable {
             guard errand.worked >= TimeInterval(settings.maxHours) * 3600 else { return }
             move(to: .stopping, until: now.addingTimeInterval(Self.stopGrace))
             orders.append(.interrupt(errand.id))
-        case .finished(let asks):
-            asks ? move(to: .question) : finish(.done)
+        case .finished(let question?):
+            move(to: .question)
+            errand.note = question
+        case .finished(nil): finish(.done)
         case .stalled(let text):
             move(to: .question)
             errand.note = text

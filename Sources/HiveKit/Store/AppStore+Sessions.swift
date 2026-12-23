@@ -687,7 +687,7 @@ extension AppStore {
     private var hasOpenSheet: Bool {
         newBranchTarget != nil || newSessionTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
             || handoffSheet != nil || rename != nil || pendingCheckout != nil || pendingRemoval != nil || alert != nil || showSwitcher
-            || homeReplies.showsMany
+            || homeReplies.showsMany || showsNight
     }
 
     // MARK: - Archivar

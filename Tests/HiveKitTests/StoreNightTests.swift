@@ -118,7 +118,7 @@ struct StoreNightTests {
         w.tick()
         try await w.opens(2)
         #expect(w.phases == [.permission, .question, .working])
-        #expect(w.errands[0].note?.isEmpty == false)
+        #expect(w.errands[0].note?.isEmpty == false && w.errands[1].note == "¿Cuál preferís?")
         #expect(try w.runtime(0).status == .attention)
         try w.finish(2)
         w.tick()

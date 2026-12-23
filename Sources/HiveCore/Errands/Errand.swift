@@ -42,6 +42,8 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public internal(set) var finishedAt: Date?
     /// El commit del que salió su rama, para saber qué cambió.
     public internal(set) var baseCommit: String?
+    /// Lo que cambió, contado al terminar.
+    public internal(set) var changes: BranchChanges.Count?
     /// Cuánto trabajó, sin contar las pausas ni la Mac dormida.
     public internal(set) var worked: TimeInterval = 0
     var retries = 0
@@ -76,7 +78,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public var title: String { SessionTitle.from(prompt: start.prompt ?? "") ?? kind.defaultName }
 
     private enum CodingKeys: String, CodingKey {
-        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, startedAt, finishedAt, worked, retries, releases, reopened
+        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, changes, startedAt, finishedAt, worked, retries, releases, reopened
     }
 
     /// Una fase que esta versión no conoce queda como terminada a medias: nunca se vuelve a empezar sola.
@@ -93,6 +95,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
         branchName = try? c.decodeIfPresent(String.self, forKey: .branchName)
         sessionId = try? c.decodeIfPresent(UUID.self, forKey: .sessionId)
         baseCommit = try? c.decodeIfPresent(String.self, forKey: .baseCommit)
+        changes = try? c.decodeIfPresent(BranchChanges.Count.self, forKey: .changes)
         startedAt = try? c.decodeIfPresent(Date.self, forKey: .startedAt)
         finishedAt = try? c.decodeIfPresent(Date.self, forKey: .finishedAt)
         worked = (try? c.decodeIfPresent(TimeInterval.self, forKey: .worked)) ?? 0
@@ -107,8 +110,8 @@ public enum ErrandSight: Equatable, Sendable {
     /// Su rama ya está, sin sesión todavía.
     case ready
     case working
-    /// Terminó su turno; `asks`: con una pregunta para vos.
-    case finished(asks: Bool)
+    /// Terminó su turno; `question`: lo que te preguntó.
+    case finished(question: String?)
     /// Pregunta algo al abrirse y no empezó con el pedido.
     case stalled(String)
     case permission(String?)

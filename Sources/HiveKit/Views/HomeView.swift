@@ -196,6 +196,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header(now)
+                    if !store.night.errands.isEmpty { NightPanel() }
                     if groups.isEmpty {
                         emptyState
                     } else {
@@ -259,13 +260,21 @@ struct HomeView: View {
     }
 
     private func header(_ now: HomeSessionGroups.Places) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Inicio")
-                .font(HiveFont.welcome)
-            Text(HomeSessionGroups.summary(waiting: now.count(.attention, .failed, .waiting), working: now.count(.working),
-                                           interrupted: now.count(.interrupted)))
-                .font(HiveFont.lead)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Inicio")
+                    .font(HiveFont.welcome)
+                Text(HomeSessionGroups.summary(waiting: now.count(.attention, .failed, .waiting), working: now.count(.working),
+                                               interrupted: now.count(.interrupted)))
+                    .font(HiveFont.lead)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            // Con tareas en la lista, el panel de abajo ya lleva a ella.
+            if store.night.errands.isEmpty, !store.repoProjects.isEmpty {
+                Button { store.showsNight = true } label: { Label("Trabajo de noche", systemImage: "moon.stars") }
+                    .help("Dejar tareas para que las IAs las hagan solas, de a una")
+            }
         }
     }
 

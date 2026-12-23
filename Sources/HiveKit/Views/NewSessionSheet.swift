@@ -117,6 +117,7 @@ struct NewSessionSheet: View {
 struct SessionPromptField: View {
     @Binding var prompt: String?
     let height: CGFloat
+    var placeholder = String(localized: "Qué querés que haga. Si lo dejás vacío, te espera.")
     var takesFocus = false
 
     var body: some View {
@@ -125,7 +126,7 @@ struct SessionPromptField: View {
                 MCPPlainTextEditor(text: Binding(get: { prompt ?? "" }, set: { prompt = $0.isEmpty ? nil : $0 }),
                                    font: .systemFont(ofSize: HiveFont.Size.body), label: String(localized: "Pedido"), takesFocus: takesFocus)
                 if prompt == nil {
-                    Text("Qué querés que haga. Si lo dejás vacío, te espera.")
+                    Text(placeholder)
                         .font(HiveFont.body)
                         .foregroundStyle(Theme.secondaryText)
                         .padding(.horizontal, 8)

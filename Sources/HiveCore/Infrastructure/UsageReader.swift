@@ -236,6 +236,8 @@ public enum UsageReader {
         String(localized: "se reinicia \(dayAndTime(date, now: now, calendar: calendar, locale: locale))")
     }
 
+    public static func moment(_ date: Date, now: Date, calendar: Calendar) -> String { dayAndTime(date, now: now, calendar: calendar) }
+
     /// «hoy 14:00», «mañana 9:30» o «el jueves 14:00».
     static func dayAndTime(_ date: Date, now: Date, calendar: Calendar, locale: Locale = AppLanguage.locale) -> String {
         let time = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())

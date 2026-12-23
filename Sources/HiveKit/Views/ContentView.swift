@@ -134,6 +134,7 @@ private struct StoreDialogs: ViewModifier {
         @Bindable var replies = store.homeReplies
         content
             .sheet(isPresented: $replies.showsMany) { ReplyToManySheet() }
+            .sheet(isPresented: $store.showsNight) { NightSheet() }
             .sheet(item: $store.newBranchTarget) { target in
                 NewBranchSheet(projectId: target.id, initialBranch: target.initialBranch)
             }

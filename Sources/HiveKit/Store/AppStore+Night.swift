@@ -37,6 +37,30 @@ extension AppStore {
         saveNight()
     }
 
+    /// Arrastrar en la lista: los que ya empezaron no se mueven.
+    func moveErrands(from source: IndexSet, to destination: Int) {
+        guard source.allSatisfy({ night.errands[$0].phase == .waiting }) else { return }
+        var errands = night.errands
+        let moved = source.map { errands[$0] }
+        for index in source.reversed() { errands.remove(at: index) }
+        errands.insert(contentsOf: moved, at: destination - source.count(in: 0..<destination))
+        night.errands = errands
+        saveNight()
+    }
+
+    func clearFinishedErrands() {
+        night.clearFinished()
+        saveNight()
+    }
+
+    /// Una para completar: en el proyecto abierto, con la IA de la última.
+    func newErrand() -> Errand? {
+        guard let project = currentProjectId.flatMap(project).flatMap({ $0.isScratch ? nil : $0 }) ?? repoProjects.first else { return nil }
+        let availability = AgentAvailability.shared(for: self)
+        let kind = night.errands.last?.kind ?? NightShift.agents.first { availability.isInstalled($0) } ?? .claude
+        return Errand(projectId: project.id, kind: kind, start: SessionStart(permissions: .auto))
+    }
+
     func beginNight() {
         night.begin(now: environment.now())
         saveNight()
@@ -83,6 +107,7 @@ extension AppStore {
         // Primero queda anotado: si Havebee se cae en el medio, no se repite ninguno.
         if phases != night.errands.map(\.phase) || wasOn != night.isOn || nightTicks.isMultiple(of: Self.nightSaveInterval) { saveNight() }
         for order in orders { carryOut(order) }
+        for (errand, before) in zip(night.errands, phases) where errand.phase != before && (errand.isOver || errand.needsYou) { countChanges(of: errand) }
         keepAwake()
     }
 
@@ -102,6 +127,38 @@ extension AppStore {
             stop(session)
         case .ended: announceNightEnd()
         }
+    }
+
+    /// Frenaste o terminó: cuánto cambió hasta ahí.
+    private func countChanges(of errand: Errand) {
+        guard let base = errand.baseCommit, let folder = nightBranch(of: errand)?.worktreePath else { return }
+        let git = self.git
+        Task {
+            guard let count = await Task.detached(priority: .utility, operation: { git.changes(since: base, in: folder)?.count }).value else { return }
+            night.counted(errand.id, count)
+            saveNight()
+        }
+    }
+
+    /// Abre todo lo que cambió un encargo, también lo que ya dejó en commits.
+    func showChanges(of errand: Errand) {
+        guard let base = errand.baseCommit, let folder = nightBranch(of: errand)?.worktreePath else { return }
+        let git = self.git
+        Task {
+            guard let changes = await Task.detached(priority: .userInitiated, operation: { git.changes(since: base, in: folder) }).value else {
+                alert = AppAlert(title: String(localized: "No pude leer los cambios"), message: String(localized: "git no contestó en «\(folder)»."))
+                return
+            }
+            showsNight = false
+            if changes.changes.isEmpty { showNotice(String(localized: "No cambió ningún archivo")) } else { diffTarget = .make(directory: folder, changes: changes) }
+        }
+    }
+
+    /// Cierra la lista y va a la sesión de un encargo.
+    func openErrand(_ errand: Errand) {
+        guard let id = errand.sessionId, sessionContext(id) != nil else { return }
+        showsNight = false
+        HiveNavigator.reveal(self, session: id)
     }
 
     private func errand(_ id: UUID) -> Errand? { night.errands.first { $0.id == id } }
@@ -151,7 +208,7 @@ extension AppStore {
             guard let self else { return }
             switch result {
             case .started: break
-            case .nothingPending: report(.finished(asks: endsAsking(session)), of: id)
+            case .nothingPending: report(.finished(question: question(from: session)), of: id)
             case .missingConversation: report(.broken(String(localized: "Se cerró a medias y no encuentro su conversación")), of: id)
             case .missingAgent, .missingFolder: report(.broken(String(localized: "Se cerró a medias y no se pudo volver a abrir")), of: id)
             }
@@ -183,7 +240,7 @@ extension AppStore {
             if errand.phase == .paused { return .released }
             if errand.needsYou { return nil }
             if ctx.session.start?.promptSent == true { return .stalled(rt.notice ?? Self.startStalledNotice) }
-            return .finished(asks: endsAsking(id))
+            return .finished(question: question(from: id))
         case .crashed, .dormant: return .closed
         case .exited: return errand.needsYou ? nil : .broken(String(localized: "Se cerró a medias"))
         }
@@ -200,9 +257,9 @@ extension AppStore {
         return run.running || run.exitCode == 0 ? nil : .broken(String(localized: "No terminó la preparación de su rama"))
     }
 
-    /// Si lo último que dijo es una pregunta.
-    private func endsAsking(_ id: UUID) -> Bool {
-        history.load(id).last { $0.role == .assistant }.map { AnswerQuestion.asks($0.text) } ?? false
+    /// Lo que te preguntó al terminar, si preguntó algo.
+    func question(from id: UUID) -> String? {
+        history.load(id).last { $0.role == .assistant }.flatMap { AnswerQuestion.last(in: $0.text) }
     }
 
     private func nightBudget(_ kind: SessionKind, now: Date) -> NightShift.Budget { .init(lastUsage[kind], now: now) }
@@ -239,13 +296,15 @@ extension AppStore {
 
 /// Cómo terminó la noche, en una línea.
 struct NightSummary {
-    let done: Int, needYou: Int, failed: Int, waiting: Int
+    let done: Int, needYou: Int, failed: Int, working: Int, paused: Int, waiting: Int
 
     init(_ night: NightShift) {
         done = night.errands.count { $0.phase == .done }
         needYou = night.errands.count(where: \.needsYou)
         failed = night.errands.count { $0.phase == .failed || $0.phase == .tooLong }
-        waiting = night.errands.count { $0.phase == .waiting || $0.phase == .paused }
+        working = night.errands.count(where: \.isBusy)
+        paused = night.errands.count { $0.phase == .paused }
+        waiting = night.waiting.count
     }
 
     var text: String {
@@ -253,6 +312,8 @@ struct NightSummary {
         if done > 0 { parts.append(done == 1 ? String(localized: "1 hecha") : String(localized: "\(done) hechas")) }
         if needYou > 0 { parts.append(needYou == 1 ? String(localized: "1 te espera") : String(localized: "\(needYou) te esperan")) }
         if failed > 0 { parts.append(failed == 1 ? String(localized: "1 no terminó") : String(localized: "\(failed) no terminaron")) }
+        if working > 0 { parts.append(working == 1 ? String(localized: "1 trabajando") : String(localized: "\(working) trabajando")) }
+        if paused > 0 { parts.append(String(localized: "\(paused) en pausa")) }
         if waiting > 0 { parts.append(waiting == 1 ? String(localized: "1 sin empezar") : String(localized: "\(waiting) sin empezar")) }
         return parts.joined(separator: " · ")
     }
