@@ -680,14 +680,14 @@ extension AppStore {
     /// Si reiniciar ahora cortaría algo o perdería lo que estás haciendo.
     var isBusyForRestart: Bool {
         let summary = restartSummary()
-        return !summary.isEmpty || !summary.unsent.isEmpty || hasOpenSheet
+        return !summary.isEmpty || !summary.unsent.isEmpty || hasOpenSheet || night.isOn || night.isWorking || races.contains(where: \.isRunning)
     }
 
     /// Una hoja puede tener algo a medio escribir. Además, macOS no cierra una app que tiene una abierta.
     private var hasOpenSheet: Bool {
         newBranchTarget != nil || newSessionTarget != nil || customizeTarget != nil || commandEditor != nil || mcpEditor != nil || diffTarget != nil
             || handoffSheet != nil || rename != nil || pendingCheckout != nil || pendingRemoval != nil || alert != nil || showSwitcher
-            || homeReplies.showsMany || showsNight
+            || homeReplies.showsMany || showsNight || raceTarget != nil
     }
 
     // MARK: - Archivar

@@ -1,7 +1,7 @@
 import Foundation
 
 /// El trabajo de noche: una lista de encargos que se hacen de a uno. Acá están solo las reglas (qué sigue, cuándo
-/// frenar); crear ramas, abrir sesiones y escribirles es cosa de quien cumple las `Order`.
+/// frenar); crear ramas, abrir sesiones y escribirles es cosa de quien cumple las `ErrandOrder`.
 public struct NightShift: Codable, Equatable, Sendable {
     public struct Settings: Codable, Equatable, Sendable {
         /// Con este porcentaje del límite semanal no empieza nada más.
@@ -11,22 +11,6 @@ public struct NightShift: Codable, Equatable, Sendable {
         /// Si una IA llegó al límite, las que faltan empiezan con otra.
         public var switchesAgent = false
         public init() {}
-    }
-
-    public enum Order: Equatable, Sendable {
-        /// Crear la rama del encargo.
-        case prepare(UUID)
-        /// Abrir la sesión con el pedido.
-        case launch(UUID)
-        /// Volver a abrir la que se cerró, para que siga.
-        case reopen(UUID)
-        /// Escribirle que siga.
-        case nudge(UUID)
-        /// Frenar el turno (Esc).
-        case interrupt(UUID)
-        /// No frenó: cerrar la sesión. La conversación queda.
-        case stop(UUID)
-        case ended
     }
 
     /// Por qué no está empezando nada.
@@ -86,14 +70,8 @@ public struct NightShift: Codable, Equatable, Sendable {
     public private(set) var hold: Hold?
     private var lastStep: Date?
 
-    /// Las IAs que avisan cuándo terminan y cuándo piden permiso.
-    public static let agents: [SessionKind] = [.claude, .codex, .grok]
     /// Hasta cuánto se espera a que se libere un límite: más tarde ya no es la misma noche.
     static let longestWait: TimeInterval = 12 * 3600
-    static let retryWaits: [TimeInterval] = [300, 900]
-    static let maxReleases = 5
-    static let stopGrace: TimeInterval = 30
-    static let nudgeGrace: TimeInterval = 60
 
     public init() {}
 
@@ -101,12 +79,8 @@ public struct NightShift: Codable, Equatable, Sendable {
 
     /// Un encargo ilegible no arrastra a los demás.
     public init(from decoder: Decoder) throws {
-        struct Lossy: Decodable {
-            let errand: Errand?
-            init(from decoder: Decoder) throws { errand = try? Errand(from: decoder) }
-        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        errands = ((try? c.decode([Lossy].self, forKey: .errands)) ?? []).compactMap(\.errand)
+        errands = ((try? c.decode([Lossy<Errand>].self, forKey: .errands)) ?? []).compactMap(\.value)
         settings = (try? c.decode(Settings.self, forKey: .settings)) ?? Settings()
         isOn = (try? c.decode(Bool.self, forKey: .isOn)) ?? false
         startedAt = try? c.decodeIfPresent(Date.self, forKey: .startedAt)
@@ -140,45 +114,26 @@ public struct NightShift: Codable, Equatable, Sendable {
         endedAt = now
     }
 
-    // MARK: - Lo que cuenta quien cumple las órdenes
-
-    public mutating func named(_ id: UUID, branch: String) { change(id) { $0.branchName = branch } }
-    public mutating func opened(_ id: UUID, session: UUID, baseCommit: String? = nil) {
-        change(id) {
-            $0.sessionId = session
-            $0.baseCommit = baseCommit
-        }
-    }
-
-    public mutating func counted(_ id: UUID, _ changes: BranchChanges.Count) { change(id) { $0.changes = changes } }
-
-    /// Saca de la lista los que ya terminaron. Sus ramas y sesiones quedan.
-    public mutating func clearFinished() { errands.removeAll(where: \.isOver) }
-
-    /// Al abrir Havebee. Uno que estaba creando su rama vuelve a la lista: su pedido no llegó a salir.
-    public mutating func recover(branchExists: (Errand) -> Bool) {
-        for index in errands.indices where errands[index].sessionId == nil {
-            guard errands[index].phase == .preparing || errands[index].phase == .launching else { continue }
-            errands[index].phase = branchExists(errands[index]) ? .preparing : .waiting
-        }
-    }
-
-    private mutating func change(_ id: UUID, _ body: (inout Errand) -> Void) {
+    public mutating func change(_ id: UUID, _ body: (inout Errand) -> Void) {
         guard let index = errands.firstIndex(where: { $0.id == id }) else { return }
         body(&errands[index])
     }
 
+    /// Saca de la lista los que ya terminaron. Sus ramas y sesiones quedan.
+    public mutating func clearFinished() { errands.removeAll(where: \.isOver) }
+
     // MARK: - Un paso
 
     /// Mira cómo va todo y dice qué hay que hacer. Se llama una vez por segundo, mientras la Mac esté despierta.
-    public mutating func step(_ world: World) -> [Order] {
+    public mutating func step(_ world: World) -> [ErrandOrder] {
         // Dormida no pasa el tiempo.
         let elapsed = min(max(world.now.timeIntervalSince(lastStep ?? world.now), 0), 5)
         lastStep = world.now
-        var orders: [Order] = []
+        var orders: [ErrandOrder] = []
+        let rules = Errand.Rules(keepsGoing: isOn, maxWork: TimeInterval(settings.maxHours) * 3600)
         for index in errands.indices {
             guard let sight = world.sights[errands[index].id] else { continue }
-            update(&errands[index], sight, elapsed: elapsed, now: world.now, orders: &orders)
+            errands[index].advance(sight, elapsed: elapsed, now: world.now, rules: rules, orders: &orders)
         }
         guard isOn else { return orders }
         for (kind, budget) in world.budgets {
@@ -191,100 +146,13 @@ public struct NightShift: Codable, Equatable, Sendable {
         return orders
     }
 
-    private func update(_ errand: inout Errand, _ sight: ErrandSight, elapsed: TimeInterval, now: Date, orders: inout [Order]) {
-        guard errand.phase != .waiting, !errand.isOver else { return }
-        func finish(_ phase: Errand.Phase, _ note: String? = nil) {
-            errand.phase = phase
-            errand.note = note
-            errand.until = nil
-            errand.finishedAt = now
-        }
-        func move(to phase: Errand.Phase, until: Date? = nil) {
-            errand.phase = phase
-            errand.note = nil
-            errand.until = until
-        }
-        func nudge() {
-            errand.nudgedAt = now
-            move(to: .working)
-            orders.append(.nudge(errand.id))
-        }
-        if sight == .gone { return finish(.failed, String(localized: "Quitaste su sesión")) }
-        if case .broken(let why) = sight { return finish(.failed, why) }
-        if sight == .ready {
-            guard errand.phase == .preparing else { return }
-            move(to: .launching)
-            return orders.append(.launch(errand.id))
-        }
-        if errand.phase == .stopping {
-            guard sight == .working, let until = errand.until else { return finish(.tooLong) }
-            guard now >= until else { return }
-            orders.append(.stop(errand.id))
-            return finish(.tooLong)
-        }
-        if sight != .working, let nudged = errand.nudgedAt {
-            guard now.timeIntervalSince(nudged) >= Self.nudgeGrace else { return }
-        }
-        errand.nudgedAt = nil
-        switch sight {
-        case .working:
-            if errand.phase != .working { move(to: .working) }
-            errand.worked += elapsed
-            guard errand.worked >= TimeInterval(settings.maxHours) * 3600 else { return }
-            move(to: .stopping, until: now.addingTimeInterval(Self.stopGrace))
-            orders.append(.interrupt(errand.id))
-        case .finished(let question?):
-            move(to: .question)
-            errand.note = question
-        case .finished(nil): finish(.done)
-        case .stalled(let text):
-            move(to: .question)
-            errand.note = text
-        case .permission(let text):
-            move(to: .permission)
-            errand.note = text
-        case .paused(let until):
-            move(to: .paused, until: until)
-        case .released:
-            guard isOn, errand.releases < Self.maxReleases else {
-                move(to: .question)
-                errand.note = String(localized: "El límite ya se liberó: escribile para seguir.")
-                return
-            }
-            errand.releases += 1
-            nudge()
-        case .failed(let text, let passing):
-            if errand.phase == .retrying, let until = errand.until {
-                guard isOn else { return finish(.failed, text) }
-                if now >= until { nudge() }
-            } else if isOn, passing, errand.retries < Self.retryWaits.count {
-                move(to: .retrying, until: now.addingTimeInterval(Self.retryWaits[errand.retries]))
-                errand.retries += 1
-            } else {
-                finish(.failed, text)
-            }
-        case .closed:
-            // Ya te estaba esperando: sigue ahí para cuando la abras.
-            guard !errand.needsYou else { return }
-            guard isOn, !errand.reopened else {
-                move(to: .question)
-                errand.note = String(localized: "Se cerró a mitad de la tarea")
-                return
-            }
-            errand.reopened = true
-            move(to: .launching)
-            orders.append(.reopen(errand.id))
-        case .ready, .gone, .broken: break
-        }
-    }
-
-    private mutating func startNext(_ world: World, orders: inout [Order]) {
+    private mutating func startNext(_ world: World, orders: inout [ErrandOrder]) {
         let now = world.now
         var limits: [Date] = errands.filter { $0.phase == .paused }.compactMap(\.until)
         var isCapped = false, isBlocked = false
         for index in errands.indices where errands[index].phase == .waiting {
             let own = errands[index].kind
-            for kind in settings.switchesAgent ? [own] + Self.agents.filter({ $0 != own }) : [own] {
+            for kind in settings.switchesAgent ? [own] + Errand.agents.filter({ $0 != own }) : [own] {
                 guard let budget = world.budgets[kind] else { continue }
                 if let weekly = budget.weekly, weekly >= Double(settings.weeklyCap) {
                     isCapped = true
@@ -305,8 +173,7 @@ public struct NightShift: Codable, Equatable, Sendable {
                     errands[index].start = errands[index].start.moving(to: kind) ?? SessionStart()
                     errands[index].kind = kind
                 }
-                errands[index].phase = .preparing
-                errands[index].startedAt = now
+                errands[index].begin(now: now)
                 orders.append(.prepare(errands[index].id))
                 return
             }

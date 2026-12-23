@@ -9,7 +9,7 @@ private struct Night {
     var isPlugged = true
     var budgets: [SessionKind: NightShift.Budget] = [.claude: .init(weekly: 10), .codex: .init(weekly: 5)]
     var sights: [UUID: ErrandSight] = [:]
-    var log: [NightShift.Order] = []
+    var log: [ErrandOrder] = []
 
     init(_ kinds: [SessionKind]) {
         let project = UUID()
@@ -22,8 +22,8 @@ private struct Night {
 
     /// Pasan `seconds` segundos de a uno.
     @discardableResult
-    mutating func run(_ seconds: Int = 1) -> [NightShift.Order] {
-        var orders: [NightShift.Order] = []
+    mutating func run(_ seconds: Int = 1) -> [ErrandOrder] {
+        var orders: [ErrandOrder] = []
         for _ in 0..<seconds {
             now += 1
             orders += shift.step(.init(now: now, isPlugged: isPlugged, sights: sights, budgets: budgets))
@@ -40,7 +40,7 @@ private struct Night {
         run()
         sights[ids[index]] = .ready
         run()
-        shift.opened(ids[index], session: UUID())
+        shift.change(ids[index]) { $0.opened(session: UUID()) }
         sights[ids[index]] = .working
         run()
     }
@@ -144,7 +144,7 @@ struct NightShiftTests {
         night.start(0)
         night.sights[night.ids[0]] = .released
         night.run(3600)
-        #expect(night.log.count { $0 == .nudge(night.ids[0]) } == NightShift.maxReleases)
+        #expect(night.log.count { $0 == .nudge(night.ids[0]) } == Errand.maxReleases)
         #expect(night.phases[0] == .question)
         #expect(night.phases[1] != .waiting)
     }
@@ -177,7 +177,7 @@ struct NightShiftTests {
         #expect(night.log.last == .interrupt(night.ids[0]))
         #expect(night.phases == [.stopping, .waiting])
         // No frenó con Esc: se cierra, y recién ahí empieza la otra.
-        let orders = night.run(NightShift.stopGrace.rounded().asInt)
+        let orders = night.run(Errand.stopGrace.rounded().asInt)
         #expect(orders == [.stop(night.ids[0]), .prepare(night.ids[1])])
         #expect(night.phases[0] == .tooLong)
     }
@@ -276,19 +276,19 @@ struct NightShiftTests {
         for moment in 0..<4 {
             var night = Night([.claude, .codex])
             night.run()
-            night.shift.named(night.ids[0], branch: "noche-tarea-1")
+            night.shift.change(night.ids[0]) { $0.named("noche-tarea-1") }
             if moment >= 2 {
                 night.sights[night.ids[0]] = .ready
                 night.run()
             }
             if moment >= 3 {
-                night.shift.opened(night.ids[0], session: UUID())
+                night.shift.change(night.ids[0]) { $0.opened(session: UUID()) }
                 night.sights[night.ids[0]] = .working
                 night.run()
             }
             night.shift = try JSONDecoder().decode(NightShift.self, from: JSONEncoder().encode(night.shift))
             // En el primero, la rama no llegó a crearse.
-            night.shift.recover { _ in moment > 0 }
+            night.shift.change(night.ids[0]) { $0.recover(branchExists: moment > 0) }
             #expect(night.shift.isOn)
             #expect(night.phases[0] == [.waiting, .preparing, .preparing, .working][moment])
             night.sights = [:]

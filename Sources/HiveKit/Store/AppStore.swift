@@ -72,8 +72,13 @@ public final class AppStore {
     var night = NightShift()
     /// La hoja con la lista.
     var showsNight = false
-    @ObservationIgnored var nightReports: [UUID: ErrandSight] = [:]
-    @ObservationIgnored var nightTicks = 0
+    var races: [Race] = []
+    /// La hoja de una carrera, o la de una nueva.
+    var raceTarget: RaceTarget?
+    /// En qué comando se comprueba cada una.
+    @ObservationIgnored var raceChecks: [UUID: UUID] = [:]
+    @ObservationIgnored var errandReports: [UUID: ErrandSight] = [:]
+    @ObservationIgnored var errandTicks = 0
     /// Lo último que se supo del uso de cada cuenta.
     @ObservationIgnored var lastUsage: [SessionKind: UsageSnapshot] = [:]
     /// Mientras se pone al día con lo que pasó sin Havebee: lo último que avisaría cada sesión (ver `catchUp`).
@@ -238,6 +243,7 @@ public final class AppStore {
         loginPATH = environment.cachedLoginPATH
         load()
         loadNight()
+        loadRaces()
         trackMenuProjects()
         account.onPhaseChange = { [weak self] phase in self?.accountPhaseChanged(phase) }
     }

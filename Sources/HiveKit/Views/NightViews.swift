@@ -21,7 +21,7 @@ struct NightTexts {
         guard night.isOn else {
             if night.errands.isEmpty { return String(localized: "No hay tareas en la lista.") }
             if waiting == night.errands.count { return waiting == 1 ? String(localized: "1 tarea lista para empezar") : String(localized: "\(waiting) tareas listas para empezar") }
-            return ([NightSummary(night).text + "."] + [ending].compactMap(\.self)).joined(separator: " ")
+            return ([ErrandSummary(night.errands).text + "."] + [ending].compactMap(\.self)).joined(separator: " ")
         }
         if let index = night.errands.firstIndex(where: \.isBusy) {
             return String(localized: "Haciendo la \(index + 1) de \(night.errands.count)", comment: "Haciendo la 2 de 5 (tareas)")
@@ -45,7 +45,7 @@ struct NightTexts {
 
     /// «Usó el 12 % del límite semanal de Claude y el 5 % del de Codex.»
     var usage: String? {
-        let used = NightShift.agents.compactMap { kind -> String? in
+        let used = Errand.agents.compactMap { kind -> String? in
             guard let before = night.weeklyBefore[kind], let after = night.weeklyNow[kind], after - before >= 1 else { return nil }
             return String(localized: "\(Int((after - before).rounded())) % de \(kind.defaultName)", comment: "12 % de Claude (del límite semanal)")
         }
@@ -347,7 +347,7 @@ struct NightSheet: View {
                 Button("Bajar") { store.moveErrand(errand.id, to: waiting[index + 1]) }.disabled(index == waiting.count - 1)
             }
         }
-        if let branch = store.nightBranch(of: errand), !errand.isBusy {
+        if let branch = store.errandBranch(errand), !errand.isBusy {
             Button("Quitar su rama…") {
                 store.showsNight = false
                 store.requestRemoval(.branch(branch.id))
@@ -403,7 +403,7 @@ private struct ErrandForm: View {
                         ForEach(branches, id: \.self) { Text($0).tag(Optional($0)) }
                     }
                     HStack(spacing: 8) {
-                        ForEach(NightShift.agents) { option in
+                        ForEach(Errand.agents) { option in
                             SessionChoiceChip(kind: option, selected: errand.kind == option, installed: availability.isInstalled(option),
                                               purpose: String(localized: "Usar \(option.label)")) { errand.kind = option }
                         }

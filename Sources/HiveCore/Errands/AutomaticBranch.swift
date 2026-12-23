@@ -54,7 +54,7 @@ public enum AutomaticBranch {
 
     /// De dónde sale: la rama principal del remoto, o la de esta computadora si tiene commits sin subir, que si no
     /// quedarían afuera.
-    static func base(in path: String, head: String, git: GitClient) -> String {
+    public static func base(in path: String, head: String, git: GitClient) -> String {
         let local = git.localBranches(path)
         guard let remote = git.defaultRemoteBranch(path), git.remoteBranches(path).contains(remote) else {
             return local.contains(head) ? head : (local.first ?? "")

@@ -189,7 +189,7 @@ extension AppStore {
     /// fondo y avisa: no te saca de donde estás ni se lleva lo que venías escribiendo.
     private func preparationEnded(_ branchId: UUID, run: CommandRun) {
         guard let ctx = branchContext(branchId) else { return }
-        let isQuiet = isQuietAtNight(branch: ctx.branch)
+        let isQuiet = isQuiet(branch: ctx.branch)
         guard run.exitCode == 0 else {
             // En la rama ya se ve que quedó pendiente, con «Reintentar».
             if !run.stopRequested, !isQuiet, !(environment.isAppActive() && selection == .branch(branchId)) {

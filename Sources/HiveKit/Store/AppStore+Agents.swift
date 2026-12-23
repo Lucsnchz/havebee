@@ -357,6 +357,7 @@ extension AppStore {
         for rt in runtimes.values where rt.status == .attention { tickAnswered(rt, now: now) }
         defer {
             tickNight(now: now)
+            tickRaces(now: now)
             updateNotes()
         }
         for rt in runtimes.values where rt.isRunning {
@@ -395,7 +396,7 @@ extension AppStore {
             heldNotifications?[id] = (body, status, label)
             return
         }
-        guard let ctx = sessionContext(id), !isQuietAtNight(id) else { return }
+        guard let ctx = sessionContext(id), !isQuiet(id, status: status) else { return }
         let kind: NotificationKind = switch status {
         case .attention: .permission
         case .waiting, .failed: .turn

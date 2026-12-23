@@ -105,6 +105,12 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// Uno ilegible en una lista guardada no arrastra a los demás.
+public struct Lossy<Value: Decodable>: Decodable {
+    public let value: Value?
+    public init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+}
+
 /// Lo que se ve ahora de un encargo. Si no se sabe (la sesión está volviendo, por ejemplo), no se informa nada.
 public enum ErrandSight: Equatable, Sendable {
     /// Su rama ya está, sin sesión todavía.
