@@ -20,6 +20,7 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 | Si pasa esto… | Havebee hace esto |
 |---|---|
 | La IA pide permiso o te pregunta algo | No contesta por vos. La tarea queda esperándote y sigue la próxima |
+| La IA nunca trabajó en ese proyecto | Claude y Codex preguntan primero si confiás en la carpeta. Se avisa antes de empezar; si igual empieza, la tarea queda esperándote |
 | Claude llega al límite | Esa tarea espera y sigue sola cuando se libera. Las que faltan empiezan con la otra IA, si lo marcaste |
 | Usaste el 80 % del límite semanal | No empieza más tareas, así no te levantás sin límite. El número se cambia |
 | No se sabe cuándo se libera el límite | Espera hasta 12 horas desde que empezó la noche |
@@ -81,7 +82,14 @@ Que Havebee haga trabajar a los agentes entre sí, y no solo te los muestre junt
 | 5 | El revisor | Nunca hace más de una vuelta, no contesta una pregunta que era para vos y el revisor no puede cambiar archivos |
 | 6 | Revisión independiente de todo, y la 0.4.0 armada para que la pruebes | Sin hallazgos graves abiertos |
 
-Al 22/12/2026 están las etapas 1, 2, 4, 5 y la revisión independiente de la 6: encontró 26 cosas, 10 graves, todas atendidas y casi todas con su prueba. Falta la 3.
+Al 23/12/2026 están todas. La revisión independiente de la 6 encontró 26 cosas, 10 graves, todas atendidas y casi todas con su prueba.
+
+La 3, con Claude Code 2.1.357 y Codex 0.179.0, sin nada para corregir:
+- **De noche, Claude:** hizo el cambio y cerró con una pregunta. Quedó como «te pregunta algo», no como terminada. Codex revisó y no encontró nada.
+- **De noche, Codex:** cambió un nombre que rompía las pruebas. Claude lo encontró, Codex lo corrigió, y no hubo una segunda vuelta.
+- **Carrera:** los dos hicieron la función con su prueba, cada uno en su copia, y el comando de las pruebas pasó en los dos.
+
+No se probó con IAs de verdad qué pasa al llegar al límite ni una noche entera: eso está solo en las pruebas simuladas.
 
 ## 6. Riesgos
 
