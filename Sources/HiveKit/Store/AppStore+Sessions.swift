@@ -223,6 +223,8 @@ extension AppStore {
         rt.launchId = UUID()
         rt.isStopping = false
         rt.manuallyInterrupted = false
+        rt.turnEndedAt = nil
+        rt.wroteHere = false
         rt.turnSignal = nil
         rt.heldTurn = nil
         rt.answeredAt = nil
@@ -282,6 +284,8 @@ extension AppStore {
         rt.activity = AgentActivity()
         rt.activityText = nil
         rt.status = started ? (isBusy ? .working : .idle) : .exited(nil)
+        // Codex no avisa que recibió el pedido con el que se abre.
+        if started, plan.sendsPrompt, rt.kind == .codex { requestBegan(rt) }
         if started && plan.continuesInterruptedWork {
             history.append(HistoryEntry(date: now, role: .marker, text: InterruptedWork.marker),
                            sessionId: id, agentName: ctx.session.kind.label)

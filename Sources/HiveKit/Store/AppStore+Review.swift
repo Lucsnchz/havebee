@@ -6,6 +6,14 @@ extension AppStore {
     func setReviews(_ on: Bool, project id: UUID) {
         projects.updateProject(id) { $0.reviews = on }
         scheduleSave()
+        guard !on, let project = project(id) else { return }
+        // Lo que estaba en marcha tampoco se revisa. Si ya se le mandó lo que encontró, termina con eso.
+        for id in project.allSessions.map(\.id) where reviewMarks[id] != nil || (isUnderReview(id) && reviews[id]?.phase != .fixing) {
+            let notice = reviewNotices[id]
+            forgetReview(id)
+            reviewNotices[id] = notice
+            announceReview(id, nil)
+        }
     }
 
     /// Quién revisa lo que hace `kind`: Codex a Claude y a Grok, Claude a Codex.
@@ -22,7 +30,7 @@ extension AppStore {
     func requestBegan(_ rt: SessionRuntime) {
         let id = rt.sessionId
         // Lo que recibe es la revisión: lo que corrija no se vuelve a revisar.
-        if reviews[id]?.isDelivering == true { return }
+        if let review = reviews[id], review.isDelivering || (review.phase == .fixing && rt.kind == .codex) { return }
         guard reviewMarks[id] == nil, let ctx = sessionContext(id) else { return }
         let mark = openReviewMarks.removeValue(forKey: id)
         if let review = reviews.removeValue(forKey: id), review.isActive {
@@ -49,10 +57,9 @@ extension AppStore {
                 forgetReview(id)
                 continue
             }
-            guard rt.status == .waiting, rt.hasSpoken, rt.backgroundAgents == 0, rt.heldTurn == nil, !rt.isStopping,
+            // Si lo cortaste o se quedó quieto no terminó: se revisa cuando termine, con lo que le pidas después.
+            guard rt.status == .waiting, rt.turnEndedAt != nil, rt.backgroundAgents == 0, rt.heldTurn == nil, !rt.isStopping,
                   ctx.session.start?.promptSent != true, let mark = reviewMarks.removeValue(forKey: id) else { continue }
-            // Lo cortaste vos: no terminó.
-            if rt.manuallyInterrupted { continue }
             beginReview(of: ctx, mark: mark, now: now)
         }
         for (id, review) in reviews where review.isActive && review.phase != .checking {
@@ -69,7 +76,7 @@ extension AppStore {
 
     /// Que no se sepa todavía si hay que revisarla, o que la estén revisando.
     func isUnderReview(_ id: UUID) -> Bool {
-        reviews[id]?.isActive == true || (reviewMarks[id] != nil && runtimes[id]?.hasSpoken == true)
+        reviews[id]?.isActive == true || (reviewMarks[id] != nil && runtimes[id]?.turnEndedAt != nil)
     }
 
     private func isOvernight(_ id: UUID) -> Bool { night.errands.contains { $0.sessionId == id && (night.isOn || !$0.isOver) } }
@@ -129,6 +136,7 @@ extension AppStore {
         case .failed: return .gone(rt.notice ?? rt.status.label(for: rt.kind))
         case .waiting:
             if session.start?.promptSent == true { return .stuck(Self.startStalledNotice) }
+            guard rt.turnEndedAt != nil else { return rt.wasInterrupted ? .gone(String(localized: "la frenaste")) : .unknown }
             return lastAnswer(of: id).map { .answered($0) } ?? .unknown
         case .crashed, .exited, .dormant: return .gone(String(localized: "se cerró su sesión"))
         }
@@ -136,10 +144,16 @@ extension AppStore {
 
     private func authorSight(_ id: UUID) -> Review.Author {
         guard let rt = runtimes[id], rt.isRunning, !rt.isStopping else { return .closed }
-        if rt.status == .working { return .working }
-        guard rt.status == .waiting else { return .busy }
-        if question(from: id) != nil { return .asking }
-        return replyGate(id) == .open ? .free : .busy
+        switch rt.status {
+        case .working: return .working
+        // Se cortó, o la frenaste: no va a seguir con esto.
+        case .failed: return .closed
+        case .waiting:
+            guard rt.turnEndedAt != nil else { return rt.wasInterrupted ? .closed : .busy }
+            if question(from: id) != nil { return .asking }
+            return replyGate(id) == .open ? .free : .writing
+        default: return .busy
+        }
     }
 
     private func lastAnswer(of id: UUID) -> String? { history.load(id).last { $0.role == .assistant }?.text }
@@ -169,8 +183,8 @@ extension AppStore {
         noteReview(result, of: id)
         if let reader = reviews[id]?.readerId {
             if let rt = runtimes[reader] { markSeen(rt) }
-            // Lo que queda para vos se lee en su pestaña; lo demás ya no la necesita abierta.
-            if result.ending == .clean || result.ending == .handled { retire(reader) }
+            // Lo que queda para vos se lee en su pestaña; lo demás ya no la necesita abierta, y si tardó de más no sigue gastando.
+            if result.ending != .yours { retire(reader) }
         }
         announceReview(id, result)
     }
@@ -191,6 +205,7 @@ extension AppStore {
     /// Cierra la sesión que revisó, salvo que la estés mirando o le hayas escrito.
     private func retire(_ id: UUID, archive: Bool = false) {
         guard let session = sessionContext(id)?.session, !session.isArchived, !isOnScreen(id), selection != .session(id),
+              runtimes[id].map({ !$0.wroteHere && !$0.draft.hasAnyLetter }) ?? true,
               history.load(id).count(where: { $0.role == .user }) <= 1 else { return }
         if archive {
             stopArchived(id)

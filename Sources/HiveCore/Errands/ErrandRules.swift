@@ -29,6 +29,8 @@ extension Errand {
         var maxWork: TimeInterval?
         /// Uno que no terminó vuelve a estar en curso si le escribís.
         var revives = false
+        /// Si ahora se le puede pedir que siga: de noche, no mientras trabaja otro.
+        var mayNudge = true
     }
 
     /// Las IAs que avisan cuándo terminan y cuándo piden permiso.
@@ -37,6 +39,9 @@ extension Errand {
     static let maxReleases = 5
     static let stopGrace: TimeInterval = 30
     static let nudgeGrace: TimeInterval = 60
+    /// Cuánto puede estar sin dar señales. Preparar una rama puede ser largo: instala dependencias.
+    static let longestQuiet: TimeInterval = 10 * 60
+    static let longestPreparation: TimeInterval = 30 * 60
 
     // MARK: - Lo que cuenta quien cumple las órdenes
 
@@ -97,17 +102,20 @@ extension Errand {
             return orders.append(.launch(id))
         }
         if phase == .stopping {
-            guard sight == .working, let until else { return finish(.tooLong) }
+            guard sight == .working || sight == .quiet, let until else { return finish(.tooLong) }
             guard now >= until else { return }
             orders.append(.stop(id))
             return finish(.tooLong)
         }
+        if case .stalled = sight { nudgedAt = nil }
         if sight != .working, let nudgedAt {
             guard now.timeIntervalSince(nudgedAt) >= Self.nudgeGrace else { return }
         }
         nudgedAt = nil
+        if sight != .quiet { quiet = 0 }
         switch sight {
         case .working:
+            wasCut = false
             if phase != .working { move(to: .working) }
             worked += elapsed
             guard let maxWork = rules.maxWork, worked >= maxWork else { return }
@@ -116,15 +124,34 @@ extension Errand {
         case .finished(let question?): move(to: .question, question)
         case .finished(nil): finish(.done)
         case .stalled(let text): move(to: .question, text)
+        case .interrupted:
+            guard !needsYou else { return }
+            move(to: .question, String(localized: "La frenaste"))
+        case .quiet:
+            guard !needsYou else { return }
+            // Con una hora para seguir, recién después se espera algo.
+            if let until, now < until { return }
+            quiet += elapsed
+            if phase == .preparing {
+                if quiet >= Self.longestPreparation { finish(.failed, String(localized: "Tardó demasiado en preparar su rama")) }
+            } else if quiet >= Self.longestQuiet {
+                move(to: .question, String(localized: "Se quedó quieta sin decir que terminó: fijate qué pasó"))
+            }
         case .permission(let text): move(to: .permission, text)
-        case .paused(let until): move(to: .paused, until: until)
+        case .paused(let until):
+            wasCut = true
+            move(to: .paused, until: until)
         case .released:
+            guard !rules.keepsGoing || rules.mayNudge else { return }
             guard rules.keepsGoing, releases < Self.maxReleases else {
                 return move(to: .question, String(localized: "El límite ya se liberó: escribile para seguir."))
             }
             releases += 1
             nudge()
         case .failed(let text, let passing):
+            wasCut = true
+            // Ya quedó para vos: que siga cortada no es nuevo, y no se vuelve a intentar.
+            guard phase != .question || !passing else { return }
             if phase == .retrying, let until {
                 guard rules.keepsGoing else { return finish(.failed, text) }
                 if now >= until { nudge() }
@@ -137,6 +164,8 @@ extension Errand {
         case .closed:
             // Ya te estaba esperando: sigue ahí para cuando la abras.
             guard !needsYou else { return }
+            // Se reintenta a su hora, no antes: el límite o el error siguen ahí.
+            if rules.keepsGoing, phase == .retrying || phase == .paused, let until, now < until { return }
             guard rules.keepsGoing, !reopened else { return move(to: .question, String(localized: "Se cerró a mitad de la tarea")) }
             reopened = true
             move(to: .launching)

@@ -14,11 +14,21 @@ extension AppStore {
         saveNight()
     }
 
-    /// Cambia uno que todavía no empezó.
-    func updateErrand(_ errand: Errand) {
-        guard let index = night.errands.firstIndex(where: { $0.id == errand.id && $0.phase == .waiting }) else { return }
+    /// Cambia uno que todavía no empezó. Falso si ya no se puede.
+    func updateErrand(_ errand: Errand) -> Bool {
+        guard let index = night.errands.firstIndex(where: { $0.id == errand.id && $0.phase == .waiting }) else { return false }
         night.errands[index] = errand
         saveNight()
+        return true
+    }
+
+    /// Frena uno que está en curso y sigue con el próximo. Su rama y su conversación quedan.
+    func stopErrand(_ id: UUID) {
+        guard let errand = night.errands.first(where: { $0.id == id }), errand.canStop else { return }
+        if let session = errand.sessionId { stop(session) }
+        night.change(id) { $0.cancel() }
+        saveNight()
+        keepAwake()
     }
 
     /// Saca de la lista uno que no está en curso. Su rama y su sesión quedan.

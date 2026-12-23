@@ -76,6 +76,11 @@ public final class SessionRuntime {
     @ObservationIgnored var isStopping = false
     /// Esc/Ctrl+C cancelan la continuación hasta un nuevo envío explícito; pueden llegar hooks tardíos.
     @ObservationIgnored var manuallyInterrupted = false
+    /// Cuándo dijo que terminó su último turno. nil si trabaja, o si dejó de trabajar sin decirlo: se quedó quieto
+    /// (al despertar la Mac, todos), lo frenaste, se cortó o se le liberó el límite.
+    @ObservationIgnored var turnEndedAt: Date?
+    /// Lo frenaste vos. Codex lo cuenta con su señal.
+    var wasInterrupted: Bool { status == .waiting && turnEndedAt == nil && (manuallyInterrupted || turnSignal == .idle) }
     /// Lo último que dijo Codex de su turno con la señal de la terminal (ver `AgentSignal`).
     @ObservationIgnored var turnSignal: AgentSignal.State?
     /// El aviso de un turno de Codex que terminó mientras su señal dice que sigue (ver `HeldTurnEnd`).
@@ -87,6 +92,8 @@ public final class SessionRuntime {
     /// Si le pediste que se cierre desde la terminal (/exit, Ctrl+C): ese cierre no es una caída.
     @ObservationIgnored var closeRequest = AgentCloseRequest()
 
+    /// Apretaste Enter en esta ejecución. Codex cuenta lo que le pediste recién al terminar.
+    @ObservationIgnored var wroteHere = false
     /// Lo que tecleaste y todavía no mandaste.
     @ObservationIgnored var draft = PromptDraft()
 

@@ -298,6 +298,123 @@ struct NightShiftTests {
         }
     }
 
+    @Test func beingQuietIsNotBeingDone() {
+        var night = Night([.claude, .claude])
+        night.start(0)
+        // Al despertar la Mac está quieta, y la noche entera durmiendo no cuenta como silencio.
+        night.sights[night.ids[0]] = .quiet
+        for _ in 0..<5 {
+            night.sleep(3600)
+            night.run()
+        }
+        #expect(night.phases == [.working, .waiting])
+        night.sights[night.ids[0]] = .working
+        night.run()
+        night.sights[night.ids[0]] = .quiet
+        #expect(night.run(599).isEmpty && night.phases == [.working, .waiting])
+        // Si de verdad no sigue, queda para vos y no como lista.
+        #expect(night.run(2) == [.prepare(night.ids[1])] && night.phases[0] == .question)
+        night.sights[night.ids[0]] = .finished(question: nil)
+        night.run()
+        #expect(night.phases[0] == .done)
+    }
+
+    @Test func aBranchThatNeverGetsReadyDoesNotHoldTheNight() {
+        var night = Night([.claude, .claude])
+        night.run()
+        night.sights[night.ids[0]] = .quiet
+        night.run(1790)
+        #expect(night.phases == [.preparing, .waiting])
+        night.run(20)
+        #expect(night.phases[0] == .failed && night.log.last == .prepare(night.ids[1]))
+    }
+
+    @Test func oneYouStoppedIsNotDone() {
+        var night = Night([.claude, .claude])
+        night.start(0)
+        night.sights[night.ids[0]] = .interrupted
+        #expect(night.run() == [.prepare(night.ids[1])] && night.shift.errands[0].needsYou)
+        night.run(5)
+        #expect(night.shift.errands[0].note == "La frenaste")
+    }
+
+    @Test func aLimitWithNoReleaseTimeIsWaitedForUntilTheMorning() {
+        var night = Night([.claude, .claude])
+        night.start(0)
+        night.sights[night.ids[0]] = .paused(until: nil)
+        #expect(night.run(60).isEmpty && night.shift.isOn && night.shift.hold == .limit(until: nil))
+        let release = night.now + 1800
+        night.sights[night.ids[0]] = .paused(until: release)
+        night.run()
+        #expect(night.shift.hold == .limit(until: release))
+        night.sights[night.ids[0]] = .paused(until: nil)
+        night.sleep(12 * 3600)
+        #expect(night.run() == [.ended] && night.shift.ending == .limit)
+    }
+
+    @Test func aLimitThatLastsDaysEndsTheNight() {
+        var night = Night([.claude, .claude])
+        night.start(0)
+        night.sights[night.ids[0]] = .paused(until: night.now + 3 * 24 * 3600)
+        #expect(night.run() == [.ended] && night.phases == [.paused, .waiting])
+    }
+
+    @Test func oneThatWasCutIsReopenedAtItsTimeAndNotBefore() throws {
+        var night = Night([.claude])
+        night.start(0)
+        night.sights[night.ids[0]] = .failed("Saturado", passing: true)
+        night.run()
+        night.sights[night.ids[0]] = .closed
+        #expect(night.run(290).isEmpty && night.phases == [.retrying])
+        // Que quedó a medias no se olvida aunque Havebee se cierre.
+        night.shift = try JSONDecoder().decode(NightShift.self, from: JSONEncoder().encode(night.shift))
+        while !night.log.contains(.reopen(night.ids[0])), night.phases == [.retrying] { night.run() }
+        #expect(night.log.last == .reopen(night.ids[0]) && night.shift.errands[0].wasCut)
+        night.sights[night.ids[0]] = .working
+        night.run()
+        #expect(!night.shift.errands[0].wasCut)
+    }
+
+    @Test func oneItCouldNotWriteToIsLeftForYouAtOnce() {
+        var night = Night([.claude])
+        night.start(0)
+        night.sights[night.ids[0]] = .paused(until: night.now + 1)
+        night.run()
+        night.sights[night.ids[0]] = .released
+        night.run(2)
+        #expect(night.log.last == .nudge(night.ids[0]))
+        night.sights[night.ids[0]] = .stalled("Hay algo a medio escribir")
+        night.run()
+        #expect(night.phases == [.question] && night.shift.errands[0].note == "Hay algo a medio escribir")
+    }
+
+    @Test func aReleasedOneWaitsForTheOneThatIsWorking() {
+        var night = Night([.claude, .codex, .codex])
+        night.start(0)
+        night.sights[night.ids[0]] = .paused(until: nil)
+        night.shift.change(night.ids[1]) { $0.kind = .codex }
+        night.run()
+        #expect(night.phases == [.paused, .preparing, .waiting])
+        night.start(1)
+        night.sights[night.ids[0]] = .paused(until: night.now + 1)
+        night.run()
+        night.sights[night.ids[0]] = .released
+        night.run(30)
+        #expect(night.phases == [.paused, .working, .waiting] && !night.log.contains(.nudge(night.ids[0])))
+        // Termina la otra: sigue la que se había frenado, antes que una nueva.
+        night.sights[night.ids[1]] = .finished(question: nil)
+        #expect(night.run(2) == [.nudge(night.ids[0])] && night.phases == [.working, .done, .waiting])
+    }
+
+    @Test func pausedItDoesNotStopTheOneThatKeepsWorking() {
+        var night = Night([.claude])
+        night.shift.settings.maxHours = 1
+        night.start(0)
+        night.shift.pause(now: night.now)
+        night.run(4000)
+        #expect(night.phases == [.working] && !night.log.contains(.interrupt(night.ids[0])))
+    }
+
     @Test func aBrokenEntryDoesNotTakeTheOthersWithIt() throws {
         let night = Night([.claude, .codex])
         var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(night.shift)) as? [String: Any])
@@ -325,7 +442,12 @@ struct NightShiftTests {
 
     @Test(arguments: [("Listo.\n\n¿Lo subo?", "¿Lo subo?"), ("¿Por qué fallaba? Por el índice.", nil), ("**¿Querés que siga?**", "¿Querés que siga?"),
                       ("- Want me to push it?\n\n---\n", "Want me to push it?"), ("Listo, pasan las 12 pruebas.", nil), ("", nil),
-                      ("Elegí una (¿A o B?)", "Elegí una (¿A o B?)")])
+                      ("Elegí una (¿A o B?)", "Elegí una (¿A o B?)"),
+                      ("Hay dos maneras. ¿Cuál preferís?\n\n1. Con caché\n2. Sin caché", "Hay dos maneras. ¿Cuál preferís?"),
+                      ("Which one?\n- **A)** fast\n- **B)** safe\n\nLet me know.", "Which one?"),
+                      ("¿Lo subo? Avisame.", "¿Lo subo?"), ("¿Lo subo?\n\nQuedo atento.", "¿Lo subo?"),
+                      ("## ¿Qué cambié?\n- El carrito\n- El buscador", nil), ("**¿Qué cambié?**\n- El carrito\n- El buscador", nil),
+                      ("Listo. Avisame si querés que lo suba.", nil), ("Cambié:\n- El carrito\n- El buscador", nil), ("Avisame.", nil)])
     func tellsAQuestionFromAnAnswer(_ answer: String, _ question: String?) {
         #expect(AnswerQuestion.last(in: answer) == question)
     }

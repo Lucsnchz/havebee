@@ -16,7 +16,8 @@ public struct NightShift: Codable, Equatable, Sendable {
     /// Por qué no está empezando nada.
     public enum Hold: Equatable, Sendable {
         case battery
-        case limit(until: Date)
+        /// nil: no se sabe cuándo se libera.
+        case limit(until: Date?)
     }
 
     /// Por qué terminó sin hacer todo.
@@ -130,9 +131,11 @@ public struct NightShift: Codable, Equatable, Sendable {
         let elapsed = min(max(world.now.timeIntervalSince(lastStep ?? world.now), 0), 5)
         lastStep = world.now
         var orders: [ErrandOrder] = []
-        let rules = Errand.Rules(keepsGoing: isOn, maxWork: TimeInterval(settings.maxHours) * 3600)
+        // Pausado, la que está en curso es una sesión como cualquier otra: no se la frena.
+        var rules = Errand.Rules(keepsGoing: isOn, maxWork: isOn ? TimeInterval(settings.maxHours) * 3600 : nil)
         for index in errands.indices {
             guard let sight = world.sights[errands[index].id] else { continue }
+            rules.mayNudge = !errands.contains { $0.isBusy && $0.id != errands[index].id }
             errands[index].advance(sight, elapsed: elapsed, now: world.now, rules: rules, orders: &orders)
         }
         guard isOn else { return orders }
@@ -148,6 +151,8 @@ public struct NightShift: Codable, Equatable, Sendable {
 
     private mutating func startNext(_ world: World, orders: inout [ErrandOrder]) {
         let now = world.now
+        // Recién liberada: esa sigue primero, sola en un momento o cuando se le escriba.
+        if errands.contains(where: { $0.phase == .paused && $0.until.map { $0 <= now } == true }) { return }
         var limits: [Date] = errands.filter { $0.phase == .paused }.compactMap(\.until)
         var isCapped = false, isBlocked = false
         for index in errands.indices where errands[index].phase == .waiting {
@@ -183,8 +188,12 @@ public struct NightShift: Codable, Equatable, Sendable {
             hold = .limit(until: soonest)
             return
         }
-        // Recién liberado: el agente sigue solo en un momento.
-        if errands.contains(where: { $0.phase == .paused && $0.until != nil }) { return }
+        // La hora puede llegar un rato después del corte: sin saberla se espera lo mismo, contado desde el principio.
+        let isUnknown = limits.contains(.distantFuture) || errands.contains { $0.phase == .paused && $0.until == nil }
+        if isUnknown, now.timeIntervalSince(startedAt ?? .distantPast) < Self.longestWait {
+            hold = .limit(until: nil)
+            return
+        }
         isOn = false
         endedAt = now
         ending = waiting.isEmpty ? nil : isBlocked ? .limit : isCapped ? .weeklyCap : .unavailable

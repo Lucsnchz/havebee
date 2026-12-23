@@ -51,6 +51,10 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     var retries = 0
     var releases = 0
     var reopened = false
+    /// Su último turno se cortó: aunque ya no figure nada pendiente, no terminó.
+    public internal(set) var wasCut = false
+    /// Cuánto hace que no se sabe nada de él, sin contar la Mac dormida.
+    var quiet: TimeInterval = 0
     /// Recién se le escribió: lo que diga su estado puede ser de antes.
     var nudgedAt: Date?
 
@@ -70,6 +74,9 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Está en curso, o va a seguir cuando se libere el límite.
+    public var canStop: Bool { isBusy || phase == .paused }
+
     /// Ya no va a cambiar solo.
     public var isOver: Bool { phase == .done || phase == .tooLong || phase == .failed }
 
@@ -80,7 +87,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
     public var title: String { SessionTitle.from(prompt: start.prompt ?? "") ?? kind.defaultName }
 
     private enum CodingKeys: String, CodingKey {
-        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, changes, review, startedAt, finishedAt, worked, retries, releases, reopened
+        case id, projectId, kind, start, base, phase, until, note, branchName, sessionId, baseCommit, changes, review, startedAt, finishedAt, worked, retries, releases, reopened, wasCut
     }
 
     /// Una fase que esta versión no conoce queda como terminada a medias: nunca se vuelve a empezar sola.
@@ -105,6 +112,7 @@ public struct Errand: Codable, Identifiable, Equatable, Sendable {
         retries = (try? c.decodeIfPresent(Int.self, forKey: .retries)) ?? 0
         releases = (try? c.decodeIfPresent(Int.self, forKey: .releases)) ?? 0
         reopened = (try? c.decodeIfPresent(Bool.self, forKey: .reopened)) ?? false
+        wasCut = (try? c.decodeIfPresent(Bool.self, forKey: .wasCut)) ?? false
     }
 }
 
@@ -114,15 +122,19 @@ public struct Lossy<Value: Decodable>: Decodable {
     public init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
 }
 
-/// Lo que se ve ahora de un encargo. Si no se sabe (la sesión está volviendo, por ejemplo), no se informa nada.
+/// Lo que se ve ahora de un encargo. Si hay que esperar y se sabe por qué (la están revisando), no se informa nada.
 public enum ErrandSight: Equatable, Sendable {
     /// Su rama ya está, sin sesión todavía.
     case ready
     case working
     /// Terminó su turno; `question`: lo que te preguntó.
     case finished(question: String?)
-    /// Pregunta algo al abrirse y no empezó con el pedido.
+    /// No va a seguir sin vos: pregunta algo al abrirse, o no se le pudo escribir.
     case stalled(String)
+    /// La frenaste.
+    case interrupted
+    /// Quieta, sin decir que terminó: al despertar la Mac, por ejemplo. Puede seguir sola.
+    case quiet
     case permission(String?)
     case paused(until: Date?)
     /// El límite se liberó y espera que le escriban.

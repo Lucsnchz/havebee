@@ -3,6 +3,9 @@ import HiveCore
 
 /// Las carreras (ver `Race`): el mismo pedido a varias IAs, para quedarte con el mejor resultado.
 extension AppStore {
+    /// No es el de la noche: si terminan las dos, un aviso no reemplaza al otro.
+    static let raceNotificationId = UUID(uuidString: "A0C0C0A0-0000-4000-8000-000000000004")!
+
     // MARK: - Lo que hacés vos
 
     func startRace(_ race: Race) {
@@ -32,8 +35,19 @@ extension AppStore {
         }
     }
 
-    /// Frena las que siguen trabajando.
+    /// Si al quedarte con una se corta algo de otra: no terminó, o terminó y la seguiste usando.
+    func losesWork(in race: Race, choosing winner: Errand) -> Bool {
+        race.others(than: winner.id).contains { errand in
+            guard errand.isOver else { return true }
+            guard let rt = errand.sessionId.flatMap({ runtimes[$0] }), rt.isRunning else { return false }
+            return [.working, .attention, .paused].contains(rt.status) || rt.draft.hasAnyLetter
+        }
+    }
+
+    /// Frena las que siguen trabajando, y la comprobación.
     func stopRace(_ race: Race) {
+        if let run = race.checking.flatMap({ raceChecks[$0] }) { stopRun(run) }
+        changeRace(race.id) { $0.stopChecks() }
         for errand in race.entries where errand.isBusy || errand.phase == .waiting {
             if let session = errand.sessionId { stop(session) }
             changeRace(race.id) { $0.change(errand.id) { $0.cancel() } }
@@ -138,7 +152,7 @@ extension AppStore {
 
     private func announceEnd(of race: Race) {
         let summary = ErrandSummary(race.entries).text
-        environment.notifier.post(sessionId: Self.nightNotificationId, title: String(localized: "Terminó la carrera"), subtitle: race.title, body: summary, kind: .info)
+        environment.notifier.post(sessionId: Self.raceNotificationId, title: String(localized: "Terminó la carrera"), subtitle: race.title, body: summary, kind: .info)
     }
 }
 

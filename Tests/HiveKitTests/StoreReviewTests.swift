@@ -167,8 +167,11 @@ struct StoreReviewTests {
         cut.repo.write("uno.js", "x\n")
         cut.store.runtimes[cut.author]?.terminal?.sendInput([0x1B])
         cut.tick(3)
-        #expect(cut.store.reviews.isEmpty && cut.store.reviewMarks.isEmpty)
+        #expect(cut.store.reviews.isEmpty)
         for w in [same, off, cut] { #expect(w.readers.isEmpty) }
+        // Le pedís que siga: al terminar se revisa todo, también lo de antes de cortarla.
+        try await cut.workUntilReview("dos.js")
+        #expect(cut.world.processes.launches.last?.args.last?.contains("- uno.js") == true)
     }
 
     @Test("Le pedís otra cosa mientras la revisan: no se le manda nada y al final se revisa todo junto")
@@ -205,5 +208,116 @@ struct StoreReviewTests {
         w.tick(3)
         #expect(w.store.night.errands[0].phase == .done && w.store.night.errands[0].review?.ending == .failed)
         #expect(w.posts.allSatisfy { $0.sessionId != id && $0.sessionId != reader })
+    }
+
+    @Test("Quedarse callada no es terminar: no se revisa a medias")
+    func quietIsNotDone() async throws {
+        let w = try await ReviewWorld()
+        try w.ask()
+        _ = await w.store.reviewMarks[w.author]?.value
+        w.repo.write("uno.js", "x\n")
+        w.world.advance(8 * 3600)
+        w.tick(30)
+        #expect(w.store.runtimes[w.author]?.status == .waiting && w.store.reviews.isEmpty && w.readers.isEmpty)
+        // El aviso de que te espera no queda guardado esperando una revisión.
+        #expect(w.store.reviewNotices.isEmpty)
+        try w.finish()
+        #expect(await waitUntil { w.reader != nil })
+    }
+
+    @Test("Codex pide permiso mientras corrige: aprobarlo no abre otra revisión")
+    func permissionWhileFixing() async throws {
+        let w = try await ReviewWorld(.codex)
+        try await w.workUntilReview()
+        try w.finish(try #require(w.reader).id, two)
+        #expect(await waitUntil { w.store.runtimes[w.author]?.status == .working })
+        let terminal = try #require(w.store.runtimes[w.author]?.terminal)
+        w.tick()
+        for state in [AgentSignal.State.working, .blocked, .working] {
+            w.store.handle(AgentSignal(app: "codex", state: state), from: terminal, session: w.author)
+            w.tick(2)
+        }
+        #expect(w.review?.phase == .fixing && w.store.reviewMarks.isEmpty)
+        w.repo.write("uno.js", "corregido\n")
+        try w.finish(nil, "Corregido.")
+        w.tick(5)
+        #expect(w.review?.result?.ending == .handled && w.readers.count == 1 && w.store.reviewMarks.isEmpty)
+    }
+
+    @Test("El primer pedido de Codex, con el que se abre, también se revisa")
+    func firstCodexRequest() async throws {
+        let w = try await ReviewWorld(.codex)
+        let branch = try #require(w.store.project(w.project)?.branches.first)
+        let id = try #require(w.store.addSession(to: branch.id, kind: .codex, start: SessionStart(prompt: "Arreglá el buscador"))).id
+        await w.store.launch(id)?.value
+        #expect(w.store.reviewMarks[id] != nil)
+        _ = await w.store.reviewMarks[id]?.value
+        try w.ask(id)
+        w.repo.write("uno.js", "x\n")
+        try w.finish(id)
+        #expect(await waitUntil { w.store.reviews[id]?.readerId != nil })
+    }
+
+    @Test("Pedirle que siga después de un corte lo escribe Havebee: no es un pedido tuyo")
+    func goOn() async throws {
+        let w = try await ReviewWorld()
+        try w.ask(nil, HavebeeText.goOn)
+        #expect(w.store.reviewMarks.isEmpty)
+        #expect(w.store.history.load(w.author).map(\.role) == [.system])
+    }
+
+    @Test("La pestaña que revisó no se cierra si la estás usando", arguments: ["Enter", "borrador", "nada"])
+    func keepsReaderInUse(use: String) async throws {
+        let w = try await ReviewWorld(.claude)
+        try await w.workUntilReview()
+        let reader = try #require(w.reader).id
+        let terminal = try #require(w.store.runtimes[reader]?.terminal)
+        if use != "nada" { terminal.sendInput(Array("y esto?".utf8)[...]) }
+        if use == "Enter" { terminal.sendInput([13]) }
+        try w.finish(reader, "HALLAZGOS: 0")
+        #expect(w.review?.result?.ending == .clean && w.isClosing(reader) == (use == "nada"))
+        guard use == "Enter" else { return }
+        // Lo que le preguntaste vos sí avisa.
+        try w.ask(reader)
+        let posts = w.posts.count
+        try w.finish(reader, "Porque falta un caso.")
+        #expect(w.posts.count == posts + 1 && w.posts.last?.sessionId == reader)
+    }
+
+    @Test("Si la primera se corta mientras corrige, queda para vos; si la que revisa tarda de más, se cierra")
+    func ends() async throws {
+        let cut = try await ReviewWorld()
+        try await cut.workUntilReview()
+        try cut.finish(try #require(cut.reader).id, two)
+        #expect(await waitUntil { cut.store.runtimes[cut.author]?.status == .working })
+        cut.tick()
+        cut.store.handle([HiveEvent(sessionId: cut.author, source: "claude", name: "StopFailure", payload: ["error": "authentication_failed"])])
+        cut.tick()
+        #expect(cut.review?.result == .init(.yours, by: .codex, found: 2))
+
+        let slow = try await ReviewWorld()
+        try await slow.workUntilReview()
+        let reader = try #require(slow.reader).id
+        slow.world.advance(1300)
+        slow.tick()
+        #expect(slow.review?.result?.ending == .failed && slow.isClosing(reader))
+    }
+
+    @Test("Apagarlo corta lo que estaba en marcha, sin perder el aviso de que terminó")
+    func turnedOff() async throws {
+        let w = try await ReviewWorld()
+        try await w.workUntilReview()
+        let reader = try #require(w.reader).id
+        #expect(w.posts.isEmpty)
+        w.store.setReviews(false, project: w.project)
+        #expect(w.review == nil && w.isClosing(reader) && w.posts.map(\.body) == ["Listo."])
+
+        let working = try await ReviewWorld()
+        try working.ask()
+        working.store.setReviews(false, project: working.project)
+        working.repo.write("uno.js", "x\n")
+        try working.finish()
+        working.tick(3)
+        #expect(working.readers.isEmpty && working.store.reviews.isEmpty && working.posts.map(\.body) == ["Listo."])
     }
 }

@@ -86,6 +86,8 @@ public final class AppStore {
     /// En qué comando se comprueba cada una.
     @ObservationIgnored var raceChecks: [UUID: UUID] = [:]
     @ObservationIgnored var errandReports: [UUID: ErrandSight] = [:]
+    /// Los encargos cuya rama se está creando ahora.
+    @ObservationIgnored var errandBranches: Set<UUID> = []
     @ObservationIgnored var errandTicks = 0
     /// Lo último que se supo del uso de cada cuenta.
     @ObservationIgnored var lastUsage: [SessionKind: UsageSnapshot] = [:]
@@ -503,7 +505,7 @@ public final class AppStore {
             openAccountSettings()
             return
         }
-        if id == Self.nightNotificationId {
+        if id == Self.nightNotificationId || id == Self.raceNotificationId {
             NSApp?.activate(ignoringOtherApps: true)
             select(nil)
             return

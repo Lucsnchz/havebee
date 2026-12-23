@@ -543,6 +543,7 @@ extension AppStore {
         }
         preparationRuns = Dictionary(uniqueKeysWithValues: preparationRuns.map { (ids[$0.key] ?? $0.key, $0.value) })
         remoteOperations = Dictionary(uniqueKeysWithValues: remoteOperations.map { (ids[$0.key] ?? $0.key, $0.value) })
+        moveErrands(from: old.id, to: new.id)
         gitGeneration += 1
         scheduleSave()
         refreshGit()

@@ -44,7 +44,7 @@ private final class NightWorld {
             store.tick()
             return errands[index].sessionId != nil
         })
-        event(try session(index), "UserPromptSubmit")
+        event(try session(index), "UserPromptSubmit", ["prompt": .string(try session(index).start?.prompt ?? "")])
         tick()
     }
 
@@ -139,7 +139,8 @@ struct StoreNightTests {
         w.event(try w.session(0), "StopFailure", ["error": "rate_limit"])
         w.tick(30)
         #expect(w.phases == [.paused, .waiting])
-        #expect(w.store.night.isOn == false || w.store.night.hold != nil)
+        // Todavía no se sabe cuándo se libera: se espera igual.
+        #expect(w.store.night.isOn && w.store.night.hold == .limit(until: nil) && w.world.isKeptAwake)
     }
 
     @Test("Codex se corta en el límite: espera a que se libere y se le pide que siga")
@@ -212,6 +213,157 @@ struct StoreNightTests {
         #expect(w.errands[0].note?.isEmpty == false)
         try await w.opens(1)
         #expect(w.phases == [.failed, .working] && w.store.alert == nil)
+    }
+
+    @Test("Al despertar la Mac, una que quedó callada a mitad no figura lista ni deja empezar otra")
+    func wakesUp() async throws {
+        let w = try await NightWorld([.claude, .claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        w.world.advance(8 * 3600)
+        w.tick(30)
+        #expect(try w.runtime(0).status == .waiting && w.phases == [.working, .waiting])
+        #expect(w.world.processes.launches.count == 1)
+        // Sigue, y recién cuando lo dice está lista.
+        w.event(try w.session(0), "PreToolUse", ["tool_name": "Bash"])
+        w.tick()
+        #expect(w.phases[0] == .working)
+        try w.finish(0)
+        w.tick()
+        #expect(w.phases[0] == .done)
+    }
+
+    @Test("Con pruebas corriendo de fondo todavía no terminó; con un servidor, no se espera para siempre")
+    func backgroundCommands() async throws {
+        let w = try await NightWorld([.claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        w.event(try w.session(0), "Stop", ["last_assistant_message": "Corro las pruebas y sigo.",
+                                           "background_tasks": [["id": "1", "type": "shell", "status": "running"]]])
+        #expect(try w.runtime(0).backgroundCommands == 1)
+        w.tick(590)
+        #expect(w.phases == [.working])
+        w.tick(20)
+        #expect(w.phases == [.done])
+    }
+
+    @Test("Si la frenás con Esc queda para vos, no como lista", arguments: [SessionKind.claude, .codex])
+    func youStopIt(kind: SessionKind) async throws {
+        let w = try await NightWorld([kind, .claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        let rt = try w.runtime(0), terminal = try #require(rt.terminal)
+        terminal.sendInput([0x1B])
+        if kind == .codex { w.store.handle(AgentSignal(app: "codex", state: .idle), from: terminal, session: rt.sessionId) }
+        w.tick(2)
+        #expect(w.phases[0] == .question && w.errands[0].note == "La frenaste" && w.phases[1] != .waiting)
+    }
+
+    @Test("Con algo a medio escribir no le pide que siga: queda para vos")
+    func halfWritten() async throws {
+        let w = try await NightWorld([.claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        w.event(try w.session(0), "StopFailure", ["error": "overloaded"])
+        let rt = try w.runtime(0)
+        guard rt.mayPass else { return #expect(Bool(false), "\(rt.status)") }
+        rt.terminal?.sendInput(Array("esperá que".utf8)[...])
+        w.tick(310)
+        #expect(w.phases == [.question] && w.errands[0].note?.contains("a medio escribir") == true)
+    }
+
+    @Test("Si se cortó por un error y se cerró, al reabrirla sigue: no figura lista")
+    func closesWhileRetrying() async throws {
+        let w = try await NightWorld([.claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        let session = try w.session(0), rt = try w.runtime(0)
+        w.world.dir.write("claude/projects/tienda/\(try #require(session.agentSessionId)).jsonl", "{}\n")
+        w.event(session, "StopFailure", ["error": "overloaded"])
+        w.tick()
+        #expect(w.phases == [.retrying])
+        w.store.processExited(session.id, terminal: try #require(rt.terminal), code: 1)
+        w.tick(200)
+        #expect(w.phases == [.retrying] && w.world.processes.launches.count == 1)
+        w.tick(110)
+        #expect(w.world.processes.launches.count == 2 && w.world.processes.launches.last?.args.last == InterruptedWork.prompt)
+        #expect(w.phases == [.working])
+    }
+
+    @Test("La IA le cambia el nombre a su rama: la tarea la sigue encontrando")
+    func renamedBranch() async throws {
+        let w = try await NightWorld([.claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        let folder = try #require(w.store.errandBranch(w.errands[0])?.worktreePath)
+        #expect(w.repo.sh("git -C '\(folder)' branch -m otro-nombre").status == 0)
+        await w.store.refreshGitNow()
+        #expect(w.store.errandBranch(w.errands[0])?.worktreePath == folder)
+        try "x\n".write(toFile: folder + "/x.txt", atomically: true, encoding: .utf8)
+        try w.finish(0)
+        w.tick()
+        #expect(await waitUntil { w.errands[0].changes?.files == 1 })
+    }
+
+    @Test("Quitás la rama mientras se prepara: se saltea y sigue con la próxima")
+    func removedWhilePreparing() async throws {
+        let w = try await NightWorld([.claude, .claude], files: ["package.json": "{}", "package-lock.json": "{}"])
+        w.store.beginNight()
+        #expect(await waitUntil { w.store.tick(); return w.store.errandBranch(w.errands[0]) != nil && w.store.errandBranches.isEmpty })
+        let branch = try #require(w.store.errandBranch(w.errands[0]))
+        #expect(await w.store.performRemove(.branch(branch.id)))
+        #expect(await waitUntil { w.store.tick(); return w.phases[0] == .failed })
+        #expect(w.phases[1] == .preparing)
+    }
+
+    @Test("Avisa cuando corresponde: pausado, o si la seguís usando, como cualquier sesión")
+    func notices() async throws {
+        let w = try await NightWorld([.claude, .claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        try w.finish(0)
+        try await w.opens(1)
+        #expect(w.world.notifier.posts.isEmpty)
+        // La primera ya está: le pedís algo más.
+        w.event(try w.session(0), "UserPromptSubmit", ["prompt": "Y el título"])
+        try w.finish(0, "Título cambiado.")
+        #expect(w.world.notifier.posts.map(\.body) == ["Título cambiado."])
+        w.store.pauseNight()
+        w.event(try w.session(1), "PermissionRequest", ["tool_name": "Bash", "tool_input": ["command": "ls"]])
+        #expect(w.world.notifier.posts.count == 2)
+        w.event(try w.session(1), "PostToolUse", ["tool_name": "Bash", "tool_input": ["command": "ls"]])
+        try w.finish(1, "Terminé.")
+        #expect(w.world.notifier.posts.last?.body == "Terminé.")
+    }
+
+    @Test("Frenar una sigue con la próxima, y una que ya empezó no se cambia en silencio")
+    func stopOne() async throws {
+        let w = try await NightWorld([.claude, .claude])
+        w.store.beginNight()
+        try await w.opens(0)
+        var edited = w.errands[0]
+        edited.start.prompt = "Otra cosa"
+        #expect(!w.store.updateErrand(edited) && w.store.updateErrand(w.errands[1]))
+        let id = try w.session(0).id
+        w.store.stopErrand(w.errands[0].id)
+        #expect(w.phases[0] == .failed && w.errands[0].note == "La frenaste" && w.store.sessionContext(id) != nil)
+        try await w.opens(1)
+        #expect(w.phases[1] == .working)
+        w.store.stopErrand(w.errands[0].id)
+        #expect(w.phases[0] == .failed)
+    }
+
+    @Test("El proyecto cambia de id al juntarse con el de la cuenta: sus tareas y carreras lo siguen")
+    func rekeyed() async throws {
+        let w = try await NightWorld([.claude])
+        let race = Race(projectId: w.projectId, prompt: "Algo", runners: [(.claude, nil), (.codex, nil)], permissions: .auto)
+        w.store.races = [race]
+        let old = try #require(w.store.project(w.projectId))
+        var new = Project(id: UUID(), name: old.name, path: old.path)
+        new.branches = old.branches
+        w.store.rekeyProject(from: old, to: new)
+        #expect(w.errands.map(\.projectId) == [new.id] && w.store.races[0].projectId == new.id)
+        #expect(w.store.races[0].entries.allSatisfy { $0.projectId == new.id })
     }
 
     @Test("Con batería no empieza ninguna ni la deja despierta")

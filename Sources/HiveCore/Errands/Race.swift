@@ -6,7 +6,7 @@ public struct Race: Codable, Identifiable, Equatable, Sendable {
     public enum Check: String, Codable, Sendable { case passed, failed, stopped }
 
     public let id: UUID
-    public let projectId: UUID
+    public private(set) var projectId: UUID
     public internal(set) var entries: [Errand]
     /// De qué rama salen (nil: la principal).
     public let base: String?
@@ -59,6 +59,18 @@ public struct Race: Codable, Identifiable, Equatable, Sendable {
     public mutating func recheck(_ id: UUID) { checks[id] = nil }
 
     // MARK: - Lo que cuenta quien cumple las órdenes
+
+    /// El proyecto cambió de id.
+    public mutating func moved(to project: UUID) {
+        projectId = project
+        for index in entries.indices { entries[index].projectId = project }
+    }
+
+    /// No corre más comprobaciones: las que faltaban quedan como frenadas.
+    public mutating func stopChecks() {
+        checking = nil
+        for errand in entries where errand.phase == .done && checks[errand.id] == nil { checks[errand.id] = .stopped }
+    }
 
     /// Ya se sabe de qué commit salen.
     public mutating func starts(from commit: String) {

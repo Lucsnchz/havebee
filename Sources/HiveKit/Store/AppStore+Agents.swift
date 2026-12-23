@@ -18,6 +18,7 @@ extension AppStore {
         // Con un permiso pendiente las teclas lo contestan: no son parte de un pedido.
         // En Codex, Tab manda lo escrito o lo deja en cola; de uno viejo, que no manda la señal, no se sabe.
         if rt.status != .attention { rt.draft.type(data, tabSends: rt.turnSignal != nil) }
+        if TerminalInput.isSubmit(data) { rt.wroteHere = true }
         // Un pedido se contesta con Enter, con Esc o con una letra; las flechas solo eligen.
         if data.first != 0x1B || TerminalInput.isLoneEscape(data) || TerminalInput.isSubmit(data) {
             if rt.turnSignal == .blocked { rt.answeredAt = environment.now() }
@@ -117,12 +118,12 @@ extension AppStore {
                 let place = ctx.project.isScratch ? ctx.project.name : "\(ctx.project.name) › \(ctx.branch.name)"
                 history.ensureMarkdown(session: ctx.session, place: place)
                 for entry in outcome.history {
-                    let role = entry.role == .user && Self.isOurs(entry.text) ? HistoryEntry.Role.system : entry.role
+                    let role = entry.role == .user && HavebeeText.isOurs(entry.text) ? HistoryEntry.Role.system : entry.role
                     history.append(HistoryEntry(date: heldNotifications == nil ? environment.now() : event.date ?? environment.now(), role: role, text: entry.text, agent: ctx.session.kind),
                                    sessionId: ctx.session.id, agentName: ctx.session.kind.label)
                 }
                 historyVersions[ctx.session.id, default: 0] += 1
-                if let prompt = outcome.history.first(where: { $0.role == .user && !Self.isOurs($0.text) })?.text {
+                if let prompt = outcome.history.first(where: { $0.role == .user && !HavebeeText.isOurs($0.text) })?.text {
                     autoName(ctx.session, prompt: prompt)
                     // Codex lo cuenta recién al terminar: ahí vale cuando se pone a trabajar (ver `setStatus`).
                     if rt.kind != .codex, !prompt.hasPrefix("<") { requestBegan(rt) }
@@ -156,9 +157,6 @@ extension AppStore {
             refreshActivity(rt)
         }
     }
-
-    /// Lo escribió Havebee, no vos.
-    private static func isOurs(_ text: String) -> Bool { InterruptedWork.isPrompt(text) || ReviewText.isMessage(text) }
 
     /// Muestra lo que está haciendo el agente (la tarjeta, la ayuda de la pestaña). Puede usar varias
     /// herramientas por segundo: se ve un cambio por segundo como mucho, y el resto lo recoge `tick`.
@@ -253,6 +251,7 @@ extension AppStore {
             pause(rt)
         } else if let status = outcome.status {
             rt.mayPass = outcome.mayPass
+            rt.turnEndedAt = outcome.endsTurn ? environment.now() : nil
             setStatus(rt, status, notify: outcome.notification, recordWork: recordWork)
         }
         if let change = outcome.quotaWait { quotaWaitChanged(change, in: rt) }
@@ -300,7 +299,9 @@ extension AppStore {
         // un aviso nuevo lo reemplaza.
         let notice = status.isFailure || status == .attention || status == .paused ? body : nil
         if let notice { rt.statusNotice = notice }
+        if status != .waiting { rt.turnEndedAt = nil }
         guard rt.status != status else { return }
+        let before = rt.status
         rt.status = status
         if notice == nil { rt.statusNotice = nil }
         if status != .attention {
@@ -315,7 +316,8 @@ extension AppStore {
             rt.activityText = nil
         }
         if status == .working {
-            if rt.kind == .codex { requestBegan(rt) }
+            // Contestarle un permiso, o que salga de una pausa, no es un pedido nuevo.
+            if rt.kind == .codex, before != .attention, before != .paused { requestBegan(rt) }
             rt.workingSince = environment.now()
             // Siguió sola: lo que dejó sin ver ya no te espera. Cuando termine, vuelve a contar.
             if rt.unseen { markSeen(rt) }

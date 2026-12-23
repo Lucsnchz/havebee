@@ -41,8 +41,8 @@ extension AppStore {
         case .launch(let id): launchErrand(id)
         case .reopen(let id): reopenErrand(id)
         case .nudge(let id):
-            guard let session = errand(id)?.sessionId else { return }
-            reply(String(localized: "Seguí con lo que estabas haciendo.", comment: "Se le escribe al agente"), to: [session])
+            guard let session = errand(id)?.sessionId, reply(HavebeeText.goOn, to: [session]).isEmpty else { return }
+            report(.stalled(String(localized: "No le pude escribir que siga: fijate si quedó algo a medio escribir")), of: id)
         case .interrupt(let id):
             guard let session = errand(id)?.sessionId else { return }
             runtimes[session]?.terminal?.sendInput([0x1B])
@@ -66,7 +66,9 @@ extension AppStore {
         let isRacing = races.contains { $0.entries.contains { $0.id == id } }
         let suffix = isRacing ? "-\(errand.kind.rawValue)" : ""
         errandReports[id] = nil
+        errandBranches.insert(id)
         Task {
+            defer { errandBranches.remove(id) }
             let request = await Task.detached(priority: .userInitiated) {
                 if !isRacing { _ = git.fetch(project.path, timeout: 10) }
                 return AutomaticBranch.request(for: errand.title, suffix: suffix, project: project, base: errand.base, head: head, home: home,
@@ -96,12 +98,18 @@ extension AppStore {
 
     /// Se cerró sola, o se cerró Havebee: sigue la misma conversación. El pedido no se manda de nuevo.
     private func reopenErrand(_ id: UUID) {
-        guard let session = errand(id)?.sessionId else { return }
+        guard let errand = errand(id), let session = errand.sessionId else { return }
+        // Un turno que se cortó por un error no queda como pendiente, pero este sigue a medias.
+        if errand.wasCut, sessionContext(session)?.session.pendingWork == nil, let started = errand.startedAt {
+            projects.updateSession(session) { $0.pendingWork = PendingAgentWork(launchId: runtimes[session]?.launchId ?? UUID(), since: started) }
+        }
         launch(session, onlyToResume: true) { [weak self] result in
             guard let self else { return }
             switch result {
             case .started: break
-            case .nothingPending: report(.finished(question: question(from: session)), of: id)
+            case .nothingPending:
+                clearPendingWork(session)
+                report(errand.wasCut ? .stalled(String(localized: "Se cortó a mitad de la tarea: escribile para que siga")) : .finished(question: question(from: session)), of: id)
             case .missingConversation: report(.broken(String(localized: "Se cerró a medias y no encuentro su conversación")), of: id)
             case .missingAgent, .missingFolder: report(.broken(String(localized: "Se cerró a medias y no se pudo volver a abrir")), of: id)
             }
@@ -110,19 +118,25 @@ extension AppStore {
 
     // MARK: - Lo que se ve
 
+    /// Por su sesión: la IA puede cambiarle el nombre a la rama.
     func errandBranch(_ errand: Errand) -> Branch? {
-        project(errand.projectId)?.branches.first { $0.name == errand.branchName && $0.mode == .worktree }
+        if let branch = errand.sessionId.flatMap({ sessionContext($0) })?.branch { return branch.mode == .worktree ? branch : nil }
+        return project(errand.projectId)?.branches.first { $0.name == errand.branchName && $0.mode == .worktree }
     }
+
+    /// Cuánto se esperan los comandos que dejó corriendo al terminar: si son pruebas, sigue sola cuando terminan; un
+    /// servidor no termina nunca.
+    static let backgroundWait: TimeInterval = 10 * 60
 
     func sight(of errand: Errand, now: Date) -> ErrandSight? {
         guard errand.phase != .waiting else { return nil }
         if let report = errandReports.removeValue(forKey: errand.id) { return report }
         guard let id = errand.sessionId else { return branchSight(of: errand) }
         guard let ctx = sessionContext(id), !ctx.session.isArchived, let rt = runtimes[id] else { return .gone }
-        guard !rt.isLaunching, !rt.isSwitchingAgent, !awaitingGuardian.contains(id), !resuming.contains(id) else { return nil }
+        guard !rt.isLaunching, !rt.isSwitchingAgent, !awaitingGuardian.contains(id), !awaitingHead.contains(id), !resuming.contains(id) else { return .quiet }
         switch rt.status {
-        case .idle, .stopping: return nil
-        case .working: return rt.isStopping ? nil : .working
+        case .idle, .stopping: return .quiet
+        case .working: return rt.isStopping ? .quiet : .working
         case .attention: return .permission(rt.notice)
         case .paused: return .paused(until: rt.pause?.releasesAt)
         case .failed:
@@ -130,11 +144,13 @@ extension AppStore {
             if let until = nightBudget(rt.kind, now: now).blockedUntil { return .paused(until: until == .distantFuture ? nil : until) }
             return errand.phase == .paused ? .released : .failed(rt.notice ?? rt.status.label(for: rt.kind), passing: rt.mayPass)
         case .waiting:
-            if errand.phase == .paused { return .released }
-            if errand.needsYou { return nil }
             if ctx.session.start?.promptSent == true { return .stalled(rt.notice ?? Self.startStalledNotice) }
+            guard let ended = rt.turnEndedAt else {
+                if rt.wasInterrupted { return .interrupted }
+                return errand.phase == .paused ? .released : .quiet
+            }
             // Termina cuando terminan de revisarla.
-            if isUnderReview(id) { return nil }
+            if isUnderReview(id) || (rt.backgroundCommands > 0 && now.timeIntervalSince(ended) < Self.backgroundWait) { return nil }
             return .finished(question: question(from: id))
         case .crashed, .dormant: return .closed
         case .exited: return errand.needsYou ? nil : .broken(String(localized: "Se cerró a medias"))
@@ -142,14 +158,16 @@ extension AppStore {
     }
 
     private func branchSight(of errand: Errand) -> ErrandSight? {
-        guard let branch = errandBranch(errand) else { return nil }
+        guard let branch = errandBranch(errand) else {
+            return errandBranches.contains(errand.id) ? .quiet : .broken(String(localized: "Quitaste su rama antes de que empiece"))
+        }
         guard branch.setupCommand != nil else { return .ready }
         guard let run = preparationRuns[branch.id].flatMap({ id in commandRuns.first { $0.id == id } }) else {
             // Havebee se cerró mientras se preparaba.
             if gitOperations == 0 { retryPreparation(branch.id, quietly: true) }
-            return nil
+            return .quiet
         }
-        return run.running || run.exitCode == 0 ? nil : .broken(String(localized: "No terminó la preparación de su rama"))
+        return run.running || run.exitCode == 0 ? .quiet : .broken(String(localized: "No terminó la preparación de su rama"))
     }
 
     /// Lo que te preguntó al terminar, si preguntó algo.
@@ -161,10 +179,11 @@ extension AppStore {
     /// necesita: lo que se calla es que terminó una.
     func isQuiet(_ session: UUID, status: SessionStatus) -> Bool {
         // La que revisa no avisa que terminó: lo cuenta la revisada.
-        if let review = reviews.first(where: { $0.value.readerId == session }) {
+        if let review = reviews.first(where: { $0.value.readerId == session && $0.value.isActive }) {
             return status == .waiting || isQuiet(review.key, status: status)
         }
-        if night.errands.contains(where: { $0.sessionId == session && (night.isOn || $0.isBusy) }) { return true }
+        // Pausado, o ya terminada esa, es una sesión como cualquier otra.
+        if night.isOn, night.errands.contains(where: { $0.sessionId == session && !$0.isOver }) { return true }
         guard status == .waiting, races.contains(where: { $0.endedAt == nil && $0.entries.contains { $0.sessionId == session } }) else { return false }
         return question(from: session) == nil
     }
@@ -172,6 +191,15 @@ extension AppStore {
     /// Preparar la rama de un encargo tampoco avisa.
     func isQuiet(branch: Branch) -> Bool {
         allErrands.contains { $0.isBusy && $0.sessionId == nil && $0.branchName == branch.name }
+    }
+
+    /// El proyecto pasó a ser otro con el mismo contenido (ver `rekeyProject`).
+    func moveErrands(from old: UUID, to new: UUID) {
+        let isNight = night.errands.contains { $0.projectId == old }, isRace = races.contains { $0.projectId == old }
+        for errand in night.errands where errand.projectId == old { night.change(errand.id) { $0.projectId = new } }
+        for index in races.indices where races[index].projectId == old { races[index].moved(to: new) }
+        if isNight { saveNight() }
+        if isRace { saveRaces() }
     }
 
     func noteReview(_ result: ReviewResult, of session: UUID) {

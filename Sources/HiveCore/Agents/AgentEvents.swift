@@ -97,6 +97,8 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public var notification: String?
     /// El turno se cortó por algo que suele pasar solo: vale la pena pedirle que siga.
     public var mayPass = false
+    /// El agente dijo que terminó su turno. Quedarse quieto, frenar con Esc o que se libere un límite no es terminar.
+    public var endsTurn = false
     /// Nuevo ID de conversación del agente (cambia con /clear o /new).
     public var agentSessionId: String?
     /// Mensajes para el historial, en orden.
@@ -137,7 +139,7 @@ public struct AgentEventOutcome: Equatable, Sendable {
     public static func == (a: AgentEventOutcome, b: AgentEventOutcome) -> Bool {
         a.status == b.status && a.notification == b.notification && a.agentSessionId == b.agentSessionId
             && a.history.map(\.role) == b.history.map(\.role) && a.history.map(\.text) == b.history.map(\.text)
-            && a.mayPass == b.mayPass && a.reply == b.reply && a.touchesActivity == b.touchesActivity
+            && a.mayPass == b.mayPass && a.endsTurn == b.endsTurn && a.reply == b.reply && a.touchesActivity == b.touchesActivity
             && a.transcript?.conversationId == b.transcript?.conversationId && a.transcript?.path == b.transcript?.path
             && a.permissionRequest == b.permissionRequest && a.permissionSettled == b.permissionSettled
             && a.quotaWait == b.quotaWait
@@ -256,6 +258,7 @@ public enum AgentEventInterpreter {
             } else {
                 // Un shell o un monitor en segundo plano (un servidor, por ejemplo) puede no terminar nunca.
                 outcome.status = .waiting
+                outcome.endsTurn = true
                 outcome.notification = work.total > 0 ? backgroundText(work.total) : (outcome.reply ?? defaultNotification)
             }
             outcome.transcript = transcript(payload, agentSessionId: agentSessionId)
@@ -293,6 +296,7 @@ public enum AgentEventInterpreter {
                 outcome.reply = summary(full)
                 outcome.touchesActivity = true
                 outcome.status = .waiting
+                outcome.endsTurn = true
                 outcome.notification = outcome.reply ?? defaultNotification
             }
         default:
@@ -362,6 +366,7 @@ public enum AgentEventInterpreter {
                 outcome.status = .working
             } else {
                 outcome.status = .waiting
+                outcome.endsTurn = true
                 outcome.notification = work.total > 0 ? backgroundText(work.total) : (outcome.reply ?? defaultNotification)
             }
         case "StopFailure":

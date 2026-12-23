@@ -19,6 +19,7 @@ struct TerminalNote: Codable, Equatable {
         var turnSignal: AgentSignal.State?
         var hooksSeen = false
         var manuallyInterrupted = false
+        var turnEndedAt: Date?
         var announcesStart = false
         var backgroundAgents = 0
         var backgroundCommands = 0
@@ -93,6 +94,7 @@ extension TerminalNote.SessionPart {
         turnSignal = c.lenient(.turnSignal)
         hooksSeen = c.lenient(.hooksSeen) ?? false
         manuallyInterrupted = c.lenient(.manuallyInterrupted) ?? false
+        turnEndedAt = c.lenient(.turnEndedAt)
         announcesStart = c.lenient(.announcesStart) ?? false
         backgroundAgents = c.lenient(.backgroundAgents) ?? 0
         backgroundCommands = c.lenient(.backgroundCommands) ?? 0
@@ -169,6 +171,7 @@ extension AppStore {
         part.turnSignal = rt.turnSignal
         part.hooksSeen = rt.hooksSeen
         part.manuallyInterrupted = rt.manuallyInterrupted
+        part.turnEndedAt = rt.turnEndedAt
         part.announcesStart = rt.announcesStart
         part.backgroundAgents = rt.backgroundAgents
         part.backgroundCommands = rt.backgroundCommands
@@ -336,6 +339,7 @@ extension AppStore {
         rt.turnSignal = part.turnSignal
         rt.hooksSeen = part.hooksSeen
         rt.manuallyInterrupted = part.manuallyInterrupted
+        rt.turnEndedAt = part.turnEndedAt
         rt.announcesStart = part.announcesStart
         rt.backgroundAgents = part.backgroundAgents
         rt.backgroundCommands = part.backgroundCommands

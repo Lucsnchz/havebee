@@ -32,7 +32,8 @@ struct NightTexts {
         }
         return switch night.hold {
         case .battery: String(localized: "En espera: enchufá la Mac para que empiece.")
-        case .limit(let until): String(localized: "En espera por el límite de uso: sigue \(errands.moment(until)).", comment: "sigue hoy 4:00")
+        case .limit(let until?): String(localized: "En espera por el límite de uso: sigue \(errands.moment(until)).", comment: "sigue hoy 4:00")
+        case .limit(nil): String(localized: "En espera por el límite de uso: sigue cuando se libere.")
         case nil: String(localized: "Empezando…")
         }
     }
@@ -45,6 +46,13 @@ struct NightTexts {
         case .unavailable: String(localized: "No encontré las IAs de las que faltan.")
         case nil: nil
         }
+    }
+
+    /// Con las que no dicen cuánto se usó, el tope semanal no puede frenar nada.
+    func withoutCap(_ budget: (SessionKind) -> NightShift.Budget) -> String? {
+        let kinds = Errand.agents.filter { kind in night.waiting.contains { $0.kind == kind } && budget(kind).weekly == nil }
+        guard !kinds.isEmpty else { return nil }
+        return String(localized: "No sé cuánto usaste de \(NameList.text(kinds.map(\.defaultName), quoted: false)). Mientras no lo sepa, sus tareas empiezan igual.", comment: "Límite semanal; Claude y Codex")
     }
 
     /// «Usó el 12 % del límite semanal de Claude y el 5 % del de Codex.»
@@ -175,7 +183,10 @@ struct ErrandRow: View {
                     Button(errand.needsYou ? "Contestar" : "Abrir") { store.openErrand(errand) }
                 }
                 if errand.phase == .waiting, let edit { Button("Cambiar", action: edit) }
-                if edit != nil, !errand.isBusy, errand.phase != .paused {
+                if edit != nil, errand.canStop {
+                    Button("Frenar") { store.stopErrand(errand.id) }
+                        .help("Frenarla y seguir con la próxima. Su rama y su conversación quedan.")
+                } else if edit != nil {
                     Button("Sacar") { store.removeErrand(errand.id) }
                         .help(errand.branchName == nil ? "Sacarla de la lista" : "Sacarla de la lista. Su rama y su sesión quedan.")
                 }
@@ -371,12 +382,19 @@ struct NightSheet: View {
 
     private var options: some View {
         @Bindable var store = store
+        let now = fixedNow ?? store.environment.now()
         return VStack(alignment: .leading, spacing: 10) {
             DisclosureHeader(title: String(localized: "Límites"), expanded: $showsOptions, fillsWidth: false)
             if showsOptions {
                 VStack(alignment: .leading, spacing: 8) {
                     Stepper(value: $store.night.settings.weeklyCap, in: 10...100, step: 5) {
                         Text("No empezar más tareas al llegar al \(store.night.settings.weeklyCap) % del límite semanal")
+                    }
+                    if let text = NightTexts(night: store.night, now: now, calendar: store.environment.calendar).withoutCap({ store.nightBudget($0, now: now) }) {
+                        Text(text)
+                            .font(HiveFont.meta)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Stepper(value: $store.night.settings.maxHours, in: 1...8) {
                         Text(store.night.settings.maxHours == 1 ? "Frenar una tarea si trabaja más de 1 hora" : "Frenar una tarea si trabaja más de \(store.night.settings.maxHours) horas")
@@ -398,6 +416,8 @@ private struct ErrandForm: View {
     let isNew: Bool
     let close: () -> Void
     @State private var branches: [String] = []
+    /// Empezó mientras la cambiabas.
+    @State private var hasStarted = false
 
     var body: some View {
         let availability = AgentAvailability.shared(for: store)
@@ -432,14 +452,22 @@ private struct ErrandForm: View {
                 }
             }
             .formStyle(.grouped)
+            if hasStarted {
+                Label("Esta tarea ya empezó, con lo que decía antes. Podés agregar lo que escribiste como otra tarea.", systemImage: "exclamationmark.triangle")
+                    .font(HiveFont.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
             HStack(spacing: 10) {
-                Text(isNew ? "⌘↩ para agregarla" : "⌘↩ para guardar")
+                Text(isNew || hasStarted ? "⌘↩ para agregarla" : "⌘↩ para guardar")
                     .font(HiveFont.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer(minLength: 8)
                 Button("Cancelar", role: .cancel, action: close)
                     .keyboardShortcut(.cancelAction)
-                Button(isNew ? "Agregar" : "Guardar") { save() }
+                Button(isNew || hasStarted ? "Agregar" : "Guardar") { save() }
                     .buttonStyle(.hiveProminent)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canSave)
@@ -467,7 +495,14 @@ private struct ErrandForm: View {
 
     private func save() {
         guard canSave else { return }
-        isNew ? store.addErrand(errand) : store.updateErrand(errand)
+        if isNew {
+            store.addErrand(errand)
+        } else if hasStarted {
+            store.addErrand(Errand(projectId: errand.projectId, kind: errand.kind, start: errand.start, base: errand.base))
+        } else if !store.updateErrand(errand) {
+            hasStarted = true
+            return
+        }
         close()
     }
 }

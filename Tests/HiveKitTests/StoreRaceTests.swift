@@ -42,7 +42,7 @@ final class RaceWorld {
             if session.kind == .codex {
                 store.handle(AgentSignal(app: "codex", state: .working), from: try #require(store.runtimes[session.id]?.terminal), session: session.id)
             } else {
-                store.handle([HiveEvent(sessionId: session.id, source: session.kind.rawValue, name: "UserPromptSubmit", payload: [:])])
+                store.handle([HiveEvent(sessionId: session.id, source: session.kind.rawValue, name: "UserPromptSubmit", payload: ["prompt": "Arreglá el buscador"])])
             }
         }
         tick()
@@ -171,5 +171,50 @@ struct StoreRaceTests {
         #expect(FileManager.default.fileExists(atPath: try w.folder(1)))
         w.store.removeRace(w.race)
         #expect(w.store.races.isEmpty && w.store.project(w.projectId)?.branches.count == 3)
+    }
+
+    @Test("Al despertar la Mac no se comprueba nada mientras una sigue a mitad")
+    func wakesUp() async throws {
+        let w = try await RaceWorld([.claude, .claude], command: "true")
+        try await w.start()
+        try w.finish(0)
+        w.world.advance(8 * 3600)
+        w.tick(30)
+        #expect(w.phases == [.done, .working] && w.store.commandRuns.isEmpty && w.world.notifier.posts.isEmpty)
+        try w.finish(1)
+        #expect(w.phases == [.done, .done] && w.store.commandRuns.count == 1)
+    }
+
+    @Test("Frenar también corta la comprobación, y después se puede sacar")
+    func stopsTheCheck() async throws {
+        let w = try await RaceWorld(command: "sleep 100")
+        try await w.start()
+        try w.finish(0)
+        try w.finish(1)
+        let run = try #require(w.store.checkRun(of: w.race.entries[0]))
+        #expect(w.race.isRunning)
+        w.store.stopRace(w.race)
+        w.tick(3)
+        #expect(run.stopRequested && !w.race.isRunning && w.store.commandRuns.count == 1)
+        #expect(w.race.entries.allSatisfy { w.race.checks[$0.id] == .stopped })
+        w.store.removeRace(w.race)
+        #expect(w.store.races.isEmpty)
+    }
+
+    @Test("Antes de quedarte con una avisa si a otra se le corta algo")
+    func losesWork() async throws {
+        let w = try await RaceWorld()
+        try await w.start()
+        try w.finish(0)
+        #expect(w.store.losesWork(in: w.race, choosing: w.race.entries[0]) && !w.store.losesWork(in: w.race, choosing: w.race.entries[1]))
+        try w.finish(1)
+        #expect(!w.store.losesWork(in: w.race, choosing: w.race.entries[0]))
+        // Terminó, pero le pediste algo más o le estás escribiendo.
+        let rt = try #require(w.store.runtimes[try w.session(0).id])
+        rt.terminal?.sendInput(Array("agregá".utf8)[...])
+        #expect(w.store.losesWork(in: w.race, choosing: w.race.entries[1]))
+        w.store.handle([HiveEvent(sessionId: rt.sessionId, source: "claude", name: "UserPromptSubmit", payload: ["prompt": "Arreglá el buscador"])])
+        #expect(w.store.losesWork(in: w.race, choosing: w.race.entries[1]))
+        #expect(AppStore.raceNotificationId != AppStore.nightNotificationId)
     }
 }

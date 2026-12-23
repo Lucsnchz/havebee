@@ -326,7 +326,7 @@ private struct RaceComparison: View {
             Button("Quedarme con esta") { store.chooseInRace(race, errand) }
             Button("Cancelar", role: .cancel) {}
         } message: { _ in
-            Text("Hay otra que todavía está trabajando: se frena. No se borra nada.")
+            Text("Hay otra que no terminó, o que seguiste usando: se frena. No se borra nada.")
         }
     }
 
@@ -389,7 +389,7 @@ private struct RaceComparison: View {
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Button("Quedarme con esta") {
-                    if race.others(than: errand.id).contains(where: { $0.isBusy || $0.phase == .waiting }) { confirming = errand } else { store.chooseInRace(race, errand) }
+                    if store.losesWork(in: race, choosing: errand) { confirming = errand } else { store.chooseInRace(race, errand) }
                 }
                 .buttonStyle(.hiveProminent)
                 .disabled(errand.sessionId == nil)
