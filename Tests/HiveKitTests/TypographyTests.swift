@@ -101,7 +101,8 @@ struct TypographyTests {
         let sheet = try #require(await Snapshot.render(DiffSheet(target: f.target).environment(f.store),
                                                        size: CGSize(width: 1060, height: 680), name: "letra-03-diff", defaults: defaults).first)
         try await Self.expect("Cambios", HiveFont.heading, in: sheet, CGRect(x: 4, y: 4, width: 120, height: 24))
-        try await Self.expect("Order.php", HiveFont.panelTitle, in: sheet, CGRect(x: 327, y: 4, width: 78, height: 36))
+        // Desde 328: en una pantalla Retina, la punta de la «/» de al lado llega hasta 327,5.
+        try await Self.expect("Order.php", HiveFont.panelTitle, in: sheet, CGRect(x: 328, y: 4, width: 77, height: 36))
     }
 
     @Test("«Nueva rama» y «Nueva sesión» llevan el mismo título que las otras hojas")

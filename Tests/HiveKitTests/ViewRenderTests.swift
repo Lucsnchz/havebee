@@ -70,8 +70,8 @@ enum Snapshot {
     /// Cuántos colores distintos hay en una grilla de puntos (una imagen vacía tiene uno).
     static func distinctColors(_ rep: NSBitmapImageRep) -> Int {
         var colors = Set<String>()
-        for x in stride(from: 0, to: rep.pixelsWide, by: max(rep.pixelsWide / 40, 1)) {
-            for y in stride(from: 0, to: rep.pixelsHigh, by: max(rep.pixelsHigh / 40, 1)) {
+        for x in stride(from: 0, to: rep.pixelsWide, by: max(rep.pixelsWide / 120, 1)) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: max(rep.pixelsHigh / 120, 1)) {
                 if let c = rep.colorAt(x: x, y: y) {
                     colors.insert(String(format: "%.2f-%.2f-%.2f", c.redComponent, c.greenComponent, c.blueComponent))
                 }
