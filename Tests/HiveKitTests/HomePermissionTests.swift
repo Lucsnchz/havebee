@@ -557,20 +557,28 @@ struct HomePermissionViewTests {
 
     @Test("Si la tarjeta cambia de lugar debajo del mouse, el clic no vale para la que quedó ahí")
     func moves() async throws {
-        let (w, bench) = try await bench()
-        let api = try await w.ask("Migrá la API de pagos a la v2", HomeWorld.payload(Self.short))
-        try await bench.pause(700)
-        // Otra más reciente se pone primera y ocupa su lugar.
-        let push = try await w.ask(push, HomeWorld.payload(Self.short))
-        try await bench.pause(60)
-        try await bench.click(Self.allow.x, Self.allow.y)
-        // La que se corrió tampoco vale hasta que se quede quieta.
-        try await bench.click(Self.allow.x + 360, Self.allow.y)
-        #expect(untouched(w, api, push))
+        // Como en `clicks`: con la máquina cargada los clics pueden llegar pasado el medio segundo, y ahí valen.
+        var (w, bench) = try await bench()
+        var api: PermissionHook, first: PermissionHook, inTime = false, tries = 0
+        repeat {
+            if tries > 0 { (w, bench) = try await self.bench() }
+            tries += 1
+            api = try await w.ask("Migrá la API de pagos a la v2", HomeWorld.payload(Self.short))
+            try await bench.pause(700)
+            // Otra más reciente se pone primera y ocupa su lugar.
+            let before = ProcessInfo.processInfo.systemUptime
+            first = try await w.ask(push, HomeWorld.payload(Self.short))
+            try await bench.pause(60)
+            try await bench.click(Self.allow.x, Self.allow.y)
+            // La que se corrió tampoco vale hasta que se quede quieta.
+            try await bench.click(Self.allow.x + 360, Self.allow.y)
+            inTime = ProcessInfo.processInfo.systemUptime - before < HomePermissionView.delay
+        } while !inTime && tries < 20
+        #expect(inTime && untouched(w, api, first))
         try await bench.pause(700)
         try await bench.click(Self.allow.x + 360, Self.allow.y)
         #expect(await waitUntil { api.output != nil })
-        #expect(api.decision == "allow" && push.output == nil)
+        #expect(api.decision == "allow" && first.output == nil)
     }
 
     @Test("Mientras escribís una respuesta no se corre nada: el permiso espera, y «Ver el pedido» pliega sin perder lo escrito")
